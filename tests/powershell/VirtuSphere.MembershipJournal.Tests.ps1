@@ -258,18 +258,20 @@ Describe 'H01-2 portal acknowledgement before the journal is cleared' {
         # quittierte Portalmeldung (oben und im Durchgang fuer VMs ausserhalb
         # der Geraeteliste), liegt in Clear-VsUncertainJournalEntries, die nie
         # meldet, oder in Remove-VsUnknownVmJournalEntries, die nur nach einem
-        # eindeutigen 404 der VM laeuft (TS1-K7). Eine weitere Art von
-        # Loeschstelle faellt hier auf.
+        # eindeutigen 404 der VM laeuft (TS1-K7), oder in
+        # Clear-VsOrphanJournalEntriesFromMecm, die nur aus der gelesenen
+        # MECM-Mitgliedschaft klaert und nie meldet (TS1-K8). Eine weitere Art
+        # von Loeschstelle faellt hier auf.
         $source = Get-Content -LiteralPath $script:DeviceSyncPath -Raw
         $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
         $owners = @{}
-        foreach ($name in @('Clear-VsUncertainJournalEntries', 'Remove-VsUnknownVmJournalEntries', 'Invoke-VsOrphanJournalReplay')) {
+        foreach ($name in @('Clear-VsUncertainJournalEntries', 'Remove-VsUnknownVmJournalEntries', 'Invoke-VsOrphanJournalReplay', 'Clear-VsOrphanJournalEntriesFromMecm')) {
             $owners[$name] = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
             $owners[$name] | Should -Not -BeNullOrEmpty
         }
         $inside = { param($node, $owner) $node.Extent.StartOffset -ge $owner.Extent.StartOffset -and $node.Extent.EndOffset -le $owner.Extent.EndOffset }
         $removals = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Remove-VsMembershipJournalEntries' }, $true))
-        $removals.Count | Should -BeGreaterOrEqual 5
+        $removals.Count | Should -BeGreaterOrEqual 6
         foreach ($removal in $removals) {
             $owner = @($owners.Keys | Where-Object { & $inside $removal $owners[$_] })
             if ($owner.Count -eq 0) {
@@ -281,6 +283,7 @@ Describe 'H01-2 portal acknowledgement before the journal is cleared' {
         }
         $owners['Clear-VsUncertainJournalEntries'].Extent.Text | Should -Not -Match 'Invoke-VsApi|reportMembership'
         $owners['Remove-VsUnknownVmJournalEntries'].Extent.Text | Should -Not -Match 'Invoke-VsApi|reportMembership'
+        $owners['Clear-VsOrphanJournalEntriesFromMecm'].Extent.Text | Should -Not -Match 'Invoke-VsApi|reportMembership|-CMDeviceCollectionDirectMembershipRule'
         # The orphan pass removes only after a checked portal answer, the same
         # shape as the listed replay.
         $orphanText = $owners['Invoke-VsOrphanJournalReplay'].Extent.Text

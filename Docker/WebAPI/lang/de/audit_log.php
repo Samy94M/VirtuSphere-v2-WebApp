@@ -200,6 +200,7 @@ return [
     'action_reset_mecm_id_noop' => 'MECM-ID unverändert',
     'action_queued_mecm_transfer_on_save' => 'MECM-Übertragung beim Speichern vorgemerkt',
     'action_queued_mecm_transfer_os_confirmed' => 'MECM-Übertragung nach bestätigtem Betriebssystem vorgemerkt',
+    'action_adopted_mecm_rule' => 'Nicht verwaltete MECM-Mitgliedschaft übernommen',
 
     // Geschlossene Wörter aus dem Kontext (lib/audit_vocabulary.php, audit_code_label()).
     // Schlüssel code_<Feld>_<Wort>; der englische Wert ist das gespeicherte Wort selbst.

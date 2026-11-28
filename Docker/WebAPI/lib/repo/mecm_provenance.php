@@ -149,3 +149,25 @@ function repo_mecm_rules_apply_report(mysqli $db, int $vmId, array $entries, ?st
         }
     });
 }
+
+/**
+ * The provenance half of an explicit adoption (TS1-K8, ADR-0034 Amendment 11):
+ * one row with origin `explicitly_adopted` and the person as actor. Only the
+ * portal's adoption calls it (repo_mecm_unowned_rule_adopt(), which holds the
+ * mission and VM locks and has checked that no provenance row exists); the
+ * script can never report an adoption (VIRTUSPHERE_MECM_RULE_CHANGES). A plain
+ * INSERT on purpose: an existing row is a refusal decided by the caller, never
+ * an upsert that could rewrite a `created` rule's origin.
+ *
+ * @param array{collection_id:string,collection_name:string,collection_type:string} $rule
+ */
+function repo_mecm_rule_adopt(mysqli $db, int $vmId, array $rule, string $actor): void
+{
+    if (!in_array($rule['collection_type'], VIRTUSPHERE_MECM_RULE_TYPES, true)) {
+        throw new InvalidArgumentException('Unknown MECM rule type.');
+    }
+    $origin = VIRTUSPHERE_MECM_RULE_ORIGIN_ADOPTED;
+    $stmt = $db->prepare('INSERT INTO deploy_vm_mecm_rules (vm_id, collection_id, collection_name, collection_type, origin, actor) VALUES (?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('isssss', $vmId, $rule['collection_id'], $rule['collection_name'], $rule['collection_type'], $origin, $actor);
+    $stmt->execute();
+}

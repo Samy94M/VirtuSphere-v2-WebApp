@@ -22,6 +22,8 @@ require_once __DIR__ . '/lib/run_report.php';
 require_once __DIR__ . '/lib/package_run_report.php';
 require_once __DIR__ . '/lib/device_sync_causes.php';
 require_once __DIR__ . '/lib/repo/vm_sync_causes.php';
+require_once __DIR__ . '/lib/mecm_unowned_report.php';
+require_once __DIR__ . '/lib/repo/mecm_unowned_rules.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -42,11 +44,13 @@ if (virtusphere_correlation_id_is_valid($headerCorrelation)) {
 try {
     // The report token, when configured, authenticates the server sync channel:
     // legacy heartbeats, the reportRun result channel and the device sync's
-    // per-VM causes (reportDeviceCauses). Client phase reports (reportPhase)
+    // per-VM causes (reportDeviceCauses) and the rules it found without
+    // provenance (reportUnownedMemberships). Client phase reports (reportPhase)
     // authenticate by their already-known MAC (see below) and deliberately do
     // not require the token, so it never has to be provisioned onto the
     // ephemeral deploy VMs (ADR-0018).
     $tokenGatedAction = $action === 'heartbeat' || $action === 'reportRun' || $action === 'reportDeviceCauses';
+    $tokenGatedAction = $tokenGatedAction || $action === 'reportUnownedMemberships';
     if ($tokenGatedAction
         && !machine_api_report_token_ok($connection, $_SERVER['HTTP_X_VIRTUSPHERE_TOKEN'] ?? null)) {
         machine_api_audit_warning(
@@ -64,6 +68,7 @@ try {
     $bodyLimit = match ($action) {
         'reportPackageRun' => VIRTUSPHERE_PACKAGE_REPORT_MAX_BODY_BYTES,
         'reportDeviceCauses' => VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_BODY_BYTES,
+        'reportUnownedMemberships' => VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_BODY_BYTES,
         default => VIRTUSPHERE_CLIENT_EVENT_MAX_BODY_BYTES,
     };
     $raw = (string) file_get_contents('php://input', false, null, 0, $bodyLimit + 1);
@@ -109,6 +114,33 @@ try {
             'event_seq' => $report['event_seq'],
             'accepted' => (bool) ($result['accepted'] ?? false),
             'deduplicated' => (bool) ($result['deduplicated'] ?? false),
+        ]);
+    }
+
+    // TS1-K8 (ADR-0034 Amendment 11): per VM the collections the device sync
+    // probed and the rules among them that are present without provenance.
+    // Display data like reportDeviceCauses: it never writes deploy_vms, claims
+    // no ownership and emits no audit row per report; the revision fence
+    // decides per entry and refusals are counted.
+    if ($action === 'reportUnownedMemberships') {
+        if (!$ipAllowed) {
+            machine_api_forbidden($clientIp, $connection);
+        }
+
+        $validated = mecm_unowned_report_validate($data);
+        if (isset($validated['error'])) {
+            machine_api_json(['error' => $validated['error']], $validated['status']);
+        }
+        $report = $validated['report'];
+        $result = repo_mecm_unowned_record($connection, $report);
+
+        machine_api_json([
+            'success' => true,
+            'schema_version' => VIRTUSPHERE_MECM_UNOWNED_REPORT_SCHEMA_VERSION,
+            'run_id' => $report['run_id'],
+            'accepted' => $result['accepted'],
+            'stale' => $result['stale'],
+            'unknown_vm' => $result['unknown_vm'],
         ]);
     }
 

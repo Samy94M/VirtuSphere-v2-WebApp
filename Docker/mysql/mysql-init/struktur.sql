@@ -901,6 +901,22 @@ CREATE TABLE IF NOT EXISTS deploy_vm_sync_causes (
     CONSTRAINT fk_deploy_vm_sync_causes_vm FOREIGN KEY (vm_id) REFERENCES deploy_vms(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- TS1-K8 (migration 0074): MECM membership rules the device sync found present and
+-- desired but without provenance (reportUnownedMemberships). Display data until an
+-- operator adopts one; lib/repo/mecm_unowned_rules.php is the only writer, reader and purge.
+CREATE TABLE IF NOT EXISTS deploy_vm_mecm_unowned_rules (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    vm_id INT NOT NULL,
+    collection_id VARCHAR(16) NOT NULL,
+    collection_name VARCHAR(255) NOT NULL,
+    collection_type VARCHAR(16) NOT NULL,
+    rollout_revision BIGINT UNSIGNED NOT NULL,
+    run_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    observed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY deploy_vm_mecm_unowned_rules_unique (vm_id, collection_id),
+    CONSTRAINT fk_deploy_vm_mecm_unowned_rules_vm FOREIGN KEY (vm_id) REFERENCES deploy_vms(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Package-wrapper report foundation (ADR-0044). The singleton generation is
 -- rotated after a supported disaster restore and before report acceptance.
 CREATE TABLE IF NOT EXISTS deploy_package_report_state (

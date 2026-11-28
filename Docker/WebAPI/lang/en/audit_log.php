@@ -199,6 +199,7 @@ return [
     'action_reset_mecm_id_noop' => 'reset_mecm_id_noop',
     'action_queued_mecm_transfer_on_save' => 'queued_mecm_transfer_on_save',
     'action_queued_mecm_transfer_os_confirmed' => 'queued_mecm_transfer_os_confirmed',
+    'action_adopted_mecm_rule' => 'adopted_mecm_rule',
 
     // Closed context words (lib/audit_vocabulary.php, audit_code_label()). Key
     // code_<field>_<word>; the English value is the stored word itself.
