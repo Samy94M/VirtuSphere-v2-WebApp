@@ -253,25 +253,41 @@ Describe 'H01-2 portal acknowledgement before the journal is cleared' {
         }
     }
 
-    It 'TS1-K5: the only journal removal without a portal report is the clearance, and it reports nothing' {
+    It 'TS1-K5/K7: every journal removal is acknowledged, the clearance, or the unknown-VM removal' {
         # Abgeleitet: jede Loeschstelle im Device-Sync ist entweder eine
-        # quittierte Portalmeldung (oben) oder liegt in
-        # Clear-VsUncertainJournalEntries, die nie meldet. Eine dritte Art
-        # von Loeschstelle faellt hier auf.
+        # quittierte Portalmeldung (oben und im Durchgang fuer VMs ausserhalb
+        # der Geraeteliste), liegt in Clear-VsUncertainJournalEntries, die nie
+        # meldet, oder in Remove-VsUnknownVmJournalEntries, die nur nach einem
+        # eindeutigen 404 der VM laeuft (TS1-K7). Eine weitere Art von
+        # Loeschstelle faellt hier auf.
         $source = Get-Content -LiteralPath $script:DeviceSyncPath -Raw
         $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
-        $clearance = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Clear-VsUncertainJournalEntries' }, $true)
-        $clearance | Should -Not -BeNullOrEmpty
+        $owners = @{}
+        foreach ($name in @('Clear-VsUncertainJournalEntries', 'Remove-VsUnknownVmJournalEntries', 'Invoke-VsOrphanJournalReplay')) {
+            $owners[$name] = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
+            $owners[$name] | Should -Not -BeNullOrEmpty
+        }
+        $inside = { param($node, $owner) $node.Extent.StartOffset -ge $owner.Extent.StartOffset -and $node.Extent.EndOffset -le $owner.Extent.EndOffset }
         $removals = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Remove-VsMembershipJournalEntries' }, $true))
-        $removals.Count | Should -BeGreaterOrEqual 3
+        $removals.Count | Should -BeGreaterOrEqual 5
         foreach ($removal in $removals) {
-            $inClearance = $removal.Extent.StartOffset -ge $clearance.Extent.StartOffset -and $removal.Extent.EndOffset -le $clearance.Extent.EndOffset
-            if (-not $inClearance) {
+            $owner = @($owners.Keys | Where-Object { & $inside $removal $owners[$_] })
+            if ($owner.Count -eq 0) {
                 $removal.Extent.Text | Should -Match '^Remove-VsMembershipJournalEntries\s+-Path\s+\$membershipJournalPath' -Because 'every other removal is checked against its portal answer above'
             }
         }
-        @($removals | Where-Object { $_.Extent.StartOffset -ge $clearance.Extent.StartOffset -and $_.Extent.EndOffset -le $clearance.Extent.EndOffset }).Count | Should -Be 1
-        $clearance.Extent.Text | Should -Not -Match 'Invoke-VsApi|reportMembership'
+        foreach ($name in $owners.Keys) {
+            @($removals | Where-Object { & $inside $_ $owners[$name] }).Count | Should -Be 1 -Because "$name removes in ONE replacement"
+        }
+        $owners['Clear-VsUncertainJournalEntries'].Extent.Text | Should -Not -Match 'Invoke-VsApi|reportMembership'
+        $owners['Remove-VsUnknownVmJournalEntries'].Extent.Text | Should -Not -Match 'Invoke-VsApi|reportMembership'
+        # The orphan pass removes only after a checked portal answer, the same
+        # shape as the listed replay.
+        $orphanText = $owners['Invoke-VsOrphanJournalReplay'].Extent.Text
+        $orphanRemoval = $orphanText.IndexOf('Remove-VsMembershipJournalEntries -Path $JournalPath')
+        $orphanReport = $orphanText.LastIndexOf("Invoke-VsApi -Config `$Config -Path '/mecm_updateid.php?action=reportMembership'", $orphanRemoval)
+        $orphanReport | Should -BeGreaterThan -1
+        $orphanText.Substring($orphanReport, $orphanRemoval - $orphanReport) | Should -Match 'Assert-VsPortalSuccess\s+-Response\s+\$replayResponse\s+-Operation\s+''reportMembership'''
     }
 
     It 'checks the ResourceID update answer as well' {

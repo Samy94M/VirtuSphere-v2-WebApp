@@ -1,8 +1,12 @@
-# MC03 delivery decisions. Pure functions without import-time side effects
-# and without Configuration Manager cmdlets: the caller reads the site and
-# passes neutral evidence; these functions only decide. Unknown or
-# contradictory evidence is always "blocked", never a guessed request.
-# The installer does not call this module while MC-R4 blocks Apply.
+# MC03 delivery decisions and the source swap. No import-time side effects
+# and no Configuration Manager cmdlets: the caller reads the site and passes
+# neutral evidence. Four functions only decide (distribution action, desired
+# dependency edges, cycle test, graph reconciliation plan). Two write to disk:
+# Write-VsClientDeliveryJournal appends a journal line, and
+# Invoke-VsClientSourceActivation renames the client folders and journals
+# each step. Unknown or contradictory evidence is always "blocked", never a
+# guessed request. The installer does not call this module while MC-R4 blocks
+# Apply.
 Set-StrictMode -Version 1.0
 
 # One flushed JSON line per journal event (UTF-8 without BOM). The line is on

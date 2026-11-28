@@ -6,28 +6,47 @@
 
 .DESCRIPTION
     MC01-Uebergang: der Zielgraph ist getInfos -> hostname -> VMDisksOnline
-    -> staticip. Apply bleibt bis zum read-only Preflight und geordneten
-    Dependency-Cutover blockiert; dieser Stand aendert keinen MECM-Bestand.
+    -> staticip; ausgerollt ist er nicht. Apply bleibt bis zum geordneten
+    Dependency-Cutover (MC03) gesperrt; dieser Stand aendert keinen
+    MECM-Bestand und keinen Content.
 
-    Fuer jede der vier Client-Phasen:
-      1. stellt den Content bereit: Client-Skript, Common-Fassade UND lokales
-         Loggingmodul in <PackagesBase>\<Ordner> (ersetzt bestehende Dateien),
-      2. legt die MECM-Application an und ergaenzt einen fehlenden eigenen
-         Deployment Type; mehrdeutige/fremd abweichende Definitionen blockieren,
-      3. prueft und repariert die Abhaengigkeitskette bei jedem Re-Run,
-      4. verteilt den Content an die DP-Gruppe.
+    Heute tut jeder Lauf genau das:
+      1. liest die Standortwerte aus der ACL-geprueften
+         C:\ProgramData\VirtuSphere\MECM\ClientPackaging.psd1 und prueft den
+         Graphen der vier Client-Anwendungen,
+      2. initialisiert die MECM-Site,
+      3. faehrt den read-only MC02-Preflight und gibt seinen Bericht als JSON
+         aus,
+      4. endet: mit -ValidateOnly mit Exit 1 (CanApply ist bis zum Cutover
+         immer falsch), sonst mit dem Abbruch "MC02-Preflight blockiert Apply".
 
-    Es wird KEIN Deployment an eine Collection angelegt. Die folgenden alten
-    Apply-Schritte sind derzeit unerreichbar und werden erst mit MC02/MC03
-    durch einen geprueften Ablauf ersetzt.
+    Erst nach dem Cutover erreichbar und dann durch einen geprueften Ablauf
+    ersetzt sind die alten Apply-Schritte je Client-Phase: Content
+    bereitstellen (Client-Skript, Common-Fassade und lokales Loggingmodul in
+    <PackagesBase>\<Ordner>), MECM-Application und eigenen Deployment Type
+    anlegen, die Abhaengigkeitskette pruefen und den Content an die
+    DP-Gruppe der Standortdatei verteilen. Ein Deployment an eine Collection
+    legt der Installer nie an.
 
     Muss auf dem MECM-Server mit installierter MECM-Konsole laufen.
-    Der spaetere Build liest Standortwerte aus der ACL-geprueften
-    C:\ProgramData\VirtuSphere\MECM\ClientPackaging.psd1. Einzelparameter
-    fuer WebAPI, Paketpfade und DP-Gruppe sind keine Freigabe.
+    Einzelparameter fuer WebAPI, Paketpfade und DP-Gruppe gibt es nicht; die
+    Werte kommen nur aus der Standortdatei.
+
+.PARAMETER ValidateOnly
+    Nur Preflight: gibt den Bericht aus und endet mit Exit 0, wenn Apply
+    moeglich waere, sonst mit Exit 1. Bis zum Cutover ist das immer Exit 1;
+    das ist der erwartete Stand, kein Fehler am Standort.
+
+.EXAMPLE
+    .\install-VirtuSphere-Clients.ps1 -ValidateOnly
+
+    Liest den Standort und gibt den Preflight-Bericht aus; aendert nichts.
 
 .EXAMPLE
     .\install-VirtuSphere-Clients.ps1
+
+    Derselbe Preflight; bricht danach bis zum Cutover mit "MC02-Preflight
+    blockiert Apply" ab und aendert nichts.
 #>
 [CmdletBinding()]
 param([switch]$ValidateOnly)
@@ -48,7 +67,8 @@ $SourceDir = Join-Path $PSScriptRoot 'clients'
 #   Freigabe hat nicht funktioniert; die Schlusszeile und der Exit-Code lesen
 #   den Zaehler.
 # Write-Hint = HINWEIS. Der Lauf ist gelungen, es gibt nur etwas zu wissen:
-#   keine DP-Gruppe angegeben (der Admin verteilt dann bewusst von Hand), der
+#   DpGroupName der Standortdatei leer (der Admin verteilt dann bewusst von
+#   Hand), der
 #   Paketordner ist fuer Benutzer beschreibbar (eine ACL-Entscheidung), und die
 #   explizite manuelle Content-Verteilung ist eine bewusste Betriebsart.
 $script:VsInstallBlockers = 0
@@ -90,8 +110,10 @@ Assert-VsClientAppSpecGraph -Specs $specs
 # MC02 begins with a read-only inventory on every invocation. A blocked or
 # incomplete report exits before Copy-VsClientContent or any CM write. The
 # report answers RBAC view, source mapping, references and deployment policy;
-# CanApply stays false until the ordered cutover (MC03) exists, so the old
-# apply guard below remains in place.
+# CanApply stays false until the ordered cutover (MC03) exists, so every run
+# ends here today: -ValidateOnly with exit 1, otherwise with the throw below.
+# The MC01 guard after it is not reached today; it stays as the second lock in
+# case CanApply ever turns true before the cutover.
 $siteCode = Initialize-VsCmSite -Config $config
 if (-not $siteCode) { throw 'MECM-Site nicht initialisierbar (MECM-Konsole/Site-Drive pruefen).' }
 $preflight = Get-VsClientPreflightReport -Config $site -Specs $specs -ClientSourceDir $SourceDir -SiteCode $siteCode
@@ -105,11 +127,13 @@ if (-not $preflight.CanApply) {
 }
 # MC01 beschreibt bereits den neuen Zielgraphen. Der bisherige Re-Run kann
 # alte Dependencies nur ergaenzen, nicht geordnet entfernen. Ein Apply damit
-# koennte aus Alt- und Zielgraph einen Zyklus erzeugen. Bis der read-only
-# Preflight und der freigegebene Cutover (MC02/MC03/MC07) existieren, darf
-# dieser Installer weder Content noch MECM-Objekte veraendern.
+# koennte aus Alt- und Zielgraph einen Zyklus erzeugen. Den read-only
+# Preflight (MC02) gibt es; er beendet den Lauf heute schon oben. Diese
+# zweite Sperre greift, falls CanApply vor dem freigegebenen Cutover
+# (MC03/MC07) je wahr wird: bis dahin veraendert der Installer weder Content
+# noch MECM-Objekte.
 if (Test-VsClientApplyBlocked -Specs $specs) {
-    throw 'MC01-Zielgraph ist noch nicht fuer Apply freigegeben: MC02-Preflight und geordneter Dependency-Cutover fehlen. Keine Content-/MECM-Aenderung ausgefuehrt.'
+    throw 'MC01-Zielgraph ist noch nicht fuer Apply freigegeben: der geordnete Dependency-Cutover (MC03) fehlt. Keine Content-/MECM-Aenderung ausgefuehrt.'
 }
 $serverLoggingVersion = Get-VsLoggingContractVersion
 $clientLoggingVersion = Get-VsClientLoggingPackageVersion -SourceDir $SourceDir
@@ -274,9 +298,10 @@ foreach ($spec in $specs) {
         # Content verteilen bzw. aktualisieren (der DP muss die ersetzten Dateien
         # neu ziehen, sonst serviert er die alten). Nicht fatal.
         if ([string]::IsNullOrWhiteSpace($DpGroupName)) {
-            # Hinweis: leer heisst laut Parameterhilfe ausdruecklich "der Admin
-            # verteilt manuell", also eine Wahl und kein Fehlschlag.
-            Write-Hint ("Keine DP-Gruppe angegeben - '{0}' NICHT verteilt. Manuell verteilen." -f $spec.AppName)
+            # Hinweis: ein leeres DpGroupName in der Standortdatei heisst
+            # ausdruecklich "der Admin verteilt manuell", also eine Wahl und
+            # kein Fehlschlag (Import-VsClientPackagingConfig laesst es zu).
+            Write-Hint ("DpGroupName in der Standortdatei leer - '{0}' NICHT verteilt. Manuell verteilen." -f $spec.AppName)
         } else {
             try {
                 if ($wasCreated) {
