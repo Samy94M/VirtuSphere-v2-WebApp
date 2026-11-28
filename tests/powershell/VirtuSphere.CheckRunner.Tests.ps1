@@ -610,6 +610,142 @@ Describe 'QA stack teardown carries the tools profile (BK-N5)' {
     }
 }
 
+# QA1 (28.11.2026): -Gate qa-stack over a standing stack refilled qa-repo under
+# running containers; compose up kept them, their subpath mounts pointed at
+# deleted directories, and the first docker exec failed with "OCI runtime exec
+# failed ... current working directory is outside of container mount namespace
+# root", reported as fail. The gate now starts from an empty project, and an
+# exec that never starts its process is an infrastructure error. The qa-stack
+# body is taken from the shipped registration, not re-typed here.
+Describe 'qa-stack over a standing QA stack (QA1)' {
+    BeforeAll {
+        . (Join-Path $script:ModuleDir 'qa-identity.ps1')
+        . (Join-Path $script:ModuleDir 'runtime.ps1')
+        . (Join-Path $script:ModuleDir 'registry.ps1')
+        . (Join-Path $script:ModuleDir 'gates-integration.ps1')
+        $script:OciExec = 'OCI runtime exec failed: exec failed: unable to start container process: current working directory is outside of container mount namespace root -- possible malicious path: unknown'
+
+        function Get-QaStackBody {
+            $gates = New-Object System.Collections.ArrayList
+            $intRel = @('Integration', 'Release')
+            Register-IntegrationCheckGates
+            return @($gates | Where-Object { $_.Name -eq 'qa-stack' })[0].Body
+        }
+    }
+
+    BeforeEach {
+        $repoRoot = Join-Path $TestDrive ('qa-root-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $repoRoot 'Docker/qa') -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $repoRoot '.env'), 'X=1')
+        [System.IO.File]::WriteAllText((Join-Path $repoRoot 'Docker/qa/qa.env'), 'X=1')
+        $identity = Get-QaStackIdentity $repoRoot
+        $qaProject = $identity.Project
+        $qaEnvFile = $identity.EnvFile
+        $qaComposeOverride = $identity.ComposeOverride
+        $qaPhpContainer = $identity.PhpContainer
+        $qaMysqlContainer = $identity.MysqlContainer
+        $qaServices = $identity.Services
+        $qaPortalBase = $identity.PortalBase
+        $script:qaStackStarted = $false
+        $script:Standing = @('virtusphere-qa-php-1', 'virtusphere-qa-mysql-1')
+        $script:StandingVolumes = @('virtusphere-qa_qa-repo', 'virtusphere-qa_mysql-data', 'virtusphere-qa_ssl')
+        $script:DownExit = 0
+        $script:LeftAfterDown = @()
+        $script:PsExit = 0
+        $script:MigResult = @{ ExitCode = 0; Output = @('pending=0'); StartFailed = $false }
+        $script:Calls = @()
+        Mock Invoke-Tool {
+            param($Exe, $Arguments)
+            $joined = @($Arguments) -join ' '
+            $script:Calls += $joined
+            if ($joined -match '^ps -a --filter label=com\.docker\.compose\.project=virtusphere-qa ') {
+                return @{ ExitCode = $script:PsExit; Output = @($script:Standing); StartFailed = $false }
+            }
+            if ($joined -match '^volume ls --filter label=com\.docker\.compose\.project=virtusphere-qa ') {
+                return @{ ExitCode = 0; Output = @($script:StandingVolumes); StartFailed = $false }
+            }
+            if ($joined -match ' --profile tools down -v --remove-orphans$') {
+                $script:Standing = @($script:LeftAfterDown)
+                return @{ ExitCode = $script:DownExit; Output = @(); StartFailed = $false }
+            }
+            if ($joined -match 'lib/migrate\.php$') { return $script:MigResult }
+            return @{ ExitCode = 0; Output = @(); StartFailed = $false }
+        }
+        Mock Sync-QaSourceVolume { $script:Calls += 'SYNC'; return New-PassResult 'Pruefstand x' }
+        Mock Invoke-WebRequest { return @{ StatusCode = 200 } }
+    }
+
+    It 'tears a standing stack down with the tools profile before the copy and names it in the pass detail' {
+        $result = & (Get-QaStackBody)
+        $result.class | Should -Be 'pass'
+        $result.detail | Should -Match 'stehenden QA-Stack abgebaut \(2 Container, 3 Volumes\)$'
+        $down = [array]::IndexOf($script:Calls, @($script:Calls | Where-Object { $_ -match ' --profile tools down -v --remove-orphans$' })[0])
+        $down | Should -BeGreaterThan -1
+        $down | Should -BeLessThan ([array]::IndexOf($script:Calls, 'SYNC'))
+        $script:qaStackStarted | Should -BeTrue
+    }
+
+    It 'does not call down on an empty project' {
+        $script:Standing = @()
+        $script:StandingVolumes = @()
+        $result = & (Get-QaStackBody)
+        $result.class | Should -Be 'pass'
+        $result.detail | Should -Not -Match 'abgebaut'
+        @($script:Calls | Where-Object { $_ -match ' down ' }).Count | Should -Be 0
+    }
+
+    It 'still tears down leftover project volumes without containers, so the schema is fresh' {
+        $script:Standing = @()
+        $result = & (Get-QaStackBody)
+        $result.detail | Should -Match '\(0 Container, 3 Volumes\)'
+        @($script:Calls | Where-Object { $_ -match ' --profile tools down -v --remove-orphans$' }).Count | Should -Be 1
+    }
+
+    It 'is an infrastructure error, never a copy under running containers, when the teardown fails or leaves containers' {
+        $script:DownExit = 1
+        (& (Get-QaStackBody)).class | Should -Be 'infrastructure_error'
+        $script:Calls | Should -Not -Contain 'SYNC'
+
+        $script:Calls = @()
+        $script:DownExit = 0
+        $script:Standing = @('virtusphere-qa-php-1')
+        $script:LeftAfterDown = @('virtusphere-qa-php-1')
+        $left = & (Get-QaStackBody)
+        $left.class | Should -Be 'infrastructure_error'
+        $left.detail | Should -Match 'nach dem Abbau nicht leer'
+        $script:Calls | Should -Not -Contain 'SYNC'
+
+        $script:Calls = @()
+        $script:PsExit = 1
+        (& (Get-QaStackBody)).class | Should -Be 'infrastructure_error'
+        $script:Calls | Should -Not -Contain 'SYNC'
+    }
+
+    It 'classifies an exec that cannot start in the PHP container as infrastructure_error, a real migration failure as fail' {
+        $script:MigResult = @{ ExitCode = 126; Output = @($script:OciExec); StartFailed = $false }
+        $broken = & (Get-QaStackBody)
+        $broken.class | Should -Be 'infrastructure_error'
+        $broken.detail | Should -Match 'docker exec in virtusphere-qa-php-1 startet nicht'
+        @($broken.output) | Should -Contain $script:OciExec
+
+        $script:MigResult = @{ ExitCode = 1; Output = @('Migration 0074 failed: Duplicate column'); StartFailed = $false }
+        $real = & (Get-QaStackBody)
+        $real.class | Should -Be 'fail'
+        $real.detail | Should -Match 'Migrationen laufen auf dem frischen QA-Schema nicht durch'
+    }
+
+    It 'recognises only daemon-side exec start failures' {
+        Test-DockerExecStartFailure @{ ExitCode = 126; Output = @($script:OciExec); StartFailed = $false } | Should -BeTrue
+        Test-DockerExecStartFailure @{ ExitCode = 1; Output = @('Error response from daemon: No such container: virtusphere-qa-php-1'); StartFailed = $false } | Should -BeTrue
+        Test-DockerExecStartFailure @{ ExitCode = 1; Output = @('Error response from daemon: container 0123abcd is not running'); StartFailed = $false } | Should -BeTrue
+        Test-DockerExecStartFailure @{ ExitCode = 127; Output = @('docker nicht gefunden'); StartFailed = $true } | Should -BeTrue
+        Test-DockerExecStartFailure @{ ExitCode = 0; Output = @($script:OciExec); StartFailed = $false } | Should -BeFalse
+        Test-DockerExecStartFailure @{ ExitCode = 126; Output = @('sh: permission denied'); StartFailed = $false } | Should -BeFalse
+        Test-DockerExecStartFailure @{ ExitCode = 1; Output = @('PHP Fatal error: x'); StartFailed = $false } | Should -BeFalse
+        Test-DockerExecStartFailure $null | Should -BeFalse
+    }
+}
+
 # C1: PHPStan keeps its result cache between Fast runs, in one volume per
 # checkout, serialised by flock; the Release lane runs cold. Whether a cached
 # result is still valid is PHPStan's own decision (config, lock files, versions,

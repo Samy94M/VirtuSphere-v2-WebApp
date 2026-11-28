@@ -201,17 +201,25 @@ Describe 'Fast-gate source volume of one run (C1)' {
         $script:DockerCalls = @()
         $script:VolumeLines = $null
         $script:CreateExit = 0
+        $script:SeedCreateExit = 0
+        $Lane = 'Fast'
         Remove-Variable -Name qaSourceManifest, fastSource, fastSourceVolume -Scope Script -ErrorAction SilentlyContinue
         Mock Invoke-Tool -ParameterFilter { $Exe -eq 'docker' } {
             $script:DockerCalls += , @($Arguments)
             $joined = $Arguments -join ' '
+            if ($joined -match '^volume create --label virtusphere\.check=fast-source-seed ') {
+                return @{ ExitCode = $script:SeedCreateExit; Output = @('created'); StartFailed = $false }
+            }
             if ($joined -match '^volume create ') { return @{ ExitCode = $script:CreateExit; Output = @('created'); StartFailed = $false } }
-            if ($joined -match 'qa-source-sync\.sh$') {
+            if ($joined -match '(qa-source-sync|fast-source-seed)\.sh$') {
                 $evidence = ($joined | Select-String -Pattern '-v (\S+):/qa-evidence').Matches[0].Groups[1].Value
                 $lines = if ($null -ne $script:VolumeLines) { $script:VolumeLines } else {
                     @(Get-Content -LiteralPath (Join-Path $evidence 'qa-source.checkout.sha256') | ForEach-Object { $_ -replace '  ', '  ./' })
                 }
                 [System.IO.File]::WriteAllLines((Join-Path $evidence 'qa-source.volume.sha256'), [string[]]$lines)
+                if ($joined -match 'fast-source-seed\.sh$') {
+                    return @{ ExitCode = 0; Output = @('fast-source-seed: 2 aus dem Checkout gelesen, 1 entfernt, 6 Dateien in qa-repo/tree'); StartFailed = $false }
+                }
             }
             return @{ ExitCode = 0; Output = @(); StartFailed = $false }
         }
@@ -274,7 +282,7 @@ Describe 'Fast-gate source volume of one run (C1)' {
         $first.Outcome | Should -BeNullOrEmpty
         $expected = (Split-Path -Leaf $script:artifactDir) + '-src'
         $first.Volume | Should -Be $expected
-        $first.Note | Should -Match '^Pruefstand kopiert in [0-9.]+s: .*Datei fuer Datei identisch'
+        $first.Note | Should -Match '^Pruefstand kopiert in [0-9.]+s \(Seed virtusphere-fast-seed-[0-9a-f]{16}, 2 aus dem Checkout gelesen, 1 entfernt\): .*Datei fuer Datei identisch'
         ($script:DockerCalls[0] -join ' ') | Should -Be ('volume create --label virtusphere.check=fast-source ' + $expected)
         $calls = $script:DockerCalls.Count
         $second = Get-FastGateSource
@@ -331,6 +339,97 @@ Describe 'Fast-gate source volume of one run (C1)' {
         (Get-FastSourceMountArgs $source '/repo') | Should -Be @('--mount', 'type=volume,source=run-src,target=/repo,volume-subpath=tree,volume-nocopy=true,readonly')
         (Get-FastSourceMountArgs $source '/repo' -Writable) | Should -Be @('--mount', 'type=volume,source=run-src,target=/repo,volume-subpath=tree,volume-nocopy=true')
         (Get-FastSourceMountArgs @{ Volume = '' } '/checkroot' -Writable) | Should -Be @('-v', ($repoRoot + ':/checkroot'))
+    }
+
+    It 'reads the checkout through one seed volume per checkout, kept after the run (VOLKOPIE)' {
+        $key = Get-CheckoutCacheKey $script:FixtureRoot
+        $seed = 'virtusphere-fast-seed-' + $key
+        $first = Get-FastGateSource
+        $first.Outcome | Should -BeNullOrEmpty
+        ($script:DockerCalls[1] -join ' ') | Should -Be ('volume create --label virtusphere.check=fast-source-seed ' + $seed)
+        $copy = @($script:DockerCalls | Where-Object { ($_ -join ' ') -match 'fast-source-seed\.sh$' })
+        $copy.Count | Should -Be 1
+        $line = $copy[0] -join ' '
+        $line | Should -Match ([regex]::Escape(('type=volume,source={0},target=/qa-repo,volume-nocopy=true' -f $first.Volume)))
+        $line | Should -Match ([regex]::Escape(('type=volume,source={0},target=/qa-seed,volume-nocopy=true' -f $seed)))
+        $line | Should -Match ([regex]::Escape($script:FixtureRoot + ':/qa-source:ro'))
+        $copy[0][-1] | Should -Be '/qa-source/scripts/lib/check/fast-source-seed.sh'
+        @($script:DockerCalls | Where-Object { ($_ -join ' ') -match 'qa-source-sync' }).Count | Should -Be 0
+        # Der Seed ist der Cache des Checkouts: der Lauf entfernt nur sein Volume.
+        Remove-FastGateSource
+        @($script:DockerCalls | Where-Object { ($_ -join ' ') -match '^volume rm ' } | ForEach-Object { $_[-1] }) | Should -Be @($first.Volume)
+        # Ein anderer Checkout bekommt einen anderen Seed.
+        Get-CheckoutCacheKey (Join-Path $TestDrive 'other') | Should -Not -Be $key
+    }
+
+    It 'still proves the run volume file by file when the seed path delivers a stale copy' {
+        $script:VolumeLines = @(('0' * 64) + '  ./Docker/WebAPI/lib/app.php')
+        $result = Get-FastGateSource
+        $result.Outcome.class | Should -Be 'infrastructure_error'
+        $result.Outcome.detail | Should -Match 'weicht vom Checkout ab'
+        @($script:DockerCalls | Where-Object { ($_ -join ' ') -match 'fast-source-seed\.sh$' }).Count | Should -Be 1
+    }
+
+    It 'runs the Release lane cold through qa-source-sync.sh without any seed volume' {
+        $Lane = 'Release'
+        $first = Get-FastGateSource
+        $first.Outcome | Should -BeNullOrEmpty
+        $first.Note | Should -Match '^Pruefstand kopiert in [0-9.]+s \(kalt ohne Seed \(Release\)\): '
+        @($script:DockerCalls | Where-Object { ($_ -join ' ') -match 'fast-source-seed|/qa-seed' }).Count | Should -Be 0
+        @($script:DockerCalls | Where-Object { ($_ -join ' ') -match 'qa-source-sync\.sh$' }).Count | Should -Be 1
+    }
+
+    It 'reports an uncreatable seed volume as an infrastructure error before any copy' {
+        $script:SeedCreateExit = 1
+        $result = Get-FastGateSource
+        $result.Outcome.class | Should -Be 'infrastructure_error'
+        $result.Outcome.detail | Should -Match '^Seed-Volume virtusphere-fast-seed-[0-9a-f]{16} fuer den Pruefstand nicht anlegbar'
+        @($script:DockerCalls | Where-Object { ($_ -join ' ') -match '(qa-source-sync|fast-source-seed)\.sh$' }).Count | Should -Be 0
+        Remove-FastGateSource
+        ($script:DockerCalls[-1] -join ' ') | Should -Match '^volume rm --force .+-src$'
+    }
+
+    It 'starts the seed copy with the same isolation as the plain copy and only adds the seed mount' {
+        $script:VolumeLines = @('container output')
+        $null = Invoke-FastSourceCopy -Volume 'run-src' -EvidenceDir $script:artifactDir
+        $plain = @($script:DockerCalls[-1])
+        $null = Invoke-FastSourceCopy -Volume 'run-src' -EvidenceDir $script:artifactDir -Seed 'seed-x'
+        $seeded = @($script:DockerCalls[-1])
+        $at = [array]::IndexOf($seeded, 'type=volume,source=seed-x,target=/qa-seed,volume-nocopy=true')
+        $at | Should -BeGreaterThan 0
+        $seeded[$at - 1] | Should -Be '--mount'
+        $without = @($seeded[0..($at - 2)]) + @($seeded[($at + 1)..($seeded.Count - 2)])
+        $without | Should -Be @($plain[0..($plain.Count - 2)])
+        $seeded[-1] | Should -Be '/qa-source/scripts/lib/check/fast-source-seed.sh'
+    }
+
+    It 'compares the seed against the runner list and copies only what differs, under one lock (script contract)' {
+        $script = (Get-Content -LiteralPath (Join-Path $script:ModuleDir 'fast-source-seed.sh') -Raw) -replace "`r`n", "`n"
+        $script | Should -Match '(?m)^set -eu$'
+        $script | Should -Match '(?m)^exec 9>/qa-seed/\.lock$'
+        $script | Should -Match '(?m)^flock 9$'
+        # Die Kopie in den Lauf geschieht unter dem Lock, die Pruefsummen des
+        # Laufvolumes werden danach aus dem Volume selbst gerechnet.
+        $script.IndexOf('cp -a /qa-seed/tree/. /qa-repo/tree/') | Should -BeLessThan $script.IndexOf('exec 9>&-')
+        $script.IndexOf('exec 9>&-') | Should -BeLessThan $script.IndexOf('cd /qa-repo/tree')
+        $script | Should -Match ([regex]::Escape('find . -type f -print0 | sort -z | xargs -0 -r sha256sum > /qa-repo/meta/qa-source.sha256'))
+        $script | Should -Match ([regex]::Escape('find /qa-repo -mindepth 1 -delete'))
+        $script | Should -Match ([regex]::Escape('--files-from=/tmp/copy'))
+        # Der Inhalts-Hash traegt keinen Modus (Q2): Modi aus Checkout und Seed,
+        # Modus-Unterschied liest neu, Schlussvergleich der Modi mit Exit 3.
+        $script | Should -Match ([regex]::Escape("xargs -0 -r -P 8 -n 256 sh -c 'stat -c `"%a %n`" `"`$@`" > `"`$(mktemp /tmp/modes/part.XXXXXX)`"' stat-part < `"`$list`""))
+        $script | Should -Match ([regex]::Escape('cat /tmp/modes/part.* > /tmp/source.modes'))
+        $script | Should -Match ([regex]::Escape('else if (smode[p] != dmode[p]) print "M " p'))
+        $script | Should -Match ([regex]::Escape("grep '^[CM] ' /tmp/delta | cut -c3-"))
+        $script.IndexOf('cmp -s /tmp/source.modes.sorted /tmp/run.modes') | Should -BeGreaterThan $script.IndexOf('cp -a /qa-seed/tree/. /qa-repo/tree/')
+        $script.IndexOf('exit 3') | Should -BeLessThan $script.IndexOf('mv "$out.tmp" "$out"')
+    }
+
+    It 'reports a failing seed script, such as a mode mismatch, as an infrastructure error naming the script' {
+        Mock Invoke-FastSourceCopy { return @{ ExitCode = 3; Output = @('fast-source-seed: Modi in qa-repo/tree weichen vom Checkout ab:'); StartFailed = $false } }
+        $result = Get-FastGateSource
+        $result.Outcome.class | Should -Be 'infrastructure_error'
+        $result.Outcome.detail | Should -Match '^fast-source-seed\.sh hat .+-src nicht gefuellt \(Exit 3\)$'
     }
 
     It 'adds the copy note only to the gate that paid for the copy' {

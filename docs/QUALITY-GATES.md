@@ -53,7 +53,7 @@ Zusätzlich zur Fast-Lane; erstes Gate ist der Wegwerf-Stack.
 
 | Gate | Beweist | Form | Rot heißt meist |
 |---|---|---|---|
-| `qa-stack` | Eigener Compose-Stack (`virtusphere-qa`) aus `struktur.sql`, Migrationen, Seed, Health; liest den Code aus einer geprüften Kopie des Checkouts (`qa-repo`, Prüfsumme je Datei), nicht aus dem Arbeitsbaum; berührt nie den Dev-Stack | containerisiert | Fresh-Install-Pfad gebrochen; vor allen DB-Gates fixen |
+| `qa-stack` | Eigener Compose-Stack (`virtusphere-qa`) aus `struktur.sql`, Migrationen, Seed, Health; liest den Code aus einer geprüften Kopie des Checkouts (`qa-repo`, Prüfsumme je Datei), nicht aus dem Arbeitsbaum; baut einen stehenden Stack des Projekts vorher ab (QA1), ein nicht startendes `docker exec` ist `infrastructure_error`; berührt nie den Dev-Stack | containerisiert | Fresh-Install-Pfad gebrochen; vor allen DB-Gates fixen |
 | `migrate-check` | Migrations-Preflight `pending=0` gegen den QA-Stack | containerisiert | Migration fehlt oder ist nicht idempotent |
 | `phpunit-full` | Volle Suite inkl. Integrationstests, `--fail-on-skipped`; Allowlist-/Credential-Zustände arrangieren die Tests selbst | containerisiert | Ein dynamischer Skip oder eine echte Integrations-Regression |
 | `schema-convergence` | `struktur.sql` allein == `struktur.sql` + alle Migrationen, inkl. der 0019/0020-Edge-Cases (`result_json`, Standardschnittstelle, kein Raten bei leerem WDS-VLAN oder Vorlage, Bericht, Wiederholung entfernt genau die eine Tracking-Zeile von 0020 und dupliziert nichts) | containerisiert | Schema-Änderung nur auf einer Seite; „removed '0' tracking row(s)“ heißt: 0020 wurde umbenannt |
