@@ -201,9 +201,13 @@ function Enter-VsMembershipJournalInstance {
 }
 
 # Ordnet eine Ausnahme von [IO.File]::Open der Sperrdatei einer Ursache zu.
-# Nur eine Freigabe- oder Sperrverletzung (Win32 32/33) ist eine zweite
-# Instanz; Zugriffsverweigerung ist ein Rechteproblem; alles andere (fehlender
-# Ordner, Datentraeger) bleibt allgemein und traegt den Originaltext.
+# Nur eine Freigabe- oder Sperrverletzung ist eine zweite Instanz: unter
+# Windows Win32 32/33 im HResult. Unter .NET auf Linux und macOS ist
+# FileShare.None ein flock(LOCK_EX|LOCK_NB); scheitert er, traegt die
+# IOException die rohe errno EWOULDBLOCK als HResult (Linux 11, macOS 35;
+# CI-GH, Linux-Lauf der Tests). Zugriffsverweigerung ist ein Rechteproblem;
+# alles andere (fehlender Ordner, Datentraeger) bleibt allgemein und traegt den
+# Originaltext.
 function Get-VsMembershipJournalLockFailureCause {
     param([Parameter(Mandatory)][Exception]$Exception)
     $inner = $Exception
@@ -211,7 +215,12 @@ function Get-VsMembershipJournalLockFailureCause {
         $inner = $inner.InnerException
     }
     if ($inner -is [UnauthorizedAccessException]) { return 'kein Zugriff auf die Sperrdatei' }
-    if ($inner.GetType() -eq [IO.IOException] -and @(32, 33) -contains ($inner.HResult -band 0xFFFF)) {
+    $sharingCodes = @(32, 33)
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        $sharingCodes = @(11)
+        if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::OSX)) { $sharingCodes = @(35) }
+    }
+    if ($inner.GetType() -eq [IO.IOException] -and $sharingCodes -contains ($inner.HResult -band 0xFFFF)) {
         return 'durch eine andere Device-Sync-Instanz gesperrt'
     }
     return 'Sperrdatei nicht zu oeffnen'
