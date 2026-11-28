@@ -5,7 +5,7 @@
 #
 # Usage, on the Ansible host, from any account that may read /etc/ssh:
 #   sh virtusphere-host-identity.sh
-# Copy one printed line into the field "SHA-256-Fingerprint oder ganze
+# Copy one printed line into the field "SHA-256-Fingerabdruck oder ganze
 # ssh-keygen-Zeile" of the Ansible credential. The portal takes the key type
 # from the line, so nothing is typed.
 #

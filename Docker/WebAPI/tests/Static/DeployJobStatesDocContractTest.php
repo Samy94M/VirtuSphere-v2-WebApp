@@ -22,7 +22,7 @@ final class DeployJobStatesDocContractTest extends TestCase
     private const DOC = 'docs/operations/deploy-flows.md';
     private const INDEX = 'docs/operations/flows.md';
     private const STATES_SECTION = 'Auftragszustände';
-    private const SUPERVISION_SECTION = 'Aufsicht: verwaiste Aufträge';
+    private const SUPERVISION_SECTION = 'Bereinigung verwaister Aufträge';
     private const RETRY_SECTION = 'Wiederholen und Freigeben';
 
     public function testTheStateSetsCoverEveryStatusConstant(): void

@@ -50,7 +50,7 @@ Seite.
   dem Wechsel also mit dem neuen Schlüssel. `--apply` verlangt zusätzlich ein
   frisches Backup (siehe Schritt 2).
 - **Audit.** Ein Lauf mit `--apply`, der mindestens einen Wert neu verschlüsselt,
-  schreibt eine Audit-Zeile „Zugangsdaten mit neuem APP_KEY verschlüsselt“ mit den
+  schreibt eine Audit-Zeile „Zugänge mit neuem APP_KEY verschlüsselt“ mit den
   Anzahlen, nie mit Werten. Revisionen der Zugänge und des Verzeichnisses bleiben
   unverändert; ein vor dem Wechsel bestandener Zugangstest bleibt bestanden.
 

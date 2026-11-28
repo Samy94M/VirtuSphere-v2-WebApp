@@ -107,7 +107,7 @@ Bei HTTPS `https://` und den tatsächlich veröffentlichten Port verwenden.
 
 ### 3. Portal und MECM vorbereiten
 
-Im Portal unter *Einstellungen → Machine-API → Zugriff auf das Portal (eingehend)* mindestens die IP des
+Im Portal unter *Einstellungen → Machine-API → IP-Freigaben* mindestens die IP des
 MECM-Servers eintragen. Die IP des Ansible-Hosts ebenfalls freischalten, weil er
 die ermittelten MAC-Adressen über `db_importMAC.php` meldet. Optional unter
 *Einstellungen → Rückkanal-Token* einen Token erzeugen und sicher bereithalten.
@@ -491,14 +491,14 @@ try {
 Gültige `source`-Werte: `device-sync`, `packages-sync`, `autoimporter`.
 Antworten: `200 {"success":true,...}`, `400` bei ungültiger Quelle/Intervall,
 `403` wenn die Absender-IP nicht freigeschaltet ist (Portal → Einstellungen →
-Machine-API → Zugriff auf das Portal (eingehend)), `401` bei falschem Token.
+Machine-API → IP-Freigaben), `401` bei falschem Token.
 
 Die aktuellen Skripte senden statt eines Heartbeats einen **Ergebnisbericht**
 (`action=reportRun`, additiv; siehe „MECM-Server: Installation & Aufgabenplanung").
 Die Common-Funktion `Send-VsHeartbeat` ist entfernt, weil kein Skript sie mehr
 aufruft; es gibt keinen Heartbeat je Scan mehr, nur noch den Ergebnisbericht.
 `heartbeat` bleibt für Alt-Skripte kompatibel, erscheint im Portal dann aber gelb
-als „Legacy: Ergebnis nicht bestätigt".
+als „Alte Skriptversion: Ergebnis nicht bestätigt".
 
 ### Ursache je VM (Devices Sync, MX1)
 
@@ -699,7 +699,7 @@ der Sync-Aufgaben) und der MECM-Site-Status sind getrennt zu lesen.
 | Integration grün, Site-Status rot „Kritisch“ | Datenfluss ok, MECM meldet Status 2 und ein Kernteil, ein nicht eingeordneter Teil oder eine unvollständige Liste ist betroffen | MECM-Konsole → Monitoring → System Status; das ist ein MECM-Problem, kein VirtuSphere-Problem |
 | Site-Status grau (unbekannt) | Providerfehler (nicht erreichbar oder Zugriff verweigert), **nicht** „MECM kritisch" | Providername und SYSTEM-Berechtigung prüfen (Remote-Provider siehe unten); ein „nicht erreichbar" nach MECM-Reboot löst sich von selbst |
 | Sync-Zeile gelb „Ergebnis: Warnung" | Lauf mit partiellem Fehler (ungültige MAC, fehlende Collection, 409-Schutzschwelle) | Detailtext der Zeile und MECM-Log lesen |
-| Sync-Zeile gelb „Legacy: Ergebnis nicht bestätigt" | Alt-Skript sendet nur Heartbeats, kein Ergebnis | Installer/Skripte aktualisieren |
+| Sync-Zeile gelb „Alte Skriptversion: Ergebnis nicht bestätigt" | Alt-Skript sendet nur Heartbeats, kein Ergebnis | Installer/Skripte aktualisieren |
 | Wartungsdienst rot | interner Dienst steht | `docker compose ps` auf dem Ubuntu-Host, dann `docker compose up -d maintenance-worker` |
 
 **Dienst neustarten** (Ubuntu-Host, Repo-Verzeichnis):
@@ -1002,7 +1002,7 @@ Wichtige Härtungen gegenüber den Altskripten:
   die Site-Health-Aufgabe meldet nur `completed`. Eine stark überfällige Meldung
   wird im *Systemstatus* stale/rot, beweist aber allein keinen gestoppten Prozess.
   Das lokale Tageslog zeigt den Fortschritt. Ein Alt-Skript, das nur Heartbeats
-  sendet, erscheint gelb als „Legacy: Ergebnis nicht bestätigt".
+  sendet, erscheint gelb als „Alte Skriptversion: Ergebnis nicht bestätigt".
 
 **Task neu starten** (MECM-Server): Zuerst den Task beenden, dann starten. Ein
 Neustart ohne vorheriges Beenden funktioniert bei einem hängenden Task nicht:
@@ -1546,7 +1546,7 @@ ist nicht nötig.
 
 **Drei getrennte Bereiche.** Die Autoimporter-Karte zeigt Laufzustand, letztes Scanergebnis und DP-Verteilung getrennt. Verteilhinweise stammen aus dem letzten Scan und werden höchstens alle 30 Minuten aufgefrischt. Der Bericht liefert keine DP-Zahlen je Paket; den genauen Stand je DP zeigt die MECM-Konsole. Offene Punkte werden niemals als Anzahl fehlgeschlagener DPs oder als DP-Quote ausgegeben. Jeder `package_`-Code aus der Tabelle oben hat auf der Karte eine Erklärung und in der Portalhilfe (Systemstatus, MECM) einen Eintrag mit Maßnahme.
 
-**Status lesen.** Die Karte beginnt mit einer Fazitzeile („Kein Eingriff nötig.“ oder „Handlung nötig.“), die das letzte Scanergebnis und die Verteilhinweise an Distribution Points (DP) getrennt nennt (SY3). „Abschluss offen“ zeigt eine Startmeldung ohne Abschluss; darunter steht „Läuft seit … (letzter Lauf …)“, und erst nach der Laufschonfrist der Hinweis „Länger als üblich“.
+**Status lesen.** Die Karte beginnt mit einer Fazitzeile („Keine Handlung nötig.“ oder „Handlung nötig.“), die das letzte Scanergebnis und die Verteilhinweise an Distribution Points (DP) getrennt nennt (SY3). „Abschluss offen“ zeigt eine Startmeldung ohne Abschluss; darunter steht „Läuft seit … (letzter Lauf …)“, und erst nach der Laufschonfrist der Hinweis „Länger als üblich“.
 Der Laufzustand bleibt neutral und beschreibt nur die empfangene Meldung; er beweist keinen laufenden oder gestoppten Prozess. Dauer, Zähler und
 Fehlerdetails gehören währenddessen zum letzten abgeschlossenen Lauf.
 Ein offener Lauf darf die feste Frist und, wenn das länger ist, bis zum Doppelten der Dauer brauchen, die sein letzter
@@ -1557,7 +1557,7 @@ neue oder geänderte Dateien gehasht werden. Der erste Lauf nach einem Neustart
 der Aufgabe hasht dagegen einmal den ganzen Baum; bei vielen großen Installern
 kann er die feste Frist überschreiten, und die Karte meldet ihn bis zu seinem
 Abschluss als verspätet.
-„Synchronisationslauf fehlgeschlagen“ kann auch einen abgebrochenen
+„Sync-Lauf fehlgeschlagen“ kann auch einen abgebrochenen
 Dateiscan bezeichnen; der historische Wire-Code `mecm_unavailable` bleibt
 kompatibel, ist aber kein Beweis für einen MECM-Ausfall. Die Ampel nennt
 solche Läufe mit den Wörtern des Statusvokabulars („Kritisch“, „Warnung“);
@@ -1691,7 +1691,7 @@ Schritt eine Aufgabe hängen bleibt, zeigen die Diagramme in
    `C:\Program Files\VirtuSphere\Logs` gemeinsam prüfen.
 
 **Pakete verschwinden / Sync abgelehnt (409)**
-1. Im Log (Kategorie „MECM-Integration") nach „Katalogabgleich abgewiesen" suchen:
+1. Im Log (Kategorie „MECM-Integration") nach „Katalog-Sync abgewiesen" suchen:
    Der Paket-Sync hätte mehr als die Schutzschwelle zurückgezogen, meist ein
    WMI-Aussetzer oder falscher Collections-Ordner auf dem MECM-Server.
 2. Katalogquelle prüfen; notfalls Schwelle temporär anheben (Portal →
