@@ -1231,7 +1231,12 @@ Write-Host "PackageWrapper Run-ID: $($script:VsPackageRunId)" -ForegroundColor C
 if ($script:VsPackageLogPaths['wrapper']) { Write-Host "Wrapper-Log: $($script:VsPackageLogPaths['wrapper'])" -ForegroundColor Cyan }
 if ($script:VsPackageLogPaths['reporting']) { Write-Host "Reporting-Log: $($script:VsPackageLogPaths['reporting'])" -ForegroundColor Cyan }
 
-############ Ab hier nichts aendern
+############ Diese Datei nicht im Paketordner aendern
+# Der Autoimporter legt diese install.ps1 aus Package_Vorlage in jede neue
+# Paketversion; der Paketautor aendert nur config.json und den Ordner
+# powershell\. Eine geaenderte Vorlage gilt erst fuer die naechste Version
+# eines Pakets (AV-R01, AV-E13): vorhandene Versionen behalten ihren Stand,
+# der Autoimporter meldet sie nur als Hinweis.
 
 # Exit-Codes eines Teilskripts, die als ERFOLG gelten. Genau einmal im Quelltext,
 # damit Kommentar und Bedingung nicht auseinanderlaufen koennen:
@@ -1298,7 +1303,9 @@ if (!(Test-Path $registryPath)) {
 # -Filter *.ps1: Nur Dateien mit der Endung .ps1 werden zurueckgegeben.
 # Sort-Object Name: Sortiert die Ergebnisse alphabetisch nach Dateiname.
 #   Wichtig: 01.check-dcready.ps1 muss vor 02.dc-dns-konfig.ps1 laufen.
-#   Die Nummerierung im Dateinamen steuert die Reihenfolge.
+#   Der Dateiname steuert die Reihenfolge, sortiert als Text, nicht als Zahl:
+#   10.x.ps1 laeuft vor 2.x.ps1. Nummern deshalb mit fuehrender Null und
+#   gleich vielen Stellen schreiben (02, 10).
 $dir_script = @(Get-ChildItem $scriptDirectory -Filter *.ps1 -ErrorAction Stop | Sort-Object Name)
 $knownStepTotal = $dir_script.Count
 Write-VsPackageLog -Sink wrapper -Event 'inventory' -Fields @{ total = $knownStepTotal }
@@ -1331,7 +1338,8 @@ foreach ($scriptFile in $dir_script) {
     Write-Host "[$stepIndex/$knownStepTotal] RUN $scriptName" -ForegroundColor Gray
     Write-VsPackageLog -Sink wrapper -Event 'step_run' -Fields @{ index = $stepIndex; total = $knownStepTotal; script_name = $scriptName }
     # Join-Path: Verbindet Pfadteile korrekt mit dem richtigen Trennzeichen (\).
-    # Ergebnis z.B.: C:\Program Files\VirtuSphere\Logs\01.check-dcready.ps1_2025-04-08_14-30-00.log
+    # Ergebnis z.B.: C:\ProgramData\VirtuSphere\Logs\01.check-dcready.ps1_2025-04-08_14-30-00.log
+    # (%ProgramData%; bei InstallForUser %LOCALAPPDATA%\VirtuSphere\Logs).
 
     # Registry-Wertname pro Skript - enthaelt Projektname und Skriptname
     # Jedes Teilskript bekommt seinen eigenen Eintrag unter dem Registry-Schluessel.

@@ -63,7 +63,7 @@ function repo_touch_integration_heartbeat(mysqli $db, string $source, string $ip
             last_ip = VALUES(last_ip), interval_seconds = VALUES(interval_seconds),
             beat_count = beat_count + 1, last_event = VALUES(last_event),
             last_result_at = NULL, last_error_category = NULL,
-            last_duration_ms = NULL, last_summary = NULL,
+            last_duration_ms = NULL, last_summary = NULL, last_full_scan_duration_ms = NULL,
             last_run_id = NULL, failure_streak = 0');
     $status = VIRTUSPHERE_HEARTBEAT_STATUS_OK;
     $event = VIRTUSPHERE_INTEGRATION_EVENT_HEARTBEAT;
@@ -139,17 +139,19 @@ function repo_run_report_write_started(mysqli $db, array $report): void
             last_error_category = IF(last_event = ?, NULL, last_error_category),
             last_duration_ms = IF(last_event = ?, NULL, last_duration_ms),
             last_summary = IF(last_event = ?, NULL, last_summary),
+            last_full_scan_duration_ms = IF(last_event = ?, NULL, last_full_scan_duration_ms),
             failure_streak = IF(last_event = ?, 0, failure_streak),
             last_event = VALUES(last_event), last_run_id = VALUES(last_run_id),
             last_script_version = VALUES(last_script_version)');
     $stmt->bind_param(
-        'ssisssssssss',
+        'ssissssssssss',
         $source,
         $ip,
         $interval,
         $event,
         $runId,
         $scriptVersion,
+        $legacyEvent,
         $legacyEvent,
         $legacyEvent,
         $legacyEvent,
@@ -180,6 +182,12 @@ function repo_run_report_write_completed(mysqli $db, array $report): void
     $summaryJson = (isset($report['summary']) && is_array($report['summary']) && $report['summary'] !== [])
         ? json_encode($report['summary'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
         : null;
+    // SY3-a: only a full scan's duration is kept as the measure for the grace of
+    // the next run; a retry of due packages ('retry') or a no-op (no `scan`)
+    // leaves the stored value. 'full' is the autoimporter's wire value.
+    $isFullScan = (isset($report['summary']) && is_array($report['summary'])
+        && ($report['summary']['scan'] ?? null) === 'full' && $durationMs !== null) ? 1 : 0;
+    $fullScanDurationMs = $isFullScan === 1 ? $durationMs : null;
 
     // Bound integer flags drive the conditional timestamps and streak so the SQL
     // stays fully static and NOW() remains the sole clock. failure_streak:
@@ -190,10 +198,11 @@ function repo_run_report_write_completed(mysqli $db, array $report): void
     $stmt = $db->prepare('INSERT INTO deploy_integration_heartbeats
         (source, last_seen_at, last_checked_at, last_result_at, last_success_at, last_failure_at,
          last_status, last_detail, last_error_category, last_duration_ms, last_ip, interval_seconds,
-         beat_count, report_version, last_event, last_run_id, failure_streak, last_summary, last_script_version)
+         beat_count, report_version, last_event, last_run_id, failure_streak, last_summary, last_script_version,
+         last_full_scan_duration_ms)
         VALUES (?, NOW(), NOW(), NOW(), IF(?, NOW(), NULL), IF(?, NOW(), NULL),
          ?, ?, ?, ?, ?, ?,
-         1, 2, ?, ?, IF(?, 1, 0), ?, ?)
+         1, 2, ?, ?, IF(?, 1, 0), ?, ?, ?)
         ON DUPLICATE KEY UPDATE
             last_seen_at = NOW(), last_checked_at = NOW(), last_result_at = NOW(),
             last_success_at = IF(?, NOW(), last_success_at),
@@ -204,7 +213,8 @@ function repo_run_report_write_completed(mysqli $db, array $report): void
             beat_count = beat_count + 1, report_version = GREATEST(report_version, 2),
             last_event = VALUES(last_event), last_run_id = VALUES(last_run_id),
             failure_streak = IF(?, 0, failure_streak + IF(?, 1, 0)),
-            last_summary = VALUES(last_summary), last_script_version = VALUES(last_script_version)');
+            last_summary = VALUES(last_summary), last_script_version = VALUES(last_script_version),
+            last_full_scan_duration_ms = IF(?, VALUES(last_full_scan_duration_ms), last_full_scan_duration_ms)');
 
     $params = [
         ['s', $source],
@@ -221,10 +231,12 @@ function repo_run_report_write_completed(mysqli $db, array $report): void
         ['i', $isFail],
         ['s', $summaryJson],
         ['s', $scriptVersion],
+        ['i', $fullScanDurationMs],
         ['i', $isOk],
         ['i', $isFail],
         ['i', $isOk],
         ['i', $isFail],
+        ['i', $isFullScan],
     ];
     $types = implode('', array_column($params, 0));
     $values = array_column($params, 1);

@@ -6,6 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../lib/layout.php';
 require_once __DIR__ . '/../../lib/system_status_mecm_panels.php';
+require_once __DIR__ . '/../../lib/status_evidence.php';
 
 final class AutoimporterStatusPresentationTest extends TestCase
 {
@@ -322,6 +323,81 @@ final class AutoimporterStatusPresentationTest extends TestCase
             [__t('system_status.finding_package_source_missing'), __t('system_status.finding_package_deploy_failed')],
             system_status_autoimporter_findings($detail, false)
         );
+    }
+
+    public function testCauseCountPicksTheSingularSentenceAlsoForAtLeast(): void
+    {
+        // R26 (MECM-B, 28.11.2026): a filled detail line with one named package read
+        // "mindestens 1 Pakete". Each count form now has its own singular sentence.
+        self::assertSame(__t('system_status_cards.cause_count_one', ['count' => 1]), system_status_autoimporter_cause_count(1, 0));
+        self::assertSame(__t('system_status_cards.cause_count_many', ['count' => 2]), system_status_autoimporter_cause_count(2, 0));
+        self::assertSame(__t('system_status_cards.cause_count_at_least_one', ['count' => 1]), system_status_autoimporter_cause_count(1, 4));
+        self::assertSame(__t('system_status_cards.cause_count_at_least', ['count' => 2]), system_status_autoimporter_cause_count(2, 4));
+        $expected = ['de' => ['mindestens 1 Paket', 'mindestens 2 Pakete'], 'en' => ['at least 1 package', 'at least 2 packages']];
+        foreach ($expected as $locale => [$one, $many]) {
+            $cards = require __DIR__ . '/../../lang/' . $locale . '/system_status_cards.php';
+            self::assertSame($one, str_replace(':count', '1', (string) $cards['cause_count_at_least_one']), $locale);
+            self::assertSame($many, str_replace(':count', '2', (string) $cards['cause_count_at_least']), $locale);
+        }
+
+        $parsed = system_status_autoimporter_causes('package_version_not_raised target=Agent-1.0; (+5 weitere)');
+        $finding = system_status_autoimporter_cause_findings($parsed, false)[0];
+        self::assertSame(__t('system_status_cards.cause_count_at_least_one', ['count' => 1]), $finding['count']);
+    }
+
+    public function testTheGraceOfARunTakesTheLongerOfLastAndLastFullScan(): void
+    {
+        // SY3-a: a short retry after a 20-minute full scan must not shrink the
+        // grace of the next full scan; without the column today's rule holds.
+        $row = ['last_event' => 'started', 'interval_seconds' => 60, 'last_duration_ms' => 4000];
+        self::assertSame(VIRTUSPHERE_RUN_GRACE_SECONDS, virtusphere_run_grace_seconds($row));
+        self::assertSame(VIRTUSPHERE_RUN_GRACE_SECONDS, virtusphere_run_grace_seconds($row + ['last_full_scan_duration_ms' => null]));
+        self::assertSame(2400, virtusphere_run_grace_seconds($row + ['last_full_scan_duration_ms' => 1200000]));
+        self::assertSame(2400, virtusphere_run_grace_seconds(['last_duration_ms' => 1200000, 'last_full_scan_duration_ms' => 4000] + $row));
+        self::assertSame(VIRTUSPHERE_RUN_DURATION_GRACE_MAX_SECONDS, virtusphere_run_grace_seconds($row + ['last_full_scan_duration_ms' => 86400000]));
+    }
+
+    public function testScanAndTemplateCountAreWireKeysOfTheAutoimporterOnly(): void
+    {
+        // The summary keys of SY3-a and AV-E13: `scan` is a string, `templates_outdated`
+        // a counter; the heartbeat writer keeps a duration only for `scan = full`.
+        self::assertContains('scan', VIRTUSPHERE_RUN_SUMMARY_FIELDS[VIRTUSPHERE_INTEGRATION_SOURCE_AUTOIMPORTER]);
+        self::assertContains('templates_outdated', VIRTUSPHERE_RUN_SUMMARY_FIELDS[VIRTUSPHERE_INTEGRATION_SOURCE_AUTOIMPORTER]);
+        self::assertContains('scan', VIRTUSPHERE_RUN_SUMMARY_STRING_FIELDS);
+        foreach (VIRTUSPHERE_RUN_SUMMARY_FIELDS as $source => $keys) {
+            if ($source !== VIRTUSPHERE_INTEGRATION_SOURCE_AUTOIMPORTER) {
+                self::assertNotContains('scan', $keys, $source);
+            }
+        }
+        $writer = (string) file_get_contents(__DIR__ . '/../../lib/repo/heartbeats.php');
+        self::assertStringContainsString("['scan'] ?? null) === 'full'", $writer);
+        self::assertStringContainsString('last_full_scan_duration_ms = IF(?, VALUES(last_full_scan_duration_ms), last_full_scan_duration_ms)', $writer);
+        foreach (['de', 'en'] as $locale) {
+            $catalog = require __DIR__ . '/../../lang/' . $locale . '/system_status.php';
+            foreach (['summary_templates_outdated', 'summary_scan', 'summary_scan_full', 'summary_scan_retry'] as $key) {
+                self::assertNotSame('', trim((string) ($catalog[$key] ?? '')), $locale . ' ' . $key);
+            }
+        }
+    }
+
+    public function testVersionAndSourceCausesOfAut1AreConfigurationFindings(): void
+    {
+        // AUT1 / AV-R01: the five new codes are configuration findings, never
+        // distribution notes, and keep the order of the PowerShell vocabulary.
+        $detail = 'package_version_invalid target=Agent-2.0b; package_source_unreadable target=agent; '
+            . 'package_version_not_raised target=Agent-1.0; package_source_duplicate target=agent-a; '
+            . 'package_version_not_higher target=Agent-0.9';
+        self::assertSame(
+            [
+                __t('system_status.finding_package_source_unreadable'),
+                __t('system_status.finding_package_source_duplicate'),
+                __t('system_status.finding_package_version_not_raised'),
+                __t('system_status.finding_package_version_not_higher'),
+                __t('system_status.finding_package_version_invalid'),
+            ],
+            system_status_autoimporter_findings($detail, false)
+        );
+        self::assertSame([], system_status_autoimporter_findings($detail, true));
     }
 
     public function testDeployToAndPackageFrameCausesAreConfigurationFindings(): void

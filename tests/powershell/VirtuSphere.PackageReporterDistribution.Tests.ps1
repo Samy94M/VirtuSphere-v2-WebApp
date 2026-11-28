@@ -60,7 +60,8 @@ Describe 'T3 package reporter distribution contract' {
         $installer | Should -Match 'VsPackageReporterHostExpectedAdapterContractVersion'
         $installer | Should -Match 'Reporterbundle-Vertragsversionen sind untereinander oder mit Schema V1 nicht kompatibel'
         $importer = Get-Content -LiteralPath $script:Importer -Raw
-        $importer | Should -Match 'Get-VsFilesManifestStamp -Path \$basePath -TemplatePath \$templatePath'
+        # Seit AUT1 ueber den Dateistand je Paketordner; die Vorlage zaehlt weiter mit.
+        $importer | Should -Match 'Get-VsImporterTreeState -Path \$basePath -TemplatePath \$templatePath'
         $common = Get-Content -LiteralPath $script:MecmCommon -Raw
         $bundleMove = $common.IndexOf('Move-Item -LiteralPath $stageBundle -Destination $targetBundle')
         $wrapperCopy = $common.IndexOf('Copy-Item -LiteralPath $wrapperSource -Destination $wrapperTarget')

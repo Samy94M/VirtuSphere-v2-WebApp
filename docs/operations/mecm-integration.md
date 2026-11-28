@@ -268,7 +268,7 @@ Vorlage mit derselben Prüfung, die der Autoimporter bei jedem Scan anwendet.
 Zulässig sind zwei Formen:
 
 - ein vollständiger, gültiger `reporting\current.json`-Satz: der Autoimporter
-  gleicht Wrapper und Reporter-Generation wie gewohnt ab;
+  legt Wrapper und Reporter-Generation in jede neue Paketversion (AV-E13);
 - eine **Altvorlage** ganz ohne `reporting`-Ordner, also eine Vorlage aus einem
   Stand vor dem Paketreporter: Bis zum Cutover gleicht der
   Autoimporter nur `install.ps1` ab (Übergangsmodus). Pakete,
@@ -1444,8 +1444,12 @@ Punkte“). Abstand: vorübergehende Ursachen nach dem Takt, dann doppelt so lan
 bis höchstens eine Stunde; Ursachen, die nur eine Änderung in MECM behebt
 (`package_deployto_missing`, `package_deployto_ambiguous`,
 `package_definition_drift`), gleich nach einer Stunde; Ursachen, die nur eine
-Dateiänderung behebt (`package_config_invalid`, `package_deployto_invalid`), nie,
-weil die Dateiänderung ohnehin einen Vollscan auslöst. Wer eine fehlende
+Dateiänderung behebt (`package_config_invalid`, `package_deployto_invalid`,
+`package_source_duplicate`, `package_version_not_raised`,
+`package_version_not_higher`, `package_version_invalid`), nie,
+weil die Dateiänderung ohnehin einen Vollscan auslöst. Ein unlesbarer
+Paketordner (`package_source_unreadable`) wird wie eine vorübergehende Ursache
+wiederholt und erst ab dem dritten Fehlversuch in Folge gemeldet. Wer eine fehlende
 Collection angelegt hat und nicht warten will, speichert die `config.json` des
 Pakets erneut. Jeder Lauf, auch ein ruhiger ohne Scan, meldet alle offenen
 Punkte der Liste: `warning` mit `partial_failure`, Zähler „offene Punkte“ und
@@ -1489,10 +1493,45 @@ Prüfung wird nicht mehr verschluckt, sondern ist vorübergehend
 (`package_scan_failed`, siehe oben). `package_deploy_failed` bleibt für ein
 Deployment, das MECM trotz vorhandener Collection ablehnt.
 
+**Eine Versionsnummer steht für genau einen Inhalt (AV-R01, Nutzer 28.11.2026).**
+Eine neue Application entsteht nur für eine echt höhere `version` in der
+`config.json`: höher als die höchste vorhandene Application `<ProjectName>-<Version>`
+desselben Produkts in MECM, Groß- und Kleinschreibung des Produktnamens egal
+(AV-R02). Ist die neue `version` gleich oder niedriger, legt der Autoimporter
+nichts an (`package_version_not_higher`); besteht sie nicht nur aus Zahlen und
+Punkten, etwa `2.0b` oder `01.2`, ebenso nicht (`package_version_invalid`,
+AV-R03). Eine vorhandene Application mit einer solchen Version bleibt
+unverändert. Zwei neue Versionen desselben Produkts im selben Scan entstehen
+beide; die höchste vorhandene Version liest der Autoimporter einmal je Scan und
+Produkt. Geänderte Dateien oder eine geänderte `config.json` ohne angehobene
+`version` ändern in MECM nichts: kein Write, keine Neuverteilung, die Warnung
+„Dateien geändert, Version nicht angehoben“ (`package_version_not_raised`) bis
+zur Anhebung oder bis die Änderung zurückgenommen ist. Auch die übrigen Einträge
+der `config.json` (`DeployTo`, `removeOldVersion`, `generateOwnDeviceColletion`)
+wirken erst mit einer höheren Version. Unverändert bleibt die idempotente
+Heilung einer vorhandenen Version, deren Dateien dem importierten Stand
+entsprechen: fehlende Collection, Deployments und Ordnerablage zieht der
+Autoimporter nach. Ein Updateauftrag (`Update-CMDistributionPoint`) entsteht
+nicht mehr. Der Nachtrag des AV-Plans vom 10.11.2026, nach dem jede
+Dateiänderung eine neue Contentversion auslöste, ist zurückgenommen.
+
+**Eine neue Paketvorlage gilt erst für die nächste Version (AV-E13).**
+`Package_Vorlage` legt der Autoimporter nur beim Anlegen einer neuen Version in
+den Paketordner. Ändert sich die Vorlage, bleiben vorhandene Versionen
+unverändert; der Vollscan nennt sie in einer Hinweiszeile im Tageslog („Hinweis:
+n Paket(e) nutzen eine ältere Paketvorlage“), ohne Warnung je Paket und ohne
+Neuverteilung. Das gilt für jede Änderung an der Vorlage, auch für reine
+Kommentaränderungen wie die Texte zu Logpfad, Sortierung und „nicht im
+Paketordner ändern“ in Release 2026.11.8: Ein Paket erhält sie erst mit seiner
+nächsten Version. Eine Drift zwischen Paketordner und verteiltem Inhalt heilt erst
+mit der nächsten Versionsanhebung (F-11). Der Vorlagenabgleich beim Anlegen
+löst keinen zweiten Vollscan aus (F-10): Der Autoimporter rechnet den neuen
+Stand des Paketordners gleich in den gemerkten Dateistand ein.
+
 **Verteilung an die DPs ist Sache von MECM (AV2, ADR-0034 Amendment 7).** Der
-Autoimporter fordert je neuem Dateimanifest höchstens einen Auftrag an: die
+Autoimporter fordert je neuer Version höchstens einen Auftrag an: die
 Erstverteilung an die DP-Gruppe, solange MECM für die Application noch kein Ziel
-kennt, sonst `Update-CMDistributionPoint`. Der Auftrag ist nur an das Manifest
+kennt. Der Auftrag ist nur an das Manifest
 und die Application-Identität (ModelName, PackageID) gebunden und liegt unter
 `HKLM:\SOFTWARE\VirtuSphere\MECM\ContentRequests`. Vor dem Aufruf schreibt der
 Autoimporter einen Intent, nach dem erfolgreich zurückgekehrten Aufruf
@@ -1503,11 +1542,52 @@ kein Ziel sichtbar. Hat MECM ihn angenommen, wird der Intent ohne zweiten Aufruf
 bestätigt.
 
 Das Dateimanifest umfasst alle Dateien des Paketordners einschließlich der
-`config.json`. Auch eine Änderung nur an der `config.json` (etwa an `DeployTo`
-oder `removeOldVersion`, ebenso an Leerraum oder Zeilenenden) ergibt deshalb ein
-neues Manifest und genau einen Auftrag für eine neue Contentversion. Das ist
-gewollt (Nutzerentscheid 09.11.2026); der frühere Plan AV-R01, nach dem nur eine
-angehobene `version` wirken sollte, ist nicht umgesetzt.
+`config.json`. Es dient seit AV-R01 nur noch dem Nachweis, dass eine Version
+ihren importierten Inhalt behält. Ein angenommener Updateauftrag eines älteren
+Autoimporters (`autoimporter/2.4`) wird als Stand übernommen; ein stehender
+Updateintent ohne Annahme bleibt eingefroren wie jede andere Änderung ohne
+Anhebung.
+
+**Welche Dateien zählen (AUT1, F-17).** Paketordner und Vorlage nutzen eine
+Dateiauswahl mit den Ausschlüssen als Daten an einer Stelle: Im Paketordner
+zählen alle Dateien, auch versteckte, außer `Thumbs.db`, `desktop.ini`,
+`.DS_Store`, Office-Sperrdateien (`~$…`, `.~…`) und halb kopierte Dateien
+(`.tmp`, `.partial`); in der Vorlage zählt alles außer `.gitkeep`. Leere Ordner
+lösen weder Verteilung noch Warnung aus (F-18). Die Dateiliste ist ordinal
+sortiert und hängt nicht mehr an der Sprache des Kontos (F-19). Den
+Wechsel von der alten Sortierung erkennt der Autoimporter selbst: Stimmt der
+Stand nach der alten Sortierung mit dem importierten überein, übernimmt er den
+neuen Wert mit einer Logzeile, ohne Warnung und ohne Neuverteilung.
+
+**Ein unlesbarer Paketordner hält nur sich selbst auf (AUT1, F-5, F-6).**
+Eine gesperrte oder noch kopierte Datei, eine Datei, die sich während des Lesens
+ändert, ein zu langer Pfad oder fehlende Leserechte betreffen nur ihr Paket:
+Die übrigen Pakete laufen weiter, kein `mecm_unavailable`, keine
+Verbindungspause. Verknüpfungen (Junctions, symbolische Links) im Paketordner
+oder als Paketordner verfolgt der Autoimporter nicht; das Paket ist mit dem Grund
+„Verknüpfung“ unlesbar. Das Paket steht in der Wiederholliste wie eine
+vorübergehende Ursache; die ersten zwei Fehlversuche in Folge stehen nur als
+WARN im Tageslog, ab dem dritten meldet der Lauf `package_source_unreadable`.
+Eine gesperrte Datei der Vorlage betrifft alle Pakete und bricht den Scan wie
+bisher ab. Ein Ordner mit eckigen Klammern im Namen wird wörtlich gelesen (F-7);
+fehlt seine `config.json`, steht das als WARN im Tageslog.
+
+**Doppelte Quellordner (AUT1, F-8).** Ergeben zwei Paketordner denselben Namen
+der Application (gleicher `ProjectName` und gleiche `version`, auch in anderer
+Schreibweise der Version), oder unterscheidet sich ihr `ProjectName` nur in
+Groß- und Kleinschreibung, bearbeitet der Autoimporter keinen der beiden
+(`package_source_duplicate` je Ordner). Gleichnamige Device-Collections
+(F-15) sind Definitionsdrift: kein Verschub, kein Deployment,
+`package_definition_drift` mit dem Collection-Namen. Ob eine Application oder
+Collection im Ordner `VirtuSphere_Applications` liegt, prüft der Autoimporter am
+ganzen Pfadsegment, nicht an der Endung (F-14); eine eigene Application außerhalb
+des Ordners verschiebt er bei jedem Abgleich dorthin (F-13).
+
+**Abschlusszeile je Scan (AUT1, F-9).** Jeder Scan schreibt eine Zeile „Scan #n
+fertig (Vollscan|Wiederholung)“ mit bearbeiteten, neuen und entfernten Paketen,
+offenen Punkten, Paketen mit älterer Vorlage, Dateien im Stamp, gehashten Dateien
+und Bytes, Treffern aus dem Hashspeicher und Dauer. Ein ruhiger Lauf schreibt
+eine Zeile, wenn er länger als 10 s dauert, sonst stündlich.
 
 Danach liest der Autoimporter nur das Aggregat von `Get-CMDistributionStatus`.
 Offline-DPs, ersetzte oder entfernte DPs, laufende Kopien, ein von Hand
@@ -1570,8 +1650,9 @@ nicht zu einer neuen Beobachtung zusammensetzen.
 **Versionen und erhaltene Altobjekte.** Namen und Versionen sind
 JSON-Zeichenketten; Bindestriche gehören nur in `ProjectName`.
 Eine Versionsänderung erzeugt einen anderen Anwendungsnamen und wird nie
-automatisch vorgenommen. Buchstabenversionen ohne Bindestrich bleiben
-importierbar, die Bereinigungsplanung verlangt kanonische Zahlen mit Punkten.
+automatisch vorgenommen. Eine neue Version muss aus Zahlen und Punkten bestehen
+(AV-R03); vorhandene Applications mit einer Buchstabenversion bleiben
+unverändert, und die Bereinigungsplanung verlangt kanonische Zahlen mit Punkten.
 `1` und `1.0` sind numerisch gleich und kein eindeutiger Zielstand.
 Weiterhin gelieferte Quellversionen und höhere vorhandene Versionen werden
 nicht als Altobjekt zur Bereinigung gemeldet. Tatsächliche Altobjekte bleiben
@@ -1617,9 +1698,39 @@ prüfen, dass `Get-CMApplicationDeployment -Name <Name-Version> -CollectionName
 `Get-CMSite -SiteCode <Site-Code>` die Site zurückgibt; beides tragen die neuen
 Prüfungen.
 
+**Abnahme im MECM-Labor (AUT1, AV-R01), Handprobe des Nutzers:** Nach
+`-Upgrade -ServerOnly` zeigt die Portalzeile `autoimporter/2.5`
+(Common-Vertrag 5). Der Servertausch braucht MC03 nicht; der Autoimporter
+verlangt Vertrag 5 und startet mit einem älteren Common nicht. **Portal
+zuerst:** Der Laufbericht von `autoimporter/2.5` trägt die Summary-Schlüssel
+`scan` (Vollscan oder Wiederholung) und `templates_outdated`; ein Portal vor
+Release 2026.11.8 lehnt ihn mit 400 ab. Das bricht keinen Scan ab: Der Bericht
+gilt als nicht zugestellt (gedrosselte WARN-Zeile „Run-Report nicht
+zugestellt“), aber die Statusseite erfährt vom Lauf nichts und färbt die Zeile
+mit der Zeit gelb bis rot. Deshalb erst das Portal, dann der MECM-Server.
+Danach den vollständigen `Powershell-MECM`-Ordner bereitstellen und den
+Installer ausführen, nie einzelne Dateien. Proben: Unverändert erneut scannen: kein Auftrag, keine
+Warnung, Abschlusszeile im Tageslog. Eine Datei eines vorhandenen Pakets ändern:
+Warnung `package_version_not_raised`, kein Auftrag; Änderung zurücknehmen:
+behoben. `version` anheben: neue Application, genau eine Erstverteilung.
+Eine niedrigere und eine Buchstabenversion: nichts angelegt. Eine Datei des
+Pakets geöffnet halten: drei Läufe, dann `package_source_unreadable`, andere
+Pakete laufen weiter. Einmal lesend prüfen, dass
+`Get-CMDeviceCollection -Name "<Name-Version>"` bei zwei gleichnamigen
+Collections beide liefert (F-15) und `Get-CMApplication -Name "<Produkt>-*" -Fast`
+alle Versionen eines Produkts (AV-R02). Lokale Fixtures ersetzen diese Abnahme
+nicht.
+
 | Fall | Verhalten | Log |
 |---|---|---|
-| `config.json` fehlt im Ordner | Ordner ignoriert | still |
+| `config.json` fehlt in einem Ordner mit Dateien | übersprungen, **offener Punkt** (`package_config_invalid`) bis zur nächsten Dateiänderung (F-7) | WARN „config.json fehlt im Paketordner“ |
+| Paketordner leer | kein offener Punkt, weder Verteilung noch Warnung | INFO im Vollscan |
+| Paketordner nicht vollständig lesbar (Sperre, Kopie läuft, Änderung beim Lesen, Verknüpfung, Langpfad, Rechte) | nur dieses Paket ausgelassen, Wiederholung mit wachsendem Abstand; ab dem dritten Fehlversuch in Folge offener Punkt (`package_source_unreadable`) | WARN je Versuch mit Grund |
+| Zwei Paketordner mit demselben Namen-Version oder einem nur in der Schreibweise verschiedenen `ProjectName` | keiner der beiden bearbeitet (`package_source_duplicate`) | WARN |
+| Dateien oder `config.json` geändert, `version` nicht angehoben | kein MECM-Write, keine Neuverteilung (`package_version_not_raised`) | WARN „Dateien geaendert, Version nicht angehoben“ |
+| neue `version` nicht höher als die höchste vorhandene / nicht aus Zahlen und Punkten | nichts angelegt (`package_version_not_higher` / `package_version_invalid`) | WARN |
+| Paketvorlage geändert | vorhandene Versionen unverändert, neue Versionen erhalten die neue Vorlage | INFO „Hinweis: n Paket(e) nutzen eine aeltere Paketvorlage“ |
+| zwei gleichnamige Device-Collections | kein Verschub, kein Deployment (`package_definition_drift` mit Collection) | WARN |
 | `config.json` ungültig / ohne ProjectName+version / ohne gültiges ErrorAction (`Stop` oder `Continue`) / `DeployTo` keine Zeichenkette oder mit Randleerraum, Steuerzeichen oder Wildcards | übersprungen, **offener Punkt** (`package_config_invalid`), gemeldet bis zur nächsten Dateiänderung, ohne Wiederholung dazwischen. Ohne gültiges `ErrorAction` wird das Paket nicht importiert, weil der Paketwrapper sonst auf jedem Client mit Exit-Code 1 abbricht | WARN |
 | `PackagesShare` fehlt in Registry | wartet in 60-s-Schleife auf den Installer | ERROR einmalig |
 | files-Baum unverändert (SHA-256-Manifest) | kein Scan. Gehasht werden nur neue Dateien und solche mit geänderter Größe, Änderungszeit oder NTFS-ChangeTime (auch bei zurückgesetzter Änderungszeit); die übrigen Hashes merkt sich der laufende Prozess je Datei, höchstens 12 bis 24 Stunden lang (AL1). Der erste Lauf nach einem Neustart der Aufgabe hasht einmal alles | still |
@@ -1633,14 +1744,14 @@ Prüfungen.
 | DP-Gruppe der Erstverteilung hat keine Mitglieder | Keine Erstanforderung, solange die Gruppe leer ist; Collection und Deployments werden trotzdem nachgezogen. Sobald ein Verteilungspunkt in der Gruppe ist, fordert der nächste Durchlauf die Erstverteilung an (`package_content_group_empty`). | WARN |
 | DP-Gruppe nicht konfiguriert oder MECM nimmt den Contentauftrag nicht an | Kein Auftrag beziehungsweise Intent bleibt stehen; Collection und Deployments werden trotzdem nachgezogen. Der nächste Lauf wiederholt den Aufruf nur, wenn MECM ihn nachweislich nicht angenommen hat (`package_content_request_failed`). | WARN |
 | Neue Application lässt sich nicht in `VirtuSphere_Applications` verschieben | Die Application bleibt im Wurzelordner und funktioniert. Der Verschub wird im nächsten Durchlauf wiederholt (`package_folder_failed`); der Paket-Sync liest nur den Collection-Ordner. | WARN |
-| DPs offline, ersetzt oder entfernt; Verteilung läuft noch oder meldet Fehler | Hinweis, kein offener Punkt: Lauf `ok`, Stamp gemerkt, Collection und Deployments nachgezogen. Gleiche Manifeste lösen keinen Auftrag aus, ein neues Manifest genau einen (`package_content_failed`, `package_content_in_progress` als Hinweis). | INFO |
+| DPs offline, ersetzt oder entfernt; Verteilung läuft noch oder meldet Fehler | Hinweis, kein offener Punkt: Lauf `ok`, Stamp gemerkt, Collection und Deployments nachgezogen. Gleiche Manifeste lösen keinen Auftrag aus, eine neue Version genau einen (`package_content_failed`, `package_content_in_progress` als Hinweis). | INFO |
 | Application oder Deployment Type nicht eindeutig lesbar, oder Verteilstand unlesbar, wenn ein Auftrag nötig wäre | Kein Auftrag in diesem Lauf; Collection und Deployments werden trotzdem nachgezogen, der nächste Lauf versucht es erneut (`package_content_unknown`). | WARN |
 | Namensgleich neu angelegte Application | Mit Marker oder im Ordner `VirtuSphere_Applications`: neu gebunden, bei gleichem Manifest ohne Auftrag. Fremd: kein Content, kein Deployment (`package_definition_drift`). | INFO beziehungsweise WARN |
 | `DeployTo`-Ziel-Collection fehlt | Offener Punkt mit Collection-Name, kein Deployment-Versuch; der Dateistand wird gemerkt, das Paket nach einer Stunde (oder sofort nach einer Dateiänderung) erneut geprüft. Sobald die Collection existiert, entsteht das Deployment „Verfügbar“ | WARN `package_deployto_missing` |
 | Mehrere Collections tragen den `DeployTo`-Namen | Kein Deployment, offener Punkt mit Collection-Name, Prüfung nach einer Stunde | WARN `package_deployto_ambiguous` |
 | `DeployTo` nennt die eigene Collection des Pakets | Kein Deployment „Verfügbar“ (dort besteht „Erforderlich“), offener Punkt bis zur Dateiänderung | WARN `package_deployto_invalid` |
 | Lesefehler des Providers bei der `DeployTo`-Prüfung oder der Deploymentabfrage | Nicht mehr als „kein Deployment“ verschluckt; vorübergehender offener Punkt des Pakets | WARN `package_scan_failed` |
-| Application existiert bereits | Anlage übersprungen, Vorlagenskript/Collection/Deployment werden trotzdem geprüft | still (Konsole) |
+| Application existiert bereits | Anlage übersprungen, kein Vorlagenabgleich; Collection, Deployment und Ordnerablage werden geprüft, solange die Dateien dem importierten Stand entsprechen | still (Konsole) |
 
 ## Troubleshooting
 

@@ -135,7 +135,11 @@ BeforeAll {
         param([Parameter(Mandatory)]$Fixture)
         . $script:MecmCommon
 
-        function Get-VsFilesManifestStamp { param($Path) return $Fixture.Manifest }
+        function Get-VsFilesManifestStamp {
+            param($Path, [switch]$LegacyOrder)
+            if ($LegacyOrder -and $Fixture.PSObject.Properties['LegacyManifest']) { return $Fixture.LegacyManifest }
+            return $Fixture.Manifest
+        }
         function Get-VsPackageContentRequest {
             param($ApplicationName)
             if ($null -eq $Fixture.RequestRecord) { return (New-VsContentRequestRecord -State none -Origin absent) }
@@ -170,6 +174,13 @@ BeforeAll {
         function Write-VsLog { param($Level, $Context, $Message) [void]$Fixture.Logs.Add([pscustomobject]@{ Level = $Level; Message = $Message }) }
 
         $pkgFolder = 'fixture-package'
+        # Dateistand des Laufs (AUT1, F-10): der Block traegt den Paketstamp ein.
+        $dir = [pscustomobject]@{ Name = 'fixture-package' }
+        $treeState = [pscustomobject]@{
+            Folders = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+            Unreadable = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+            TemplateParts = (New-Object System.Collections.Generic.List[string])
+        }
         $fullName = 'Agent-1'
         $deploymentTypeName = 'Agent-1 Deployment'
         $appFolderName = $script:VsApplicationsFolderName
@@ -212,14 +223,23 @@ BeforeAll {
         function Get-VsProviderMachine { param($Config, $ProviderMachine) return 'provider.fixture' }
         function Get-CMFolder { param($FolderPath, $ErrorAction) return [pscustomobject]@{ Name = $FolderPath } }
         function Get-VsFilesManifestStamp {
-            param($Path, $TemplatePath)
-            if ($Path -eq $basePath) { return 'fixture-scan-stamp' }
+            param($Path, $TemplatePath, [switch]$LegacyOrder)
             if ($Path -match 'agent') { return ('A' * 64) }
             return ('B' * 64)
         }
-        function Test-Path { param($Path, $LiteralPath) return $true }
+        # Dateistand je Paketordner (AUT1): fest, damit der Lauf ein Vollscan ist.
+        function Get-VsImporterTreeState {
+            param($Path, $TemplatePath)
+            return [pscustomobject]@{
+                Folders = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+                Unreadable = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+                TemplateParts = (New-Object System.Collections.Generic.List[string])
+            }
+        }
+        function Get-VsImporterTreeStamp { param($TreeState) return 'fixture-scan-stamp' }
+        function Test-Path { param($Path, $LiteralPath, $PathType) return $true }
         function Get-ChildItem {
-            param($Path, [switch]$Directory)
+            param($Path, $LiteralPath, [switch]$Directory, [switch]$Force)
             return @(
                 [pscustomobject]@{ Name = 'broken'; FullName = (Join-Path $basePath 'broken') },
                 [pscustomobject]@{ Name = 'agent'; FullName = (Join-Path $basePath 'agent') },
@@ -318,8 +338,9 @@ BeforeAll {
         $providerMachine = $null
         $lastFilesStamp = ''
         $loop = 0
-        # Prozessweiter Zustand wie im Skriptkopf (PS-09, AV2, AR1).
-        $pendingAppFolderMoves = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        # Prozessweiter Zustand wie im Skriptkopf (AV2, AR1, AUT1).
+        $outdatedTemplateFolders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $lastQuietLogAt = [datetime]::MinValue
         $rememberedDistributionHints = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
         $lastHintRefresh = Get-Date
         $openPackages = New-VsImporterOpenPackageSet
@@ -365,8 +386,8 @@ Describe 'M03-F02: optionale Altobjektinventare isolieren ihren Lesefehler' {
 }
 
 Describe 'Autoimporter AV2: Generation und Vertrag' {
-    It 'meldet die Generation mit Wiederholliste und DeployTo-Pruefung (AR1, nach AV2)' {
-        (Get-Content -LiteralPath $script:Importer -Raw) | Should -Match "\`$SCRIPT_VERSION\s*=\s*'autoimporter/2\.4'"
+    It 'meldet die Generation mit Versionsmodell und Quellfehlern je Paket (AUT1, nach AR1)' {
+        (Get-Content -LiteralPath $script:Importer -Raw) | Should -Match "\`$SCRIPT_VERSION\s*=\s*'autoimporter/2\.5'"
     }
 
     It 'verlangt denselben MECM-Serververtrag wie Common und der Installer prueft Staging und Livebestand' {
@@ -374,10 +395,10 @@ Describe 'Autoimporter AV2: Generation und Vertrag' {
         $commonText = Get-Content -LiteralPath $script:MecmCommon -Raw
         $installerText = Get-Content -LiteralPath $script:Installer -Raw
 
-        # 4 seit AR1: der Autoimporter braucht Wiederholliste, DeployTo-Pruefung
-        # und Verbindungsprobe aus Common.
-        $commonText | Should -Match '\$script:VsMecmServerContractVersion\s*=\s*4'
-        $importerText | Should -Match '\$script:VsRequiredMecmServerContractVersion\s*=\s*4'
+        # 5 seit AUT1: der Autoimporter braucht Dateistand je Paketordner,
+        # Versionsmodell, Duplikat- und leise Ursachen aus Common (4 seit AR1).
+        $commonText | Should -Match '\$script:VsMecmServerContractVersion\s*=\s*5'
+        $importerText | Should -Match '\$script:VsRequiredMecmServerContractVersion\s*=\s*5'
         $importerText | Should -Match 'Get-Variable -Name VsMecmServerContractVersion -Scope Script'
         $importerText | Should -Match 'MECM-Serverpaket inkompatibel'
         $importerText | Should -Match 'install-VirtuSphere-MECM\.ps1 -Upgrade'
@@ -416,20 +437,22 @@ Describe 'Autoimporter AV2: gemessene Prod-Lagen als Regression (synthetische We
         $fixture.HintCauses | Should -Be @('package_content_failed target=Agent-1')
     }
 
-    It 'L1b: neuer Inhalt nach DP-Ersatz wird genau einmal angefordert' {
+    It 'L1b (AV-R01): neuer Inhalt nach DP-Ersatz unter derselben version friert das Paket ein, ohne Auftrag' {
+        # Bis autoimporter/2.4 forderte ein neues Manifest genau einen
+        # Updateauftrag an (Nutzerentscheid 09.11.2026). Seit dem Nutzerentscheid
+        # vom 28.11.2026 (AV-R01) bezeichnet eine version genau einen Inhalt.
         $fixture = New-ContentFixture -RequestRecord (New-RequestRecord -Origin migrated -Manifest ('B' * 64)) -DistributionState failed
         Invoke-ContentControllerScan -Fixture $fixture | Out-Null
 
-        $fixture.Update | Should -Be 1
-        $fixture.RequestRecord.State | Should -Be 'requested'
-        $fixture.RequestRecord.Manifest | Should -Be ('A' * 64)
-        $fixture.ReconciliationReached | Should -BeTrue
-        $fixture.ScanWarnings | Should -Be 0
-        $fixture.HintCauses | Should -Be @('package_content_in_progress target=Agent-1')
+        $fixture.Update | Should -Be 0
+        $fixture.Initial | Should -Be 0
+        $fixture.RequestRecord.Manifest | Should -Be ('B' * 64) -Because 'der angenommene Stand bleibt gespeichert'
+        $fixture.ReconciliationReached | Should -BeFalse -Because 'kein MECM-Write fuer dieses Paket'
+        $fixture.ScanWarnings | Should -Be 1
+        $fixture.Causes | Should -Be @('package_version_not_raised target=Agent-1')
 
         Invoke-ContentControllerScan -Fixture $fixture | Out-Null
-        $fixture.Update | Should -Be 1 -Because 'hoechstens ein Auftrag je Manifest'
-        $fixture.ScanWarnings | Should -Be 0
+        $fixture.Update | Should -Be 0 -Because 'auch der naechste Lauf verteilt nicht neu'
     }
 
     It 'L2: eine neu angelegte VirtuSphere-Application (<Ownership>) wird ohne Auftrag uebernommen' -ForEach @(
@@ -511,37 +534,60 @@ Describe 'Autoimporter AV2: hoechstens ein angenommener Auftrag je Manifest' {
         $fixture.Initial | Should -Be 1 -Because 'MECM hat den Auftrag angenommen, auch wenn noch kein Ziel sichtbar ist'
     }
 
-    It 'wiederholt einen abgelehnten Updateaufruf nur, solange MECM ihn nicht angenommen hat' {
-        $fixture = New-ContentFixture -RequestRecord (New-RequestRecord -Manifest ('B' * 64)) -RequestFailure update
+    It 'stellt unter derselben version nie einen Updateauftrag, auch nicht nach einem frueheren (AV-R01)' {
+        # Ersetzt "wiederholt einen abgelehnten Updateaufruf": den Updateaufruf
+        # gibt es seit AV-R01 nicht mehr.
+        $fixture = New-ContentFixture -RequestRecord (New-RequestRecord -Manifest ('B' * 64))
         Invoke-ContentControllerScan -Fixture $fixture | Out-Null
-        $fixture.Update | Should -Be 1
-        $fixture.RequestRecord.State | Should -Be 'intent'
-        $fixture.ScanWarnings | Should -Be 1
-        $fixture.Causes | Should -Be @('package_content_request_failed target=Agent-1')
-        $fixture.ReconciliationReached | Should -BeTrue -Because 'ein abgelehnter Auftrag haelt Collection und Deployments nicht auf'
-
-        # Die DT-ContentId blieb gleich: MECM hat nichts angenommen, ein neuer Versuch.
-        $fixture.RequestFailure = 'none'
-        Invoke-ContentControllerScan -Fixture $fixture | Out-Null
-        $fixture.Update | Should -Be 2
+        $fixture.Update | Should -Be 0
+        $fixture.Causes | Should -Be @('package_version_not_raised target=Agent-1')
         $fixture.RequestRecord.State | Should -Be 'requested'
-        $fixture.ScanWarnings | Should -Be 0
+        $fixture.RequestRecord.Manifest | Should -Be ('B' * 64)
     }
 
-    It 'uebernimmt einen trotz Fehlermeldung angenommenen Aufruf ohne zweiten Auftrag' {
-        $fixture = New-ContentFixture -RequestRecord (New-RequestRecord -Manifest ('B' * 64)) -RequestFailure confirm
+    It 'hebt ein Manifest der alten Sortierung ohne Neuverteilung und ohne Warnung (F-19, N1)' {
+        # Der Paketstamp sortiert seit AUT1 ordinal. Ein unter autoimporter/2.4
+        # gespeichertes Manifest weicht dann ab, obwohl der Inhalt gleich ist:
+        # das darf weder neu verteilen noch "Dateien geaendert" melden.
+        $fixture = New-ContentFixture -RequestRecord (New-RequestRecord -Manifest ('B' * 64))
+        $fixture | Add-Member -NotePropertyName LegacyManifest -NotePropertyValue ('B' * 64)
         Invoke-ContentControllerScan -Fixture $fixture | Out-Null
-        $fixture.Update | Should -Be 1
-        $fixture.RequestRecord.State | Should -Be 'intent'
-
-        # MECM hat die neue Contentversion angelegt: neue DT-ContentId.
-        $fixture.RequestFailure = 'none'
-        $fixture.ContentId = 'ContentB'
-        Invoke-ContentControllerScan -Fixture $fixture | Out-Null
-        $fixture.Update | Should -Be 1 -Because 'der Annahmenachweis verhindert eine Auftragsschleife'
-        $fixture.RequestRecord.State | Should -Be 'requested'
-        $fixture.RequestRecord.BaselineContentId | Should -Be 'ContentA'
+        $fixture.Update + $fixture.Initial | Should -Be 0
         $fixture.ScanWarnings | Should -Be 0
+        $fixture.Causes.Count | Should -Be 0
+        $fixture.RequestRecord.State | Should -Be 'requested'
+        $fixture.RequestRecord.Manifest | Should -Be ('A' * 64) -Because 'der neue Wert ersetzt den alten'
+        $fixture.ReconciliationReached | Should -BeTrue
+        @($fixture.Logs | Where-Object { $_.Message -match 'ordinale Sortierung' }).Count | Should -Be 1
+
+        Invoke-ContentControllerScan -Fixture $fixture | Out-Null
+        $fixture.Causes.Count | Should -Be 0 -Because 'der Folgelauf vergleicht mit dem gehobenen Wert'
+    }
+
+    It 'ein anderer Inhalt bleibt auch mit Legacy-Vergleich eingefroren (F-19, N1)' {
+        $fixture = New-ContentFixture -RequestRecord (New-RequestRecord -Manifest ('B' * 64))
+        $fixture | Add-Member -NotePropertyName LegacyManifest -NotePropertyValue ('C' * 64)
+        Invoke-ContentControllerScan -Fixture $fixture | Out-Null
+        $fixture.Causes | Should -Be @('package_version_not_raised target=Agent-1')
+        $fixture.RequestRecord.Manifest | Should -Be ('B' * 64)
+    }
+
+    It 'uebernimmt einen unter autoimporter/2.4 gestellten, angenommenen Updateauftrag; ohne Annahme friert er ein' {
+        # Ersetzt "uebernimmt einen trotz Fehlermeldung angenommenen Aufruf": ein
+        # Intent aus der Zeit vor AV-R01 wird nur noch abgeschlossen, nie neu
+        # gestellt.
+        $accepted = New-ContentFixture -RequestRecord (New-RequestRecord -State intent -RequestKind update) -ContentId 'ContentB'
+        Invoke-ContentControllerScan -Fixture $accepted | Out-Null
+        $accepted.Update | Should -Be 0
+        $accepted.RequestRecord.State | Should -Be 'requested'
+        $accepted.RequestRecord.BaselineContentId | Should -Be 'ContentA'
+        $accepted.ScanWarnings | Should -Be 0
+
+        $open = New-ContentFixture -RequestRecord (New-RequestRecord -State intent -RequestKind update)
+        Invoke-ContentControllerScan -Fixture $open | Out-Null
+        $open.Update | Should -Be 0
+        $open.Causes | Should -Be @('package_version_not_raised target=Agent-1')
+        $open.RequestRecord.State | Should -Be 'intent'
     }
 
     It 'abgebrochene Erstverteilung: sichtbares Ziel gilt als angenommen, ohne Ziel genau ein neuer Aufruf (<DistributionState>)' -ForEach @(
@@ -615,17 +661,18 @@ Describe 'Autoimporter AV2: hoechstens ein angenommener Auftrag je Manifest' {
         $fixture.ReconciliationReached | Should -BeTrue
     }
 
-    It 'unlesbarer Verteilstand: ohne bisherigen Auftrag kein Raten, mit bisherigem Auftrag ein Update' {
+    It 'unlesbarer Verteilstand: ohne bisherigen Auftrag kein Raten, mit bisherigem Auftrag und neuem Inhalt eingefroren' {
         $fresh = New-ContentFixture -DistributionState unknown
         Invoke-ContentControllerScan -Fixture $fresh | Out-Null
         $fresh.Initial + $fresh.Update | Should -Be 0
         $fresh.Causes | Should -Be @('package_content_unknown target=Agent-1')
         $fresh.ReconciliationReached | Should -BeTrue
 
+        # Bis autoimporter/2.4 ein Update; seit AV-R01 kein Auftrag.
         $known = New-ContentFixture -RequestRecord (New-RequestRecord -Manifest ('B' * 64)) -DistributionState unknown
         Invoke-ContentControllerScan -Fixture $known | Out-Null
-        $known.Update | Should -Be 1
-        $known.ScanWarnings | Should -Be 0
+        $known.Update | Should -Be 0
+        $known.Causes | Should -Be @('package_version_not_raised target=Agent-1')
     }
 
     It 'unlesbare Registry stellt keinen Auftrag' {
@@ -646,9 +693,18 @@ Describe 'Autoimporter AV2: Verteilhinweise im Lauf' {
             function Initialize-VsCmSite { param($Config) return 'XYZ' }
             function Get-VsProviderMachine { param($Config, $ProviderMachine) return 'provider.example.test' }
             function Get-CMFolder { param($FolderPath, $ErrorAction) return [pscustomobject]@{ Name = $FolderPath } }
-            function Get-VsFilesManifestStamp { param($Path, $TemplatePath) if ($Path -eq $basePath) { return 'fixture-scan-stamp' } return ('A' * 64) }
-            function Test-Path { param($Path, $LiteralPath) return $true }
-            function Get-ChildItem { param($Path, [switch]$Directory) return @([pscustomobject]@{ Name = 'agent'; FullName = (Join-Path $basePath 'agent') }) }
+            function Get-VsFilesManifestStamp { param($Path, $TemplatePath, [switch]$LegacyOrder) return ('A' * 64) }
+            function Get-VsImporterTreeState {
+                param($Path, $TemplatePath)
+                return [pscustomobject]@{
+                    Folders = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+                    Unreadable = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+                    TemplateParts = (New-Object System.Collections.Generic.List[string])
+                }
+            }
+            function Get-VsImporterTreeStamp { param($TreeState) return 'fixture-scan-stamp' }
+            function Test-Path { param($Path, $LiteralPath, $PathType) return $true }
+            function Get-ChildItem { param($Path, $LiteralPath, [switch]$Directory, [switch]$Force) return @([pscustomobject]@{ Name = 'agent'; FullName = (Join-Path $basePath 'agent') }) }
             function Read-VsPackageConfig {
                 param($Folder)
                 return [pscustomobject]@{ ProjectName = 'Agent'; version = '1'; FolderName = 'agent'; removeOldVersion = 'false'; generateOwnDeviceColletion = 'false'; DeployTo = '' }
@@ -690,7 +746,8 @@ Describe 'Autoimporter AV2: Verteilhinweise im Lauf' {
             $providerMachine = $null
             $lastFilesStamp = ''
             $loop = 0
-            $pendingAppFolderMoves = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+            $outdatedTemplateFolders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+            $lastQuietLogAt = [datetime]::MinValue
             $rememberedDistributionHints = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
             $lastHintRefresh = Get-Date
             $openPackages = New-VsImporterOpenPackageSet
@@ -741,7 +798,8 @@ Describe 'Autoimporter: offene Punkte bleiben sichtbar, auch wenn der Stamp geme
         # (auch des ruhigen) liest die offenen Punkte aus ihr. Verhalten:
         # VirtuSphere.AutoimporterRobustness.Tests.ps1.
         $text = Get-Content -LiteralPath $script:Importer -Raw
-        $text | Should -Match '(?s)Set-VsImporterOpenPackage -OpenPackages \$openPackages.*?\$lastFilesStamp = \$stamp'
+        # Seit AUT1 (F-10) ist es der Dateistand nach der Bearbeitung.
+        $text | Should -Match '(?s)Set-VsImporterOpenPackage -OpenPackages \$openPackages.*?\$lastFilesStamp = Get-VsImporterTreeStamp -TreeState \$treeState'
         $report = Get-IfByCondition -Path $script:Importer -ConditionText '$reportOpenPoints'
         $report | Should -Not -BeNullOrEmpty
         $report.Clauses[0].Item2.Extent.Text | Should -Match 'Get-VsImporterOpenCauses -OpenPackages \$openPackages'
@@ -827,13 +885,20 @@ Describe 'Autoimporter: jeder offene Punkt nennt seine Ursache' {
         }
         # Der Stamp umfasst den ganzen verwalteten Vorlagenbaum: auch eine nur
         # in Common/Logging/Adapter geaenderte Generation loest den Scan aus.
-        $source | Should -Match 'Get-VsFilesManifestStamp -Path \$basePath -TemplatePath'
+        # Seit AUT1 ueber den Dateistand je Paketordner.
+        $source | Should -Match 'Get-VsImporterTreeState -Path \$basePath -TemplatePath \$templatePath'
     }
 
-    It 'das Vorlagen-Skript wird ausserhalb des $isNew-Zweigs abgeglichen' {
-        $if = Get-IfByCondition -Path $script:Importer -ConditionText '$isNew'
+    It 'die Vorlage kommt nur bei der Neuanlage ins Paket, eine bestehende Version prueft nur fuer den Hinweis (AV-R04, AV-E13)' {
+        # Bis autoimporter/2.4 lief der Abgleich bewusst ausserhalb des
+        # $isNew-Zweigs bei jedem Scan. Unter AV-R01 haette jede Byteaenderung der
+        # Vorlage alle Pakete neu geschrieben und neu verteilt (Nutzer 28.11.2026).
+        $if = Get-IfByCondition -Path $script:Importer -ConditionText '-not $isNew'
         $if | Should -Not -BeNullOrEmpty
-        $if.Clauses[0].Item2.Extent.Text | Should -Not -Match 'Test-VsPackageTemplateSetCurrent'
+        $if.Clauses[0].Item2.Extent.Text | Should -Not -Match 'Sync-VsPackageTemplateSet'
+        $if.Clauses[0].Item2.Extent.Text | Should -Match 'outdatedTemplateFolders'
+        $if.ElseClause.Extent.Text | Should -Match 'Sync-VsPackageTemplateSet'
+        @([regex]::Matches((Get-Content -LiteralPath $script:Importer -Raw), 'Sync-VsPackageTemplateSet -TemplateRoot')).Count | Should -Be 1
     }
 }
 
@@ -846,21 +911,20 @@ Describe 'Autoimporter AV2: Intent, Auftrag und Controllergrenzen' {
     It 'speichert den Intent vor dem MECM-Aufruf und bestaetigt ihn erst nach dessen Rueckkehr' {
         $intent = $script:AvSource.IndexOf('Set-VsPackageContentRequest -ApplicationName $fullName -State intent')
         $initial = $script:AvSource.IndexOf('Start-CMContentDistribution -ApplicationName $fullName')
-        $update = $script:AvSource.IndexOf('Update-CMDistributionPoint -ApplicationName $fullName -DeploymentTypeName $deploymentTypeName')
         $confirm = $script:AvSource.IndexOf('Confirm-VsPackageContentRequest -ApplicationName $fullName')
         $intent | Should -BeGreaterOrEqual 0
         $initial | Should -BeGreaterThan $intent
-        $update | Should -BeGreaterThan $intent
-        $confirm | Should -BeGreaterThan $update
+        $confirm | Should -BeGreaterThan $initial
     }
 
-    It 'verteilt unabhaengig von der optionalen eigenen Collection' {
+    It 'verteilt unabhaengig von der optionalen eigenen Collection und fordert nie eine neue Contentversion an (AV-R01)' {
         $ownCollectionIf = Get-IfByCondition -Path $script:Importer -ConditionText '"$($cfg.generateOwnDeviceColletion)" -eq ''true'''
         $ownCollectionIf | Should -Not -BeNullOrEmpty
         $body = $ownCollectionIf.Clauses[0].Item2.Extent.Text
         $body | Should -Not -Match 'Start-CMContentDistribution|Update-CMDistributionPoint|Get-VsContentDistributionSnapshot'
         $script:AvSource | Should -Match 'Start-CMContentDistribution'
-        $script:AvSource | Should -Match 'Update-CMDistributionPoint'
+        # Bis autoimporter/2.4 stand hier ein Update-CMDistributionPoint je neuem Manifest.
+        $script:AvSource | Should -Not -Match 'Update-CMDistributionPoint -ApplicationName'
     }
 
     It 'zaehlt Verteilhinweise nie als offenen Punkt' {
@@ -1034,12 +1098,18 @@ Describe 'AV2 Contentidentitaet, Uebernahme und Entscheidung (Common)' {
 
     It 'entscheidet je Lage genau eine Aktion (<Name>)' -ForEach @(
         @{ Name = 'gleiches Manifest, offline DP'; State = 'requested'; Manifest = 'A'; Model = 'A'; Owned = $true; Dist = 'failed'; Action = 'none'; Kind = '' },
-        @{ Name = 'neues Manifest'; State = 'requested'; Manifest = 'B'; Model = 'A'; Owned = $true; Dist = 'failed'; Action = 'request'; Kind = 'update' },
+        # Seit AV-R01 (Nutzer 28.11.2026) gibt es unter derselben version keinen
+        # Updateauftrag mehr: 'neues Manifest' und 'Intent ohne Annahme' frieren ein
+        # (bis autoimporter/2.4: request update), 'kein Auftrag, verteilt' wird
+        # als Baseline uebernommen, eine fremde Application nie (bis 2.4: request).
+        @{ Name = 'neues Manifest'; State = 'requested'; Manifest = 'B'; Model = 'A'; Owned = $true; Dist = 'failed'; Action = 'frozen'; Kind = '' },
         @{ Name = 'kein Auftrag, nie verteilt'; State = 'none'; Manifest = ''; Model = ''; Owned = $true; Dist = 'not_started'; Action = 'request'; Kind = 'initial' },
-        @{ Name = 'kein Auftrag, verteilt'; State = 'none'; Manifest = ''; Model = ''; Owned = $false; Dist = 'succeeded'; Action = 'request'; Kind = 'update' },
+        @{ Name = 'kein Auftrag, verteilt, eigen'; State = 'none'; Manifest = ''; Model = ''; Owned = $true; Dist = 'succeeded'; Action = 'adopt'; Kind = 'update' },
+        @{ Name = 'kein Auftrag, verteilt'; State = 'none'; Manifest = ''; Model = ''; Owned = $false; Dist = 'succeeded'; Action = 'foreign'; Kind = '' },
         @{ Name = 'neue eigene Application'; State = 'requested'; Manifest = 'A'; Model = 'Old'; Owned = $true; Dist = 'succeeded'; Action = 'adopt'; Kind = 'update' },
+        @{ Name = 'neue eigene Application, anderer Inhalt'; State = 'requested'; Manifest = 'B'; Model = 'Old'; Owned = $true; Dist = 'succeeded'; Action = 'adopt'; Kind = 'update' },
         @{ Name = 'neue fremde Application'; State = 'requested'; Manifest = 'A'; Model = 'Old'; Owned = $false; Dist = 'succeeded'; Action = 'foreign'; Kind = '' },
-        @{ Name = 'Intent ohne Annahme'; State = 'intent'; Manifest = 'A'; Model = 'A'; Owned = $true; Dist = 'succeeded'; Action = 'request'; Kind = 'update' }
+        @{ Name = 'Intent ohne Annahme'; State = 'intent'; Manifest = 'A'; Model = 'A'; Owned = $true; Dist = 'succeeded'; Action = 'frozen'; Kind = '' }
     ) {
         $request = [pscustomobject]@{
             State = $State; Origin = 'current'; Manifest = $(if ($Manifest) { $Manifest * 64 } else { '' }); RequestKind = 'update'
@@ -2467,26 +2537,36 @@ Describe 'Autoimporter PS-33: das Entfernen einer unvollstaendigen Application m
     }
 }
 
-Describe 'Autoimporter PS-09 und AV-F28: der Verschub einer Application wird wiederholt und gezaehlt' {
+Describe 'Autoimporter PS-09, AV-F28 und AUT1 F-13: die Ordnerlage einer Application wird in jedem Lauf geprueft' {
     BeforeAll {
-        # Der Verschub-Block: das if, dessen Bedingung die offene Liste prueft. Ueber
-        # den AST gesucht, damit ein Umbau am Text nicht still am falschen Stueck
-        # prueft.
+        # Der Verschub-Block: das if, dessen Bedingung die Ordnerlage der
+        # Application prueft. Ueber den AST gesucht, damit ein Umbau am Text nicht
+        # still am falschen Stueck prueft. Bis autoimporter/2.4 hing er an einer
+        # prozessinternen Liste ($pendingAppFolderMoves), die ein Neustart verwarf.
         $ifAst = @((Get-Ast -Path $script:Importer).FindAll({ param($n)
             $n -is [System.Management.Automation.Language.IfStatementAst] -and
-            $n.Clauses[0].Item1.Extent.Text -match 'pendingAppFolderMoves\.Contains'
+            $n.Clauses[0].Item1.Extent.Text -match 'Test-VsInOrgFolder -Object \$app'
         }, $true))
         if ($ifAst.Count -ne 1) { throw 'Verschub-Block konnte nicht eindeutig gefunden werden.' }
         $script:MoveBlock = [scriptblock]::Create($ifAst[0].Extent.Text)
         $script:ImporterText = Get-Content -LiteralPath $script:Importer -Raw
 
         function Invoke-MoveBlockFixture {
-            param([Parameter(Mandatory)][ValidateSet('move-fails', 'move-ok')][string]$Mode)
+            param(
+                [Parameter(Mandatory)][ValidateSet('move-fails', 'move-ok')][string]$Mode,
+                [string]$ObjectPath = '/',
+                [bool]$Owned = $true,
+                [switch]$NoObjectPath
+            )
+            . $script:MecmCommon
             $fullName = 'Agent-1.0'
             $appOrgFolder = 'PS1:\Application\VirtuSphere_Applications'
-            $app = [pscustomobject]@{ Name = $fullName }
-            $pendingAppFolderMoves = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-            [void]$pendingAppFolderMoves.Add($fullName)
+            $app = [pscustomobject]@{
+                LocalizedDisplayName = $fullName
+                LocalizedDescription = $(if ($Owned) { $script:VsManagedPackageApplicationMarker } else { 'Von Hand angelegt' })
+                ObjectPath = $ObjectPath
+            }
+            if ($NoObjectPath) { $app.PSObject.Properties.Remove('ObjectPath') }
             $scanWarnings = 0
             $causes = New-Object System.Collections.Generic.List[object]
             $logs = New-Object System.Collections.Generic.List[string]
@@ -2508,32 +2588,45 @@ Describe 'Autoimporter PS-09 und AV-F28: der Verschub einer Application wird wie
             }
             [pscustomobject]@{
                 Thrown = $thrown; Logs = $logs.ToArray(); Causes = $causes.ToArray(); Calls = $calls.ToArray()
-                Warnings = $scanWarnings; Pending = $pendingAppFolderMoves.Contains($fullName)
+                Warnings = $scanWarnings
             }
         }
     }
 
-    It 'ein gelungener Verschub nimmt die Application aus der offenen Liste und zaehlt nichts' {
+    It 'eine eigene Application ausserhalb des Ordners wird verschoben und zaehlt nichts' {
         $r = Invoke-MoveBlockFixture -Mode 'move-ok'
         $r.Thrown | Should -BeNullOrEmpty
         $r.Calls | Should -Contain ('move|Stop|PS1:\Application\VirtuSphere_Applications') -Because 'der Verschub laeuft mit -ErrorAction Stop'
-        $r.Pending | Should -BeFalse
         $r.Warnings | Should -Be 0
         $r.Causes.Count | Should -Be 0
     }
 
-    It 'ein fehlgeschlagener Verschub bleibt offen, zaehlt mit eigener Ursache und nennt den MECM-Text' {
+    It 'ein fehlgeschlagener Verschub zaehlt mit eigener Ursache und nennt den MECM-Text' {
         $r = Invoke-MoveBlockFixture -Mode 'move-fails'
         $r.Thrown | Should -BeNullOrEmpty -Because 'ein Verschubfehler darf den Scan nicht abbrechen'
-        $r.Pending | Should -BeTrue -Because 'der naechste Durchlauf muss ihn wiederholen'
         $r.Warnings | Should -Be 1
         ($r.Causes -join ',') | Should -Be 'package_folder_failed'
         ($r.Logs -join "`n") | Should -Match 'SMS Provider: Ordner gesperrt'
     }
 
-    It 'der Anlagezweig und der Scan verschlucken keinen Verschubfehler mehr' {
+    It 'verschiebt nicht, wenn <Name>' -ForEach @(
+        @{ Name = 'die Application schon im Ordner liegt'; ObjectPath = '/VirtuSphere_Applications'; Owned = $true; NoPath = $false },
+        @{ Name = 'die Application fremd ist'; ObjectPath = '/'; Owned = $false; NoPath = $false },
+        @{ Name = 'die Ordnerlage unbekannt ist'; ObjectPath = '/'; Owned = $true; NoPath = $true }
+    ) {
+        $r = Invoke-MoveBlockFixture -Mode 'move-ok' -ObjectPath $ObjectPath -Owned $Owned -NoObjectPath:$NoPath
+        $r.Calls.Count | Should -Be 0
+        $r.Warnings | Should -Be 0
+    }
+
+    It 'eine eigene Application im gleichnamigen Unterordner wird an den richtigen Ort verschoben (F-14)' {
+        $r = Invoke-MoveBlockFixture -Mode 'move-ok' -ObjectPath '/Alt/VirtuSphere_Applications'
+        $r.Calls.Count | Should -Be 1
+    }
+
+    It 'der Anlagezweig und der Scan verschlucken keinen Verschubfehler mehr, und keine prozessinterne Liste entscheidet' {
         $script:ImporterText | Should -Not -Match 'Move-CMObject[^\r\n]*SilentlyContinue' -Because 'SilentlyContinue hat den Fehler ohne Zaehler verschluckt'
-        $script:ImporterText | Should -Match '\[void\]\$pendingAppFolderMoves\.Add\(\$fullName\)'
+        $script:ImporterText | Should -Not -Match 'pendingAppFolderMoves' -Because 'ein Neustart verwarf die Liste und damit den Verschub (F-13)'
     }
 }
 
