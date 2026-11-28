@@ -68,3 +68,12 @@ The banner "backups are not encrypted" stood above the overview and counted in n
 - `backup_encryption_finding()` stays the one derivation shared with the settings backup card. System status evaluates it on the same backup status read the host rows use (no second read of the channel) and passes it in the host data as `encryption`.
 - `system_status_host_checks()` adds the row `backup-encryption` with tone `warning` only while there is a finding; without a finding there is no row. The card and the section read it from that one list, so the card turns yellow and the headline names the area. The row links the backup setting for `system.config`.
 - Unchanged: the finding still does not feed "Internal services", the dashboard or `health.php`.
+
+## Amendment 6 (2026-11-28, N2-A): the scrub runs after every backup, one set at a time
+
+Amendment 1 left the scrub to a manual run next to the monthly drill, so a bit flip in an older set could sit unseen for weeks. The user approved an automatic scrub; a second backup copy was declined.
+
+- After a successful run `scripts/backup.sh` starts `scripts/backup-scrub.sh --next` itself, after it has written its own status line and while it still holds the backup lock. A failed run starts no scrub. The scrub's exit code changes neither the backup's status line nor its exit code. No cron entry is added: the scrub rides on the existing root schedule of ADR-0024.
+- `--next` checks exactly one set beside the newest (which `backup.sh` has just hashed): first a set without a result, oldest first, otherwise the set checked longest ago. Without an older set it ends with exit 2 (`[scrub.no-old-set]`) and the previous result stays.
+- `backup-scrub.json` keeps one entry per set in `results` (`<stamp>:<epoch>:<ok|failed>`) and names the run's `mode` (`all` or `next`). `sets_checked`, `sets_failed` and `failed_sets` summarise every set still present with a result, so a mismatch stays reported until its set rotates away or a later check finds it intact. A file written before this amendment (no `results`) hands its failed sets on. The manual run without an argument checks every set and rewrites `results`.
+- Unchanged: the scrub is read-only, takes no lock of its own, writes only `backup-scrub.json`, and `lib/backup_evidence.php` reads only the summary fields. The System status row keeps its states.

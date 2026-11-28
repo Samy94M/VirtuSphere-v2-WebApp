@@ -75,7 +75,7 @@ Greift nichts davon, bleiben die Felder leer; die Karte kennzeichnet den nächst
 
 ### Andere Hintergrundaufgaben
 
-Das Backup ist der einzige Cron-Job. Deploy-Worker (Takt `VIRTUSPHERE_DEPLOY_WORKER_SLEEP_SECONDS`) und Wartungs-Worker (Takt `VIRTUSPHERE_MAINTENANCE_WORKER_SLEEP_SECONDS`, darin die Retention-Aufräumjobs und der ESXi-Inventar-Abruf nach eingestelltem Intervall; der Wartungs-Worker führt keine MECM-Probe mehr aus) sind Dauerläufer im Compose-Stack und brauchen keinen Zeitplan.
+Das Backup ist der einzige Cron-Job; der Prüfsummen-Scrub läuft nach jedem erfolgreichen Backup in diesem Lauf mit und braucht keinen eigenen Eintrag (siehe „Prüfsummen-Scrub“). Deploy-Worker (Takt `VIRTUSPHERE_DEPLOY_WORKER_SLEEP_SECONDS`) und Wartungs-Worker (Takt `VIRTUSPHERE_MAINTENANCE_WORKER_SLEEP_SECONDS`, darin die Retention-Aufräumjobs und der ESXi-Inventar-Abruf nach eingestelltem Intervall; der Wartungs-Worker führt keine MECM-Probe mehr aus) sind Dauerläufer im Compose-Stack und brauchen keinen Zeitplan.
 
 ## Statuskanal und Portal-Anzeige (ADR-0021)
 
@@ -83,7 +83,7 @@ Jeder Lauf hängt eine JSON-Zeile an `Docker/backups/status/backup-status.jsonl`
 
 Nur dieses Unterverzeichnis wird read-only in den PHP-Container gemountet (`./Docker/backups/status:/var/backups/virtusphere-status:ro`), nie die Dumps oder das Config-Tar (das die `.env` mit dem DB-Root-Passwort enthält). Ein Dump-Download über das Portal gibt es bewusst nicht. Der Missions-Export (JSON) ist ein Transportweg zwischen Umgebungen, der Listen-Export (CSV) nur ein Tabellen-Export für Berichte; beides ist kein Backup und kein Restore-Pfad.
 
-Neben der Statuszeile der Backupläufe liegen im selben Verzeichnis zwei Nachweise, die nie in `backup-status.jsonl` landen (eine Drill-Zeile dort läse das Portal als Backuplauf): `restore-drill.jsonl` (je bestandenem Drill eine Zeile `ts`, `status` = `ok`, `backup_ts`, `root_commit`; auf 90 Zeilen gekappt) schreibt der Drill `scripts/restore_test.sh` selbst als letzten Schritt, siehe „Nachweis im Portal“; `backup-scrub.json` (ein Objekt `ts`, `status`, `sets_checked`, `sets_failed`, `failed_sets`, `duration_s`, atomar ersetzt) schreibt `scripts/backup-scrub.sh`, siehe „Prüfsummen-Scrub“.
+Neben der Statuszeile der Backupläufe liegen im selben Verzeichnis zwei Nachweise, die nie in `backup-status.jsonl` landen (eine Drill-Zeile dort läse das Portal als Backuplauf): `restore-drill.jsonl` (je bestandenem Drill eine Zeile `ts`, `status` = `ok`, `backup_ts`, `root_commit`; auf 90 Zeilen gekappt) schreibt der Drill `scripts/restore_test.sh` selbst als letzten Schritt, siehe „Nachweis im Portal“; `backup-scrub.json` (ein Objekt `ts`, `status`, `mode`, `sets_checked`, `sets_failed`, `failed_sets`, `results`, `duration_s`, atomar ersetzt) schreibt `scripts/backup-scrub.sh`, siehe „Prüfsummen-Scrub“.
 
 Das Portal liest die Backupläufe an genau einer Stelle (`lib/backup_status.php`), die beiden Nachweise in `lib/backup_evidence.php`, und zeigt:
 
@@ -241,17 +241,19 @@ Grün (`Restore-Drill OK`, Exitcode 0) heißt: Die Migrationen des neuen Stands 
 
 ## Prüfsummen-Scrub
 
-Zwischen Backup und Drill prüft nichts die Altbestände auf Bitfehler oder Teilschreiben. Das macht der Scrub, nur lesend:
+Zwischen Backup und Drill prüft der Scrub die Altbestände auf Bitfehler oder Teilschreiben, nur lesend. Er liest `manifest-<ts>.sha256` in `Docker/backups/` und vergleicht die Ist-Hashes der gelisteten Archive mit denen, die `backup.sh` beim Lauf geschrieben hat. Ein Satz gilt nur, wenn sein Manifest genau Dump und Konfigurationsarchiv desselben Zeitstempels nennt. Verschlüsselte Sätze prüft er ohne Schlüssel, weil das Manifest die `.cms`-Dateien hasht. Kein Backup wird geändert, verschoben oder gelöscht; geschrieben wird nur `status/backup-scrub.json`. Fortschritt je Satz als `[n/total]`.
+
+**Automatisch nach jedem Backup.** Nach einem erfolgreichen Lauf startet `backup.sh` selbst `scripts/backup-scrub.sh --next`, erst nachdem es seine Statuszeile geschrieben hat; nach einem gescheiterten Lauf startet es keinen Scrub. Dafür braucht es keinen eigenen Cron-Eintrag und keinen Schritt mit `sudo`: Der Scrub läuft im vorhandenen Backup-Zeitplan als `root` mit. `--next` prüft genau einen Satz neben dem neuesten, den `backup.sh` gerade gehasht hat: zuerst einen Satz ohne Ergebnis (den ältesten zuerst), sonst den, dessen letzte Prüfung am längsten zurückliegt. Bei täglichem Backup und `KEEP=14` kommt so jeder Satz in seiner Aufbewahrungszeit etwa einmal an die Reihe. Während des Scrubs hält `backup.sh` seine Sperre noch, kein zweiter Lauf rotiert den Satz also weg. Ein Befund oder ein fehlender älterer Satz (erstes Backup) ändert weder die Statuszeile noch den Exitcode des Backups; der Befund steht in der Zeile „Prüfsummen“ des Systemstatus.
+
+Das Ergebnis hält je Satz die letzte Prüfung in `results` (`<ts>:<Epoch>:ok` oder `…:failed`). `sets_checked`, `sets_failed` und `failed_sets` fassen alle noch vorhandenen Sätze mit Ergebnis zusammen: Ein abweichender Satz bleibt gemeldet, bis er wegrotiert ist oder eine neue Prüfung ihn als passend findet; wegrotierte Sätze fallen heraus. Ein Ergebnis aus der Zeit vor dem automatischen Scrub (ohne `results`) gibt seine abweichenden Sätze an den nächsten Lauf weiter.
+
+**Alle Sätze von Hand**, etwa zusammen mit dem monatlichen Drill oder nach einem Befund:
 
 ```sh
 sudo sh scripts/backup-scrub.sh
 ```
 
-Er liest jedes `manifest-<ts>.sha256` in `Docker/backups/` und vergleicht die Ist-Hashes der gelisteten Archive mit denen, die `backup.sh` beim Lauf geschrieben hat. Ein Satz gilt nur, wenn sein Manifest genau Dump und Konfigurationsarchiv desselben Zeitstempels nennt. Verschlüsselte Sätze prüft er ohne Schlüssel, weil das Manifest die `.cms`-Dateien hasht. Kein Backup wird geändert, verschoben oder gelöscht; geschrieben wird nur `status/backup-scrub.json`. Fortschritt je Satz als `[n/total]`.
-
-Der Scrub nimmt die Backup-Sperre nicht, weil `backup.sh` bei belegter Sperre abbricht. Rotiert ein laufendes Backup einen alten Satz weg, zählt dieser Satz nicht. Exitcodes: 0 alle Sätze stimmen; 1 mindestens ein Satz weicht ab oder ist unvollständig (`failed_sets` nennt die Zeitstempel; diese Sätze nicht für einen Restore verwenden); 2 fehlende Voraussetzung (kein Satz, `sha256sum` fehlt, Datei ohne `sudo` nicht lesbar), dann bleibt das vorige Ergebnis stehen.
-
-Einen eigenen Zeitplan richtet das Skript nicht ein. Sinnvoll ist ein Lauf zusammen mit dem monatlichen Drill.
+Dieser Lauf prüft alle Sätze und setzt `results` neu. Er nimmt die Backup-Sperre nicht, weil `backup.sh` bei belegter Sperre abbricht. Rotiert ein laufendes Backup einen alten Satz weg, zählt dieser Satz nicht. Exitcodes (beide Formen): 0 alle Sätze mit Ergebnis stimmen; 1 mindestens ein Satz weicht ab oder ist unvollständig (`failed_sets` nennt die Zeitstempel; diese Sätze nicht für einen Restore verwenden); 2 fehlende Voraussetzung (kein Satz, mit `--next` kein älterer Satz, `sha256sum` fehlt, Datei ohne `sudo` nicht lesbar, unbekanntes Argument), dann bleibt das vorige Ergebnis stehen.
 
 ## Echter Restore (Desaster-Fall)
 

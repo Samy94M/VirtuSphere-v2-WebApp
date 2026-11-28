@@ -63,6 +63,62 @@ BeforeAll {
         return @(Get-ChildItem -LiteralPath $backups -File | Sort-Object Name | ForEach-Object { $_.Name + '=' + (Get-Sha256Hex $_.FullName) }) -join ';'
     }
 
+    function Get-ScrubStatusPath {
+        param([Parameter(Mandatory)][string]$Root)
+        return Join-Path (Join-Path (Join-Path (Join-Path $Root 'Docker') 'backups') 'status') 'backup-scrub.json'
+    }
+
+    function Get-ScrubStatus {
+        param([Parameter(Mandatory)][string]$Root)
+        return Get-Content -LiteralPath (Get-ScrubStatusPath $Root) -Raw | ConvertFrom-Json
+    }
+
+    # N2-A: the checked stamp of each result entry (<stamp>:<epoch>:<ok|failed>).
+    function Get-ResultMap {
+        param([Parameter(Mandatory)]$Status)
+        $map = @{}
+        foreach ($entry in @($Status.results)) {
+            $parts = ([string]$entry).Split(':')
+            $map[$parts[0]] = [pscustomobject]@{ At = [long]$parts[1]; Result = $parts[2] }
+        }
+        return $map
+    }
+
+    # N2-A: adds what backup.sh needs to the evidence root and runs it with a
+    # fake docker. -FailDump makes mysqldump fail, so the run ends as failed.
+    function Invoke-BackupRun {
+        param([Parameter(Mandatory)][string]$Root, [switch]$FailDump)
+        $scripts = Join-Path $Root 'scripts'
+        $lib = Join-Path $scripts 'lib'
+        New-Item -ItemType Directory -Path $lib -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Join-Path $script:RepoRoot 'scripts') 'backup.sh') -Destination $scripts
+        foreach ($name in 'env_file.sh', 'backup_crypto.sh') {
+            Copy-Item -LiteralPath (Join-Path (Join-Path (Join-Path $script:RepoRoot 'scripts') 'lib') $name) -Destination $lib
+        }
+        Write-LfFile -Path (Join-Path $Root 'docker-compose.yml') -Content "services: {}`n"
+        Write-LfFile -Path (Join-Path $Root '.env') -Content "APP_KEY=n2a-fixture-app-key`n"
+        $fakeBin = Join-Path $TestDrive ('bin-' + [guid]::NewGuid().ToString('N'))
+        # The dump is random bytes, so its gzip stays above the 10 KiB floor;
+        # the certificate query answers nothing, so the run stays unencrypted.
+        $dump = if ($FailDump) { 'exit 1' } else { 'head -c 40000 /dev/urandom; exit 0' }
+        Write-LfFile -Path (Join-Path $fakeBin 'docker') -Content ("#!/bin/sh`ncase `"`$*`" in`n  *mysqldump*) $dump ;;`nesac`nexit 0`n")
+        if ($env:OS -ne 'Windows_NT') {
+            & chmod '+x' (Join-Path $fakeBin 'docker')
+            if ($LASTEXITCODE -ne 0) { throw 'fake docker could not be made executable' }
+        }
+        $saved = @{ PATH = $env:PATH; SCHEDULE = $env:VIRTUSPHERE_BACKUP_SCHEDULE; CONTAINER = $env:VIRTUSPHERE_MYSQL_CONTAINER }
+        try {
+            $env:PATH = $fakeBin + [IO.Path]::PathSeparator + $saved.PATH
+            $env:VIRTUSPHERE_BACKUP_SCHEDULE = '0 6 * * *'
+            $env:VIRTUSPHERE_MYSQL_CONTAINER = 'fixture-n2a-mysql-never-real'
+            return Invoke-Sh (Join-Path $scripts 'backup.sh')
+        } finally {
+            $env:PATH = $saved.PATH
+            if ($null -eq $saved.SCHEDULE) { Remove-Item Env:VIRTUSPHERE_BACKUP_SCHEDULE -ErrorAction SilentlyContinue } else { $env:VIRTUSPHERE_BACKUP_SCHEDULE = $saved.SCHEDULE }
+            if ($null -eq $saved.CONTAINER) { Remove-Item Env:VIRTUSPHERE_MYSQL_CONTAINER -ErrorAction SilentlyContinue } else { $env:VIRTUSPHERE_MYSQL_CONTAINER = $saved.CONTAINER }
+        }
+    }
+
     function Get-PhpConstant {
         param([Parameter(Mandatory)][string]$Name)
         $source = Get-Content -LiteralPath $script:EvidenceReader -Raw
@@ -93,6 +149,10 @@ Describe 'backup-scrub.sh' {
         $status.sets_failed | Should -Be 0
         @($status.failed_sets).Count | Should -Be 0
         ($status.ts -gt 0) | Should -BeTrue
+        $status.mode | Should -Be 'all'
+        $results = Get-ResultMap $status
+        @($results.Keys | Sort-Object) | Should -Be @('20261101-060000', '20261102-060000')
+        $results['20261101-060000'].Result | Should -Be 'ok'
         $before | Should -Be (Get-BackupFingerprint $root)
         @(Get-ChildItem -LiteralPath (Split-Path $statusFile -Parent) -Force | Where-Object { $_.Name -like '.*' }).Count | Should -Be 0
     }
@@ -138,6 +198,144 @@ Describe 'backup-scrub.sh' {
         $run.ExitCode | Should -Be 2
         ($run.Output -join "`n") | Should -Match '\[scrub\.no-backup\]'
         Get-Content -LiteralPath $statusFile -Raw | Should -Be "previous`n"
+    }
+}
+
+Describe 'backup-scrub.sh --next (N2-A)' {
+    BeforeAll {
+        if (-not $script:ShExe) { throw 'sh is required for the backup evidence tests' }
+    }
+
+    It 'checks the set checked longest ago, never the newest, and changes no backup' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000', '20261102-060000', '20261103-060000')
+        Write-LfFile -Path (Get-ScrubStatusPath $root) -Content '{"ts":1764000000,"status":"ok","mode":"next","sets_checked":2,"sets_failed":0,"failed_sets":[],"results":["20261101-060000:1764000000:ok","20261103-060000:1763000000:ok","20261102-060000:1763500000:ok"],"duration_s":0}'
+        $before = Get-BackupFingerprint $root
+        $run = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+
+        $run.ExitCode | Should -Be 0
+        $run.Output | Should -Contain '[1/1] RUN 20261102-060000'
+        $run.Output | Should -Contain '[1/1] pass 20261102-060000'
+        ($run.Output -join "`n") | Should -Not -Match 'RUN 20261103-060000'
+        $status = Get-ScrubStatus $root
+        $status.mode | Should -Be 'next'
+        $status.status | Should -Be 'ok'
+        $status.sets_checked | Should -Be 3
+        $results = Get-ResultMap $status
+        ($results['20261102-060000'].At -gt 1763500000) | Should -BeTrue
+        $results['20261101-060000'].At | Should -Be 1764000000
+        $results['20261103-060000'].At | Should -Be 1763000000
+        $before | Should -Be (Get-BackupFingerprint $root)
+    }
+
+    It 'checks a set without a result first, the oldest of them first' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000', '20261102-060000', '20261103-060000', '20261104-060000')
+        Write-LfFile -Path (Get-ScrubStatusPath $root) -Content '{"ts":1764000000,"status":"ok","mode":"next","sets_checked":1,"sets_failed":0,"failed_sets":[],"results":["20261101-060000:1700000000:ok"],"duration_s":0}'
+        $first = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+        $second = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+
+        $first.Output | Should -Contain '[1/1] pass 20261102-060000'
+        $second.Output | Should -Contain '[1/1] pass 20261103-060000'
+        (Get-ScrubStatus $root).sets_checked | Should -Be 3
+    }
+
+    It 'keeps an earlier finding while its set exists and drops sets that rotated away' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000', '20261102-060000', '20261103-060000')
+        Write-LfFile -Path (Get-ScrubStatusPath $root) -Content '{"ts":1764000000,"status":"failed","mode":"next","sets_checked":3,"sets_failed":1,"failed_sets":["20261101-060000"],"results":["20261001-060000:1700000000:ok","20261101-060000:1764000000:failed","20261102-060000:1763000000:ok"],"duration_s":0}'
+        $run = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Contain '[1/1] pass 20261102-060000'
+        $status = Get-ScrubStatus $root
+        $status.status | Should -Be 'failed'
+        $status.sets_checked | Should -Be 2
+        $status.sets_failed | Should -Be 1
+        @($status.failed_sets) | Should -Be @('20261101-060000')
+        (Get-ResultMap $status).ContainsKey('20261001-060000') | Should -BeFalse
+    }
+
+    It 'records a mismatch of the checked set' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000', '20261102-060000')
+        Write-LfFile -Path (Join-Path $root 'Docker/backups/config-20261101-060000.tar.gz.cms') -Content "bit rot`n"
+        $run = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Contain '[1/1] fail 20261101-060000'
+        @((Get-ScrubStatus $root).failed_sets) | Should -Be @('20261101-060000')
+    }
+
+    It 'keeps the findings of a result written before N2-A' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000', '20261102-060000', '20261103-060000')
+        Write-LfFile -Path (Get-ScrubStatusPath $root) -Content '{"ts":1764000000,"status":"failed","sets_checked":3,"sets_failed":1,"failed_sets":["20261101-060000"],"duration_s":4}'
+        $run = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+
+        $run.ExitCode | Should -Be 1
+        $run.Output | Should -Contain '[1/1] pass 20261102-060000'
+        $status = Get-ScrubStatus $root
+        @($status.failed_sets) | Should -Be @('20261101-060000')
+        (Get-ResultMap $status)['20261101-060000'].At | Should -Be 1764000000
+    }
+
+    It 'ends as a missing prerequisite without an older set and keeps the previous result' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000')
+        Write-LfFile -Path (Get-ScrubStatusPath $root) -Content "previous`n"
+        $run = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--next')
+
+        $run.ExitCode | Should -Be 2
+        ($run.Output -join "`n") | Should -Match '\[scrub\.no-old-set\]'
+        Get-Content -LiteralPath (Get-ScrubStatusPath $root) -Raw | Should -Be "previous`n"
+    }
+
+    It 'refuses an unknown argument before reading any set' {
+        $root = New-EvidenceRoot
+        $run = Invoke-Sh (Join-Path (Join-Path $root 'scripts') 'backup-scrub.sh') -Arguments @('--all')
+
+        $run.ExitCode | Should -Be 2
+        ($run.Output -join "`n") | Should -Match '\[scrub\.usage\]'
+        Test-Path -LiteralPath (Get-ScrubStatusPath $root) | Should -BeFalse
+    }
+}
+
+Describe 'backup.sh starts the scrub (N2-A)' {
+    BeforeAll {
+        if (-not $script:ShExe) { throw 'sh is required for the backup evidence tests' }
+    }
+
+    It 'checks an older set after a successful run, once its own status line is written' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000')
+        $run = Invoke-BackupRun -Root $root
+
+        $run.ExitCode | Should -Be 0
+        $okLine = [array]::FindIndex([string[]]$run.Output, [Predicate[string]] { param($l) $l -like 'Backup OK:*' })
+        $scrubLine = [array]::IndexOf([string[]]$run.Output, '[1/1] RUN 20261101-060000')
+        ($okLine -ge 0) | Should -BeTrue
+        ($scrubLine -gt $okLine) | Should -BeTrue
+        $run.Output | Should -Contain '[1/1] pass 20261101-060000'
+        $status = Get-ScrubStatus $root
+        $status.mode | Should -Be 'next'
+        (Get-ResultMap $status)['20261101-060000'].Result | Should -Be 'ok'
+        $backupLines = @(Get-Content -LiteralPath (Join-Path $root 'Docker/backups/status/backup-status.jsonl'))
+        $backupLines.Count | Should -Be 1
+        ($backupLines[0] | ConvertFrom-Json).status | Should -Be 'ok'
+    }
+
+    It 'keeps the backup result when the scrub finds a mismatch' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000')
+        Write-LfFile -Path (Join-Path $root 'Docker/backups/db-20261101-060000.sql.gz') -Content "bit rot`n"
+        $run = Invoke-BackupRun -Root $root
+
+        $run.ExitCode | Should -Be 0
+        (Get-ScrubStatus $root).status | Should -Be 'failed'
+        ((Get-Content -LiteralPath (Join-Path $root 'Docker/backups/status/backup-status.jsonl') | Select-Object -Last 1) | ConvertFrom-Json).status | Should -Be 'ok'
+    }
+
+    It 'starts no scrub after a failed run' {
+        $root = New-EvidenceRoot -Stamps @('20261101-060000')
+        $run = Invoke-BackupRun -Root $root -FailDump
+
+        $run.ExitCode | Should -Be 1
+        ($run.Output -join "`n") | Should -Not -Match 'Pruefsummen-Scrub'
+        Test-Path -LiteralPath (Get-ScrubStatusPath $root) | Should -BeFalse
+        ((Get-Content -LiteralPath (Join-Path $root 'Docker/backups/status/backup-status.jsonl') | Select-Object -Last 1) | ConvertFrom-Json).status | Should -Be 'failed'
     }
 }
 
