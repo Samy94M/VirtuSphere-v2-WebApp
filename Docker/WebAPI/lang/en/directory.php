@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 return [
     'block_bind_rejected' => 'The AD search account was rejected. Correct it and retest a domain controller.',
-    'schema_pending' => 'The Active Directory database migration is not complete yet. Local accounts remain available.',
-    'err_schema_pending' => 'The Active Directory database migration is not complete yet.',
     'err_config_stale' => 'The directory configuration changed in the meantime. Reload the page and verify it again.',
     'tab_accounts' => 'User accounts',
     'tab_directory' => 'Active Directory',
