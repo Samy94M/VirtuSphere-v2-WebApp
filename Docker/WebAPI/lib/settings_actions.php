@@ -266,11 +266,9 @@ function settings_handle_post(mysqli $connection, array $user): never
             }
             $redirectWasOn = false;
             repo_transaction($connection, function () use ($connection, $enable, $user, &$redirectWasOn): void {
-                if (directory_schema_available($connection)) {
-                    directory_lock_activation_state($connection);
-                    if (!$enable && directory_is_enabled($connection)) {
-                        throw new ValidationException(['https_enabled' => __t('settings.https_err_directory_active')]);
-                    }
+                directory_lock_activation_state($connection);
+                if (!$enable && directory_is_enabled($connection)) {
+                    throw new ValidationException(['https_enabled' => __t('settings.https_err_directory_active')]);
                 }
                 $redirectWasOn = repo_setting_value($connection, VIRTUSPHERE_SETTING_HTTPS_REDIRECT_ENABLED, '0') === '1';
                 repo_set_setting($connection, VIRTUSPHERE_SETTING_HTTPS_ENABLED, $enable ? '1' : '0');
@@ -298,11 +296,9 @@ function settings_handle_post(mysqli $connection, array $user): never
         $enable = ($_POST['https_redirect_enabled'] ?? '') === '1';
         try {
             repo_transaction($connection, function () use ($connection, $enable, $user): void {
-                if (directory_schema_available($connection)) {
-                    directory_lock_activation_state($connection);
-                    if (!$enable && directory_is_enabled($connection)) {
-                        throw new ValidationException(['https_redirect_enabled' => __t('settings.https_err_directory_active')]);
-                    }
+                directory_lock_activation_state($connection);
+                if (!$enable && directory_is_enabled($connection)) {
+                    throw new ValidationException(['https_redirect_enabled' => __t('settings.https_err_directory_active')]);
                 }
                 if ($enable && repo_setting_value($connection, VIRTUSPHERE_SETTING_HTTPS_ENABLED, '0') !== '1') {
                     throw new ValidationException(['https_redirect_enabled' => __t('settings.https_err_redirect_requires')]);

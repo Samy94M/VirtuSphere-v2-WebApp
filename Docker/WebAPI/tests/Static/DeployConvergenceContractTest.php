@@ -122,11 +122,13 @@ final class DeployConvergenceContractTest extends TestCase
         self::assertStringContainsString('repo_sweep_orphaned_deploying_vms($db)', $maintenance);
         // Etappe 10C: the sweep names its event, and the registry derives the
         // category. Pinning the category here again would be a second opinion
-        // on something only the registry gets to decide.
-        self::assertStringContainsString('VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE', $maintenance);
+        // on something only the registry gets to decide. ATOM-KONV: the row is
+        // written per VM inside the repo sweep's transaction, not by the job.
+        self::assertStringNotContainsString('VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE', $maintenance);
 
         $repo = $this->deployJobRepoSource();
         self::assertStringContainsString('function repo_sweep_orphaned_deploying_vms', $repo);
+        self::assertStringContainsString("audit_event_required(\$db, VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE, 'mission', \$missionId", $repo);
         // Only deploying orphans: an ACTIVE job (the SSoT set, cancelling
         // included since ADR-0033) protects its mission's VMs, and the sweep
         // must not block on concurrent row locks.

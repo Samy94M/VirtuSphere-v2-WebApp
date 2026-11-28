@@ -7,6 +7,7 @@ require_once __DIR__ . '/../deploy_constants.php';
 require_once __DIR__ . '/esxi_inventory.php';
 require_once __DIR__ . '/status_events.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/log.php';
 require_once __DIR__ . '/deploy_job_worker.php';
 require_once __DIR__ . '/../deploy_worker_vm_state.php';
 require_once __DIR__ . '/../deploy_worker_finish.php';
@@ -318,7 +319,9 @@ function repo_reap_stale_deploy_jobs(mysqli $db, int $staleAfterSeconds = VIRTUS
 /**
  * Converge only a journaled bracket of its latest terminal owner. Historical
  * deploying rows without a prestate, newer owners and unknown Create units are
- * not repair authority. Locks remain Mission -> Job -> Runtime -> VM.
+ * not repair authority. Locks remain Mission -> Job -> Runtime -> VM. Each
+ * converged VM writes its `deploy.convergence_sweep` row (against its mission)
+ * in its own transaction.
  * @return array<int,array{vm_id:int,mission_id:int,vm_name:string}>
  */
 function repo_sweep_orphaned_deploying_vms(mysqli $db): array
@@ -371,7 +374,19 @@ function repo_sweep_orphaned_deploying_vms(mysqli $db): array
             } else {
                 $changed = deploy_worker_apply_locked_vm_journal($db, $job, 'convergence sweep: apply recorded job/VM outcome', [$vmId]);
             }
-            return $changed > 0 ? ['vm_id' => $vmId, 'mission_id' => $missionId, 'vm_name' => (string) $vm['vm_name']] : null;
+            if ($changed <= 0) {
+                return null;
+            }
+            // ATOM-KONV (R19): the row commits with this VM's decision. A row that
+            // cannot be stored rolls the VM back to `deploying`; the next pass
+            // retries it and the maintenance job reports the failure.
+            audit_event_required($db, VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE, 'mission', $missionId, VIRTUSPHERE_AUDIT_RESULT_WARNING, [
+                'vm_count' => 1,
+                'vm_ids' => [$vmId],
+                'reason' => VIRTUSPHERE_AUDIT_CONVERGENCE_REASON_STUCK,
+            ], null, 'cli');
+
+            return ['vm_id' => $vmId, 'mission_id' => $missionId, 'vm_name' => (string) $vm['vm_name']];
         });
         if ($changed !== null) {
             $swept[] = $changed;

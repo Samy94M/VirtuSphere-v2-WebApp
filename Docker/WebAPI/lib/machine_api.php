@@ -10,6 +10,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/constants.php';
 require_once __DIR__ . '/audit_registry.php';
 require_once __DIR__ . '/log_redaction.php';
+require_once __DIR__ . '/machine_api_audit_events.php';
 require_once __DIR__ . '/mac.php';
 require_once __DIR__ . '/machine_api_roles.php';
 require_once __DIR__ . '/request.php';
@@ -234,7 +235,8 @@ function machine_api_report_token_ok(mysqli $db, ?string $presented): bool
  *    is a locking read inside one transaction now.
  *
  * Category and compatibility text are resolved by the registry. There is no
- * parameter through which a caller can persist a free tag, message or category.
+ * parameter through which a caller can persist a free tag, message or category,
+ * and only the observations in VIRTUSPHERE_MACHINE_API_AUDIT_EVENTS get through.
  */
 function machine_api_audit_warning(
     mysqli $db,
@@ -247,6 +249,11 @@ function machine_api_audit_warning(
     ?string $scope = null
 ): void
 {
+    if (!in_array($eventCode, VIRTUSPHERE_MACHINE_API_AUDIT_EVENTS, true)) {
+        machine_api_log_warning('machine_api_audit_warning', 'Event ' . $eventCode . ' is not a machine API observation; no audit row written.');
+
+        return;
+    }
     try {
         require_once __DIR__ . '/repo/log.php';
         $normalizedObjectId = audit_object_id($objectId, audit_event_object_id_kind($eventCode));

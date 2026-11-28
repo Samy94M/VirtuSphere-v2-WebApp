@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/crypto.php';
-require_once __DIR__ . '/auth_schema.php';
 require_once __DIR__ . '/directory_constants.php';
 require_once __DIR__ . '/directory_ldap.php';
 require_once __DIR__ . '/https_config.php';
@@ -89,9 +88,6 @@ function directory_runtime_config(array $stored): array
 
 function directory_is_enabled(mysqli $db): bool
 {
-    if (!directory_schema_available($db)) {
-        return false;
-    }
     $config = repo_directory_config($db);
 
     return $config !== null && (int) $config['enabled'] === 1;

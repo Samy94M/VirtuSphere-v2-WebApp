@@ -61,18 +61,17 @@ final class AuditTransactionOwnershipContractTest extends TestCase
         'portal/deploy_log.php::{main}::VIRTUSPHERE_AUDIT_EVENT_DEPLOY_LOG_EXPORTED' => ['count' => 1, 'kind' => 'pure', 'reason' => 'an export reads only (HA-14: written before the stream)'],
         'portal/mission_details.php::{main}::VIRTUSPHERE_AUDIT_EVENT_MISSION_TRANSFERRED' => ['count' => 1, 'kind' => 'pure', 'reason' => 'the mission export reads only'],
         'lib/maintenance_tasks.php::maintenance_worker_record_transitions::VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE' => ['count' => 1, 'kind' => 'pure', 'reason' => 'the remembered state lives in the worker process; LG-06 keeps it unchanged until the row is stored'],
-        'lib/machine_api.php::machine_api_audit_warning::*' => ['count' => 1, 'kind' => 'pure', 'reason' => 'throttled observation of a refused or failed machine call, fail-soft by design'],
+        'lib/machine_api.php::machine_api_audit_warning::*' => ['count' => 1, 'kind' => 'pure', 'reason' => 'throttled observation of a refused or failed machine call, fail-soft by design; only events of VIRTUSPHERE_MACHINE_API_AUDIT_EVENTS (ATOM-WRAP)'],
         'lib/settings_actions.php::settings_handle_post::VIRTUSPHERE_AUDIT_EVENT_SETTINGS_CERT_INSTALLED' => ['count' => 1, 'kind' => 'separate', 'reason' => 'the certificate material is written to the file system, which no database transaction covers'],
         'lib/credentials_actions.php::credentials_handle_post::VIRTUSPHERE_AUDIT_EVENT_DEPLOY_INVENTORY_REQUESTED' => ['count' => 1, 'kind' => 'separate', 'reason' => 'esxi_inventory_enqueue_for_credential() turns its own failure into a reason; inside an outer transaction that catch would commit a partial rest'],
         'lib/deploy_worker_inventory.php::deploy_worker_process_inventory_job::VIRTUSPHERE_AUDIT_EVENT_CREDENTIAL_INVENTORY_AUTOMATION' => ['count' => 1, 'kind' => 'separate', 'reason' => 'the auth-failure pause protects the ESXi account from lockout (ADR-0023) and must survive a refused row'],
         'lib/directory_service.php::directory_open_service_connection::VIRTUSPHERE_AUDIT_EVENT_DIRECTORY_BIND_REJECTED' => ['count' => 1, 'kind' => 'separate', 'reason' => 'the bind-rejection pause protects the search account from a domain-wide lockout and must survive a refused row'],
         'lib/deploy_worker_outcome_audit.php::deploy_worker_write_outcome_audit::VIRTUSPHERE_AUDIT_EVENT_DEPLOY_OUTCOME' => ['count' => 1, 'kind' => 'separate', 'reason' => 'LG-07/LG-08: conclusions publish first and write the row fail-soft; cancel and reaper call it in their transaction and check the result'],
         'lib/maintenance_tasks.php::maintenance_worker_retention::VIRTUSPHERE_AUDIT_EVENT_SYSTEM_RETENTION_PURGED' => ['count' => 1, 'kind' => 'separate', 'reason' => 'each purge commits in its own batches; a missing row is reported as a failed job'],
-        'lib/maintenance_tasks.php::maintenance_worker_sweep_deploying_vms::VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE' => ['count' => 1, 'kind' => 'separate', 'reason' => 'one transaction per VM (SKIP LOCKED) with its status event; the mission summary would need a wider transaction'],
     ];
 
-    /** Ratchet: deliberately separate state changes. It may only go down. */
-    private const SEPARATE_SITES = 7;
+    /** Ratchet: deliberately separate state changes. It may only go down (ATOM-KONV: 7 -> 6). */
+    private const SEPARATE_SITES = 6;
 
     /** The owner: audit_event_required() itself calls audit_event(). */
     private const OWNER = 'lib/repo/log.php::audit_event_required';
@@ -81,9 +80,13 @@ final class AuditTransactionOwnershipContractTest extends TestCase
      * What the scan keeps: compact facts per call, never the trees. Holding every
      * parsed file with parent links at once exhausts the unit suite's memory limit.
      *
-     * @var array{files:array<string,true>,declared:array<string,true>,sites:array<string,array<string,array{function:string,lexical:bool}>>,audit:list<array{name:string,file:string,function:string,lexical:bool,line:int,event:string}>}|null
+     * @var array{files:array<string,true>,declared:array<string,true>,sites:array<string,array<string,array{function:string,lexical:bool}>>,audit:list<array{name:string,file:string,function:string,lexical:bool,line:int,event:string}>,wrapper:list<array{file:string,line:int,event:string}>,wrapperEvents:list<string>}|null
      */
     private static ?array $facts = null;
+
+    /** ATOM-WRAP: where the closed event list of machine_api_audit_warning() lives. */
+    private const WRAPPER_LIST_FILE = 'lib/machine_api_audit_events.php';
+    private const WRAPPER_LIST = 'VIRTUSPHERE_MACHINE_API_AUDIT_EVENTS';
 
     private static function webRoot(): string
     {
@@ -94,7 +97,7 @@ final class AuditTransactionOwnershipContractTest extends TestCase
      * One pass over the web root outside tests/, vendor/, logs/ and lang/ (catalogs, no
      * code). Each file is parsed, reduced to facts and dropped before the next one.
      *
-     * @return array{files:array<string,true>,declared:array<string,true>,sites:array<string,array<string,array{function:string,lexical:bool}>>,audit:list<array{name:string,file:string,function:string,lexical:bool,line:int,event:string}>}
+     * @return array{files:array<string,true>,declared:array<string,true>,sites:array<string,array<string,array{function:string,lexical:bool}>>,audit:list<array{name:string,file:string,function:string,lexical:bool,line:int,event:string}>,wrapper:list<array{file:string,line:int,event:string}>,wrapperEvents:list<string>}
      */
     private static function facts(): array
     {
@@ -104,7 +107,7 @@ final class AuditTransactionOwnershipContractTest extends TestCase
         $parser = (new ParserFactory())->createForNewestSupportedVersion();
         $finder = new NodeFinder();
         $root = self::webRoot();
-        $facts = ['files' => [], 'declared' => [], 'sites' => [], 'audit' => []];
+        $facts = ['files' => [], 'declared' => [], 'sites' => [], 'audit' => [], 'wrapper' => [], 'wrapperEvents' => []];
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
             if (!$file instanceof SplFileInfo || $file->getExtension() !== 'php') {
@@ -136,6 +139,19 @@ final class AuditTransactionOwnershipContractTest extends TestCase
                         'line' => $call->getStartLine(),
                         'event' => self::eventOf($call),
                     ];
+                }
+                if ($name === 'machine_api_audit_warning') {
+                    $facts['wrapper'][] = ['file' => $relative, 'line' => $call->getStartLine(), 'event' => self::eventOf($call)];
+                }
+            }
+            if ($relative === self::WRAPPER_LIST_FILE) {
+                foreach ($finder->findInstanceOf($nodes, Node\Const_::class) as $const) {
+                    if ($const->name->toString() !== self::WRAPPER_LIST || !$const->value instanceof Node\Expr\Array_) {
+                        continue;
+                    }
+                    foreach ($const->value->items as $item) {
+                        $facts['wrapperEvents'][] = $item->value instanceof Node\Expr\ConstFetch ? $item->value->name->toString() : '*';
+                    }
                 }
             }
             // Parent links are reference cycles; free them before the next file.
@@ -294,6 +310,42 @@ final class AuditTransactionOwnershipContractTest extends TestCase
 
         self::assertLessThanOrEqual(self::SEPARATE_SITES, $separate, 'a new separate state change needs the review that raises SEPARATE_SITES');
         self::assertSame(self::SEPARATE_SITES, $separate, 'a site became atomic: lower SEPARATE_SITES to ' . $separate);
+    }
+
+    /**
+     * ATOM-WRAP: the wrapper's single audit_event() is `pure` only because every
+     * event through it is an observation. Its callers are derived from the source;
+     * each must name an event of the closed list, and the list keeps no orphan.
+     */
+    public function testEveryMachineApiWrapperCallNamesAListedObservation(): void
+    {
+        $facts = self::facts();
+        $listed = $facts['wrapperEvents'];
+        self::assertArrayHasKey(self::WRAPPER_LIST_FILE, $facts['files'], self::WRAPPER_LIST_FILE . ' must be scanned');
+        self::assertNotSame([], $listed, self::WRAPPER_LIST . ' must be found as a constant array (zero-match guard)');
+        self::assertNotContains('*', $listed, self::WRAPPER_LIST . ' holds only event constants');
+        self::assertSame(array_values(array_unique($listed)), $listed, self::WRAPPER_LIST . ' lists each event once');
+        self::assertGreaterThan(10, count($facts['wrapper']), 'the wrapper callers must be found (zero-match guard)');
+
+        $used = [];
+        foreach ($facts['wrapper'] as $site) {
+            $where = $site['file'] . ':' . $site['line'];
+            self::assertNotSame('*', $site['event'], $where . ': machine_api_audit_warning() takes its event as a constant, so the list can be checked');
+            self::assertContains($site['event'], $listed, $where . ': ' . $site['event'] . ' is not in ' . self::WRAPPER_LIST
+                . '. A domain write writes its row with audit_event_required() inside its transaction; only an observation goes through the wrapper.');
+            $used[$site['event']] = true;
+        }
+        foreach ($listed as $event) {
+            self::assertArrayHasKey($event, $used, $event . ' in ' . self::WRAPPER_LIST . ' has no caller any more; remove it');
+        }
+
+        preg_match('/function machine_api_audit_warning\(.*?\n}\n/s', $this->code('lib/machine_api.php'), $wrapper);
+        self::assertNotEmpty($wrapper, 'machine_api_audit_warning() must exist (zero-match guard)');
+        $gate = strpos($wrapper[0], 'if (!in_array($eventCode, ' . self::WRAPPER_LIST . ', true)) {');
+        $write = strpos($wrapper[0], 'audit_event($db, $eventCode');
+        self::assertIsInt($gate, 'the wrapper refuses an unlisted event at run time');
+        self::assertIsInt($write);
+        self::assertLessThan($write, $gate, 'the list check runs before the row is written');
     }
 
     private function code(string $relative): string

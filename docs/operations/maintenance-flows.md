@@ -80,7 +80,7 @@ flowchart TD
     owner -->|ja| outcome{"Auftrag erfolgreich?"}
     outcome -->|ja| restore["Vorzustand aus dem Journal wiederherstellen"]
     outcome -->|nein| apply["Journalentscheidung wie im Worker: unberührt zurück, angefasst fehlgeschlagen; ungeklärter Create-Ausgang und erfolgreiche MAC-Ergebnisse bleiben"]
-    restore --> audit["Eine Auditzeile deploy.convergence_sweep je Mission mit den VM-IDs"]
+    restore --> audit["Eine Auditzeile deploy.convergence_sweep je VM, an der Mission, in derselben Transaktion"]
     apply --> audit
     classDef step fill:#eef2ff,stroke:#475569,color:#0f172a;
     classDef decision fill:#fff7ed,stroke:#9a3412,color:#0f172a;
@@ -90,7 +90,7 @@ flowchart TD
     class skip blocked;
 ```
 
-Jede VM wird in einer eigenen Transaktion entschieden, in der Sperrreihenfolge Mission, Auftrag, Laufzeit, Create-Ergebnisse, VM. Wiederherstellen und Anwenden sind dieselben Funktionen, die der Worker beim Abbruch und beim Fehlschlag benutzt (`deploy_worker_restore_locked_vm_journal()`, `deploy_worker_apply_locked_vm_journal()`); was die VM danach zeigt, steht im [Lebenszyklus einer VM](vm-lifecycle.md#lebenszyklus). Scheitert nur die Auditzeile, bleibt die Konvergenz bestehen und das Containerlog nennt den Fehler.
+Jede VM wird in einer eigenen Transaktion entschieden, in der Sperrreihenfolge Mission, Auftrag, Laufzeit, Create-Ergebnisse, VM. Wiederherstellen und Anwenden sind dieselben Funktionen, die der Worker beim Abbruch und beim Fehlschlag benutzt (`deploy_worker_restore_locked_vm_journal()`, `deploy_worker_apply_locked_vm_journal()`); was die VM danach zeigt, steht im [Lebenszyklus einer VM](vm-lifecycle.md#lebenszyklus). Die Auditzeile gehört zur Transaktion der VM: Scheitert sie, rollt die Entscheidung für diese VM zurück, die VM bleibt auf `deploying`, der nächste Lauf versucht es erneut, und der Fehler erscheint als fehlgeschlagener Wartungsjob.
 
 ## Zustandswechsel der Dienste
 

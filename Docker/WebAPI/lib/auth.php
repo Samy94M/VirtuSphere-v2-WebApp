@@ -6,7 +6,6 @@ require_once __DIR__ . '/audit_events.php';
 require_once __DIR__ . '/auth_directory_login.php';
 require_once __DIR__ . '/auth_rate_limit.php';
 require_once __DIR__ . '/auth_password_rehash.php';
-require_once __DIR__ . '/auth_schema.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/directory_constants.php';
 require_once __DIR__ . '/headers.php';
@@ -140,13 +139,7 @@ function login(string $username, string $password, ?mysqli $db = null, string $s
 function auth_login_local(mysqli $db, string $username, string $password, int $attemptId = 0): array
 {
     $source = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
-    // The first reader of a sign-in request: tries the current columns (C3).
-    $user = auth_schema_attempt(
-        $db,
-        [VIRTUSPHERE_SCHEMA_USER_SOURCE],
-        static fn (): ?array => repo_fetch_one($db, 'SELECT id, name, auth_source, password, email, role, is_active, must_change_password FROM deploy_users WHERE name = ? AND auth_source = ? LIMIT 1', 'ss', [$username, $source]),
-        static fn (): ?array => repo_fetch_one($db, "SELECT id, name, 'local' AS auth_source, password, email, role, is_active, must_change_password FROM deploy_users WHERE name = ? LIMIT 1", 's', [$username]),
-    );
+    $user = repo_fetch_one($db, 'SELECT id, name, auth_source, password, email, role, is_active, must_change_password FROM deploy_users WHERE name = ? AND auth_source = ? LIMIT 1', 'ss', [$username, $source]);
 
     // One full-cost comparison for known, deactivated and unknown names (C-04).
     // A lock is the per-address budget the reservation already enforced (C-04c);
@@ -218,16 +211,9 @@ function auth_complete_login(array $user, string $source): array
 
 function auth_mark_login_seen(mysqli $db, int $userId): void
 {
-    $seenSql = auth_user_source_schema_available($db)
-        ? 'UPDATE deploy_users SET last_seen_at = NOW(), locked_until = IF(auth_source = ?, NULL, locked_until) WHERE id = ?'
-        : 'UPDATE deploy_users SET last_seen_at = NOW() WHERE id = ?';
-    $seenStmt = $db->prepare($seenSql);
+    $seenStmt = $db->prepare('UPDATE deploy_users SET last_seen_at = NOW(), locked_until = IF(auth_source = ?, NULL, locked_until) WHERE id = ?');
     $local = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
-    if (auth_user_source_schema_available($db)) {
-        $seenStmt->bind_param('si', $local, $userId);
-    } else {
-        $seenStmt->bind_param('i', $userId);
-    }
+    $seenStmt->bind_param('si', $local, $userId);
     $seenStmt->execute();
 }
 
@@ -278,15 +264,9 @@ function current_user(?mysqli $db = null): ?array
     }
 
     $db = $db ?? db();
-    // Runs on every authenticated request, so it tries the current columns
-    // instead of probing the schema first (C3); later readers in the request
-    // answer from the remembered verdict.
-    $user = auth_schema_attempt(
-        $db,
-        [VIRTUSPHERE_SCHEMA_USER_SOURCE],
-        static fn (): ?array => repo_fetch_one($db, 'SELECT id, name, auth_source, email, role, is_active, must_change_password, last_seen_at, ad_object_guid, ad_upn, ad_sam_account_name, ad_display_name, ad_account_enabled, ad_last_checked_at FROM deploy_users WHERE id = ? LIMIT 1', 'i', [$userId]),
-        static fn (): ?array => repo_fetch_one($db, "SELECT id, name, 'local' AS auth_source, email, role, is_active, must_change_password, last_seen_at, NULL AS ad_object_guid, NULL AS ad_upn, NULL AS ad_sam_account_name, NULL AS ad_display_name, NULL AS ad_account_enabled, NULL AS ad_last_checked_at FROM deploy_users WHERE id = ? LIMIT 1", 'i', [$userId]),
-    );
+    // Runs on every authenticated request: one prepared statement, no schema
+    // probe (C3, SCHEMA0040).
+    $user = repo_fetch_one($db, 'SELECT id, name, auth_source, email, role, is_active, must_change_password, last_seen_at, ad_object_guid, ad_upn, ad_sam_account_name, ad_display_name, ad_account_enabled, ad_last_checked_at FROM deploy_users WHERE id = ? LIMIT 1', 'i', [$userId]);
     if ($user === null) {
         return null;
     }
@@ -344,10 +324,7 @@ function can(string $permission, ?array $user = null): bool
 
 function change_own_password(mysqli $db, int $userId, string $currentPassword, string $newPassword): bool
 {
-    $passwordSelect = auth_user_source_schema_available($db)
-        ? 'SELECT auth_source, password FROM deploy_users WHERE id = ? LIMIT 1'
-        : "SELECT 'local' AS auth_source, password FROM deploy_users WHERE id = ? LIMIT 1";
-    $stmt = $db->prepare($passwordSelect);
+    $stmt = $db->prepare('SELECT auth_source, password FROM deploy_users WHERE id = ? LIMIT 1');
     $stmt->bind_param('i', $userId);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
