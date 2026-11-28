@@ -30,6 +30,58 @@ function Get-VsMembershipOperationId {
     }
 }
 
+# Journalrevision dieses Geraets (TS1-K7, Herkunft TS1-K6 Punkt 5). Anlegen,
+# Replay und Klaerung rechnen mit genau dieser Zahl; vorher stand der
+# Rueckfall nur beim Anlegen, Replay und Klaerung verglichen die rohe
+# Revision, und ein Geraet ohne Revision haette seine eigenen Eintraege im
+# naechsten Lauf als "andere Revision" gesehen.
+# Rueckfall 1 fuer fehlende, leere oder nicht positive Werte: Das Journal
+# nimmt nur Revisionen ab 1 an (Test-VsMembershipJournalEntry); eine 0 liesse
+# den naechsten Lesevorgang das ganze Journal quarantinieren und jeden
+# mutierenden Lauf sperren. 1 ist auch die Lesart des Portals fuer eine
+# fehlende Revision (Vor-Cutover-Zweig, nur Revision 1 ohne Tombstone). Mit
+# dem heutigen Portal greift der Zweig nicht: getDeviceList liefert nur Zeilen
+# mit Revision ab 1 (Vorlagen sind gefiltert).
+function Get-VsJournalRevision {
+    param($RolloutRevision)
+    $revision = 0
+    if ($null -ne $RolloutRevision -and [int]::TryParse([string]$RolloutRevision, [ref]$revision) -and $revision -gt 0) {
+        return $revision
+    }
+    return 1
+}
+
+# Eindeutiges 404 der VM (TS1-K7): Status 404 UND genau die Envelope, mit der
+# mecm_updateid.php eine unbekannte VM ablehnt ({"error":"Unknown VM id"}).
+# Nur dann ist die VM im Portal geloescht. Ein 404 mit anderem oder ohne Body
+# (falscher Pfad, Proxy), 409, 5xx, Transportfehler und eine 2xx-Antwort ohne
+# success sind nie eindeutig und entfernen nichts. Der Body kommt nur aus
+# ErrorDetails (dort legt Invoke-RestMethod die Antwort ab); fehlt er, gilt
+# die Antwort als unklar. Das Wort spiegelt mecm_updateid.php
+# (reportMembership und updateDevice); ein Pester-Fall haelt beide gleich.
+function Test-VsPortalUnknownVm {
+    param($ErrorRecord)
+    if ($null -eq $ErrorRecord -or $null -eq $ErrorRecord.Exception) { return $false }
+    $statusCode = $null
+    try {
+        $response = $ErrorRecord.Exception.Response
+        if ($response -and $response.StatusCode) { $statusCode = [int]$response.StatusCode }
+    } catch { $statusCode = $null }
+    if ($statusCode -ne 404) { return $false }
+    $body = $null
+    try {
+        if ($ErrorRecord.ErrorDetails) { $body = [string]$ErrorRecord.ErrorDetails.Message }
+    } catch { $body = $null }
+    if ([string]::IsNullOrWhiteSpace($body)) { return $false }
+    try {
+        $parsed = $body | ConvertFrom-Json -ErrorAction Stop
+    } catch { return $false }
+    if ($null -eq $parsed -or $parsed -is [string] -or $parsed -is [array]) { return $false }
+    $names = @($parsed.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($names.Count -ne 1 -or $names[0] -cne 'error') { return $false }
+    return [string]::Equals([string]$parsed.error, 'Unknown VM id', [StringComparison]::Ordinal)
+}
+
 function Test-VsMembershipJournalEntry {
     param($Entry)
     if ($null -eq $Entry) { return $false }

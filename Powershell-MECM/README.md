@@ -446,6 +446,16 @@ Synchronisiert VMs aus der VirtuSphere-Datenbank nach MECM. Ablauf je Scan:
      Lauf neu (ADR-0034 Amendment 9). Gesperrt bleibt die VM nur, solange die
      Mitgliedschaft nicht lesbar ist oder das alte MECM-Gerät die Regel noch
      trägt.
+     Einträge einer im Portal gelöschten VM (ADR-0034 Amendment 10): Lehnt das
+     Portal einen Replay mit 404 und genau `{"error":"Unknown VM id"}` ab,
+     verlassen alle Einträge dieser VM das Journal, je Eintrag eine Logzeile
+     „Journaleintrag entfernt, VM im Portal geloescht“. Für VMs, die
+     `getDeviceList` nicht mehr liefert, meldet der Sync höchstens einmal je
+     Stunde und für höchstens fünf VMs ein bestätigtes Add nach; nur die
+     Antwort entscheidet (quittiert, eindeutiges 404 oder unverändert). Ein
+     anderes 404, 409, 5xx und ein Transportfehler entfernen nichts. Einträge
+     einer gelöschten VM ohne bestätigtes Add bleiben und erscheinen als
+     WARN-Zeile „ohne bestaetigtes Add; kein Replay moeglich“.
      Beschädigte Journale werden unverändert quarantiniert; vorhandene
      `membership-journal.json.quarantine.*.json` sperren auch spätere Starts.
      Ein neues Hauptjournal hebt diese Grenze nicht auf. Vor dem Entfernen

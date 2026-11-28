@@ -206,6 +206,125 @@ function Clear-VsUncertainJournalEntries {
     }
 }
 
+# TS1-K7 (ADR-0034 Amendment 10): the portal answered a replay of this VM with
+# an unambiguous 404 (Test-VsPortalUnknownVm), so the VM is deleted there.
+# Every journal entry of the VM leaves the journal in ONE replacement; a deleted
+# VM holds no provenance any more, and getDeviceList never lists it again, so
+# nothing would ever replay or clear its entries. This removes only journal
+# entries: it never touches an MECM rule (the rules of a deleted VM's device
+# are what the operator removes with the device) and never reports. Its only
+# caller condition is Test-VsPortalUnknownVm; one log line per entry names the
+# reason, written after the removal succeeded.
+function Remove-VsUnknownVmJournalEntries {
+    param(
+        [Parameter(Mandatory)][int]$VmId,
+        [Parameter(Mandatory)][string]$JournalPath,
+        [string]$Context = '-',
+        [Parameter(Mandatory)][ValidateSet('replay_listed_vm', 'replay_unlisted_vm')][string]$Trigger
+    )
+    $entries = @(Get-VsMembershipJournalEntriesForVm -Path $JournalPath -VmId $VmId)
+    if ($entries.Count -eq 0) { return 0 }
+    Remove-VsMembershipJournalEntries -Path $JournalPath -OperationIds @($entries | ForEach-Object { [string]$_.operation_id })
+    foreach ($entry in $entries) {
+        $operationText = [string]$entry.operation_id
+        if ($operationText.Length -gt 12) { $operationText = $operationText.Substring(0, 12) }
+        $reasonText = if ([string]::IsNullOrWhiteSpace([string]$entry.reason)) { '-' } else { [string]$entry.reason }
+        Write-VsLog -Level WARN -Context $Context -Message ("Journaleintrag entfernt, VM im Portal geloescht (404 Unknown VM id, {0}): vm={1} operation={2} aktion={3} collection={4} ({5}) zustand={6} grund={7} revision={8} resource={9}" -f `
+            $Trigger, $VmId, $operationText, [string]$entry.change, [string]$entry.collection_name, [string]$entry.collection_id, [string]$entry.state, $reasonText, [string]$entry.rollout_revision, [string]$entry.resource_id)
+    }
+    return $entries.Count
+}
+
+# TS1-K7: journal entries of VMs that getDeviceList no longer lists. Without
+# this pass nothing reads them again (the replay runs per listed VM), and a
+# deleted VM's entries would fill the journal up to its bounds (1000 entries,
+# 1 MiB) and then block every mutating run.
+#
+# Per VM, one confirmed add of the VM is replayed exactly as the listed replay
+# would send it (deviceid, the entry's own rollout_revision, one membership);
+# the portal's revision fence decides as for every replay:
+#  - success: the entry is acknowledged and removed (with a confirmed remove of
+#    the same exact CollectionID, revision and ResourceID, as the listed replay
+#    pairs them), the VM still exists and is merely not queued;
+#  - unambiguous 404: the VM is deleted, Remove-VsUnknownVmJournalEntries;
+#  - anything else (409, other 404, 5xx, no success, transport): nothing
+#    changes, the next pass asks again; a failure without an HTTP status
+#    (transport, an answer without success) ends this pass.
+# Only confirmed adds are replayed. A confirmed remove needs the live absence
+# read of the listed replay first, and an intent or uncertain entry is never
+# reported (reporting it would claim ownership from presence, ADR-0034
+# Amendments 3/4). A VM with none of them keeps its entries; the pass names it.
+# Bounded: at most MaxVms VMs per pass, continuing after AfterVmId, so a VM that
+# always answers 409 cannot starve the others. The caller throttles the pass and
+# counts a pass that failed on the journal as a data warning of the run.
+function Invoke-VsOrphanJournalReplay {
+    param(
+        [Parameter(Mandatory)]$Config,
+        [Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$QueuedVmIds,
+        [Parameter(Mandatory)][string]$JournalPath,
+        [ValidateRange(1, 100)][int]$MaxVms = 5,
+        [int]$AfterVmId = 0
+    )
+    $result = [pscustomobject]@{ Probed = 0; Acknowledged = 0; Removed = 0; Kept = 0; LastVmId = $AfterVmId }
+    $journal = Read-VsMembershipJournal -Path $JournalPath
+    $byVm = @{}
+    foreach ($entry in @($journal.entries)) {
+        $vmKey = [string]([int]$entry.vm_id)
+        if ($QueuedVmIds.ContainsKey($vmKey)) { continue }
+        if (-not $byVm.ContainsKey($vmKey)) { $byVm[$vmKey] = New-Object System.Collections.Generic.List[object] }
+        $byVm[$vmKey].Add($entry)
+    }
+    if ($byVm.Count -eq 0) { return $result }
+
+    $vmIds = @($byVm.Keys | ForEach-Object { [int]$_ } | Sort-Object)
+    $ordered = @(@($vmIds | Where-Object { $_ -gt $AfterVmId }) + @($vmIds | Where-Object { $_ -le $AfterVmId }))
+    foreach ($vmId in @($ordered | Select-Object -First $MaxVms)) {
+        $result.LastVmId = $vmId
+        $entries = $byVm[[string]$vmId].ToArray()
+        $context = 'VM {0}' -f $vmId
+        $probe = @($entries | Where-Object { [string]$_.state -eq 'remote_confirmed' -and [string]$_.change -eq 'added' })[0]
+        if ($null -eq $probe) {
+            $result.Kept++
+            Write-VsLog -Level WARN -Context $context -Message ("Journal haelt {0} Eintrag/Eintraege einer VM ausserhalb der Geraeteliste ohne bestaetigtes Add; kein Replay moeglich, Eintraege bleiben (Zustaende: {1})." -f $entries.Count, ((@($entries | ForEach-Object { [string]$_.state + '/' + [string]$_.change }) | Sort-Object -Unique) -join ','))
+            continue
+        }
+        $result.Probed++
+        try {
+            $replayBody = @{
+                deviceid = [int]$probe.vm_id
+                rollout_revision = [int]$probe.rollout_revision
+                memberships = @(@{
+                    collection_id = [string]$probe.collection_id
+                    collection_name = [string]$probe.collection_name
+                    type = [string]$probe.type
+                    change = [string]$probe.change
+                })
+            }
+            $replayResponse = Invoke-VsApi -Config $Config -Path '/mecm_updateid.php?action=reportMembership' -Method POST -Body $replayBody
+            Assert-VsPortalSuccess -Response $replayResponse -Operation 'reportMembership'
+            $acknowledgedOperationIds = @([string]$probe.operation_id)
+            foreach ($pair in $entries) {
+                if ([string]$pair.state -ne 'remote_confirmed' -or [string]$pair.change -ne 'removed') { continue }
+                if ([string]$pair.collection_id -cne [string]$probe.collection_id -or [int]$pair.rollout_revision -ne [int]$probe.rollout_revision -or [string]$pair.resource_id -cne [string]$probe.resource_id) { continue }
+                $acknowledgedOperationIds += @([string]$pair.operation_id)
+            }
+            Remove-VsMembershipJournalEntries -Path $JournalPath -OperationIds $acknowledgedOperationIds
+            $result.Acknowledged += $acknowledgedOperationIds.Count
+            Write-VsLog -Context $context -Message ("Journaleintrag einer VM ausserhalb der Geraeteliste nachgemeldet und quittiert: collection={0} ({1}) revision={2}." -f [string]$probe.collection_name, [string]$probe.collection_id, [string]$probe.rollout_revision)
+        } catch {
+            $replayError = $_
+            if (Test-VsPortalUnknownVm -ErrorRecord $replayError) {
+                $result.Removed += (Remove-VsUnknownVmJournalEntries -VmId $vmId -JournalPath $JournalPath -Context $context -Trigger 'replay_unlisted_vm')
+                continue
+            }
+            $result.Kept++
+            Write-VsLog -Level WARN -Context $context -Message ("Journaleintrag einer VM ausserhalb der Geraeteliste nicht quittiert; Eintraege bleiben, der naechste Durchgang fragt erneut: {0}" -f (Get-VsErrorDetail -ErrorRecord $replayError))
+            if ($null -eq (Get-VsErrorStatusCode -ErrorRecord $replayError)) { break }
+        }
+    }
+    return $result
+}
+
 # --- Gesperrte VMs (AV-F16) ----------------------------------------------------
 #
 # Eine dauerhaft gesperrte VM bleibt in der Warteschlange. Ohne Bremse lief jeder
@@ -470,6 +589,14 @@ if ($deviceBlockStateRead.ReadFailed) {
     Write-VsLog -Level WARN -Message 'Sperrzustand ist nicht lesbar - jede VM wird in diesem Lauf vollstaendig geprueft.'
 }
 
+# TS1-K7: journal entries of VMs outside getDeviceList (Invoke-VsOrphanJournalReplay).
+# At most once an hour, at most five VMs; in memory only, a restart simply asks
+# again. The first pass runs in the first run after the start.
+$script:VsOrphanJournalSweepSeconds = 3600
+$script:VsOrphanJournalSweepMaxVms = 5
+$script:VsOrphanJournalSweepDue = [datetime]::MinValue
+$script:VsOrphanJournalSweepCursor = 0
+
 while ($true) {
     $loop++
     $scanStart = Get-Date
@@ -528,6 +655,23 @@ while ($true) {
             $dueByDevice[$queuedKey] = $queuedDecision
             $queuedDeviceIds[$queuedKey] = $true
             if ($queuedDecision.Due) { $anyDeviceDue = $true }
+        }
+        # TS1-K7: entries of VMs this complete list no longer names. Runs also
+        # in an idle run (a deleted VM leaves exactly that). A portal refusal
+        # inside the pass is an expected state and only a WARN line there. A
+        # pass that could not read or write the journal is a data warning of
+        # this run (no new cause code, the WARN line names it) and never ends
+        # the run; the next pass is due an interval later either way.
+        if ($scanStart -ge $script:VsOrphanJournalSweepDue) {
+            $script:VsOrphanJournalSweepDue = $scanStart.AddSeconds($script:VsOrphanJournalSweepSeconds)
+            try {
+                $orphanSweep = Invoke-VsOrphanJournalReplay -Config $config -QueuedVmIds $queuedDeviceIds -JournalPath $membershipJournalPath `
+                    -MaxVms $script:VsOrphanJournalSweepMaxVms -AfterVmId $script:VsOrphanJournalSweepCursor
+                $script:VsOrphanJournalSweepCursor = [int]$orphanSweep.LastVmId
+            } catch {
+                $dataWarnings++
+                Write-VsLog -Level WARN -Message ("Journaleintraege von VMs ausserhalb der Geraeteliste nicht geprueft; naechster Durchgang in {0} s: {1}" -f $script:VsOrphanJournalSweepSeconds, $_.Exception.Message)
+            }
         }
         $staleBlockKeys = @($deviceBlockStates.Keys | Where-Object { -not $queuedDeviceIds.ContainsKey([string]$_) })
         if ($staleBlockKeys.Count -gt 0) {
@@ -668,6 +812,10 @@ while ($true) {
                 $deviceName = [string]$device.vm_name
                 $rolloutName = [string]$device.vm_hostname
                 $rolloutRevision = $device.rollout_revision
+                # TS1-K7: one journal revision for create, replay and clearance
+                # (Get-VsJournalRevision explains the fallback to 1). The wire
+                # fields below keep sending the raw value as before.
+                $deviceJournalRevision = Get-VsJournalRevision -RolloutRevision $rolloutRevision
                 # AV-P0: Uebertragungszaehler dieses Lesevorgangs. updateDevice
                 # meldet ihn zurueck, damit das Portal nur genau diese
                 # Uebertragung aus der Warteschlange nimmt.
@@ -813,7 +961,7 @@ while ($true) {
                 # unlesbares Journal endet als journal_blocked, nicht als MECM-Fehler.
                 $phase = 'journal'
                 $journalEntries = @(Get-VsMembershipJournalEntriesForVm -Path $membershipJournalPath -VmId ([int]$device.id))
-                $journalClearance = Clear-VsUncertainJournalEntries -JournalEntries $journalEntries -RolloutRevision $rolloutRevision -ResourceId ([string]$resourceId) `
+                $journalClearance = Clear-VsUncertainJournalEntries -JournalEntries $journalEntries -RolloutRevision $deviceJournalRevision -ResourceId ([string]$resourceId) `
                     -KnownCollectionIds $knownCollectionIds -KnownResourceIds $mecmIndex.ByResourceId -JournalPath $membershipJournalPath -DeviceName $deviceName
                 $journalEntries = @($journalClearance.Remaining)
                 $journalClearanceCauses = @($journalClearance.BlockedCauses)
@@ -823,6 +971,7 @@ while ($true) {
                     $journalReplayed = $false
                     $journalFailureCounted = $false
                     $journalReplayUncertain = $false
+                    $journalVmUnknown = $false
                     # Upgrade recovery for journals written before D-01: that
                     # sender could persist a confirmed add and a stale-owned
                     # removal for the same exact fenced CollectionID. Replaying
@@ -834,19 +983,19 @@ while ($true) {
                     $replayAddsByCollectionId = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
                     $replaySuppressedRemovals = [System.Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
                     foreach ($candidate in $journalEntries) {
-                        if ([int]$candidate.rollout_revision -ne [int]$rolloutRevision -or [string]$candidate.resource_id -ne [string]$resourceId -or [string]$candidate.state -ne 'remote_confirmed') { continue }
+                        if ([int]$candidate.rollout_revision -ne $deviceJournalRevision -or [string]$candidate.resource_id -ne [string]$resourceId -or [string]$candidate.state -ne 'remote_confirmed') { continue }
                         $candidateId = [string]$candidate.collection_id
                         if ([string]$candidate.change -eq 'added') { [void]$replayAddsByCollectionId.Add($candidateId) }
                     }
                     foreach ($candidate in $journalEntries) {
-                        if ([int]$candidate.rollout_revision -ne [int]$rolloutRevision -or [string]$candidate.resource_id -ne [string]$resourceId -or [string]$candidate.state -ne 'remote_confirmed' -or [string]$candidate.change -ne 'removed') { continue }
+                        if ([int]$candidate.rollout_revision -ne $deviceJournalRevision -or [string]$candidate.resource_id -ne [string]$resourceId -or [string]$candidate.state -ne 'remote_confirmed' -or [string]$candidate.change -ne 'removed') { continue }
                         $candidateId = [string]$candidate.collection_id
                         if (-not $replayAddsByCollectionId.Contains($candidateId)) { continue }
                         if (-not $replaySuppressedRemovals.ContainsKey($candidateId)) { $replaySuppressedRemovals[$candidateId] = New-Object System.Collections.Generic.List[string] }
                         $replaySuppressedRemovals[$candidateId].Add([string]$candidate.operation_id)
                     }
                     foreach ($journalEntry in $journalEntries) {
-                        if ([int]$journalEntry.rollout_revision -ne [int]$rolloutRevision -or [string]$journalEntry.resource_id -ne [string]$resourceId) {
+                        if ([int]$journalEntry.rollout_revision -ne $deviceJournalRevision -or [string]$journalEntry.resource_id -ne [string]$resourceId) {
                             $phase = 'journal'
                             Set-VsMembershipJournalState -Path $membershipJournalPath -OperationId $journalEntry.operation_id -State uncertain -Reason 'rollout_or_resource_changed'
                             $phase = 'mecm'
@@ -900,13 +1049,28 @@ while ($true) {
                             Remove-VsMembershipJournalEntries -Path $membershipJournalPath -OperationIds $acknowledgedOperationIds
                             $journalReplayed = $true
                         } catch {
-                            # 404/409: the portal refused this entry; it becomes
-                            # uncertain and the next run clears it from the read
-                            # membership. Any other failure (transport, no
-                            # success in the answer) leaves it confirmed for the
-                            # next replay and is a failed report, not an
-                            # uncertain operation.
+                            # TS1-K7: an unambiguous 404 of the VM (status 404
+                            # and the envelope "Unknown VM id", see
+                            # Test-VsPortalUnknownVm) means the VM was deleted
+                            # in the portal after getDeviceList listed it. All
+                            # its journal entries leave the journal with one
+                            # log line each, and the VM gets no plan: it would
+                            # never be listed again, so an entry left uncertain
+                            # here would stay forever.
+                            # Any other 404 and every 409: the portal refused
+                            # this entry; it becomes uncertain and the next run
+                            # clears it from the read membership. Any other
+                            # failure (transport, 5xx, no success in the answer)
+                            # leaves it confirmed for the next replay and is a
+                            # failed report, not an uncertain operation.
                             $replayError = $_
+                            if (Test-VsPortalUnknownVm -ErrorRecord $replayError) {
+                                $phase = 'journal'
+                                [void](Remove-VsUnknownVmJournalEntries -VmId ([int]$journalEntry.vm_id) -JournalPath $membershipJournalPath -Context $deviceName -Trigger 'replay_listed_vm')
+                                $phase = 'mecm'
+                                $journalVmUnknown = $true
+                                break
+                            }
                             $statusCode = Get-VsErrorStatusCode -ErrorRecord $replayError
                             $replayCause = 'membership_report_failed'
                             if ($statusCode -in @(404, 409)) {
@@ -922,6 +1086,9 @@ while ($true) {
                             Write-VsDeviceLog -Level WARN -Context $deviceName -Message ("Membership-Journal konnte nicht quittiert werden ({0}); VM bleibt blockiert: {1}" -f $replayCause, (Get-VsErrorDetail -ErrorRecord $replayError))
                         }
                     }
+                    # The VM is gone from the portal: nothing to plan, nothing
+                    # to count against this run; the removal lines name it.
+                    if ($journalVmUnknown) { continue }
                     if ($journalBlocked -or $journalReplayed) {
                         if (-not $journalFailureCounted) { $itemFailures++ }
                         # A blocked VM names why: the causes of the entries the
@@ -1059,8 +1226,7 @@ while ($true) {
                     # als add, weil es nicht present ist.
                     if (-not $collectionCache.ContainsKey($target.name)) { continue }
                     $collectionId = [string]$collectionCache[$target.name]
-                    $journalRevision = if ([int]$rolloutRevision -gt 0) { [int]$rolloutRevision } else { 1 }
-                    $journalEntry = New-VsMembershipJournalEntry -VmId ([int]$device.id) -RolloutRevision $journalRevision -ResourceId ([string]$resourceId) -CollectionId $collectionId -CollectionName ([string]$target.name) -Type ([string]$target.type) -Change added
+                    $journalEntry = New-VsMembershipJournalEntry -VmId ([int]$device.id) -RolloutRevision $deviceJournalRevision -ResourceId ([string]$resourceId) -CollectionId $collectionId -CollectionName ([string]$target.name) -Type ([string]$target.type) -Change added
                     try {
                         Set-VsMembershipJournalEntry -Path $membershipJournalPath -Entry $journalEntry
                         Add-CMDeviceCollectionDirectMembershipRule -CollectionId $collectionId -ResourceId $resourceId -ErrorAction Stop | Out-Null
@@ -1088,8 +1254,7 @@ while ($true) {
                 # der Eintrag steht dann als uncertain, der naechste Lauf klaert
                 # ihn aus der gelesenen Mitgliedschaft und plant danach neu.
                 foreach ($rule in @($plan.remove)) {
-                    $journalRevision = if ([int]$rolloutRevision -gt 0) { [int]$rolloutRevision } else { 1 }
-                    $journalEntry = New-VsMembershipJournalEntry -VmId ([int]$device.id) -RolloutRevision $journalRevision -ResourceId ([string]$resourceId) -CollectionId ([string]$rule.collection_id) -CollectionName ([string]$rule.collection_name) -Type ([string]$rule.type) -Change removed
+                    $journalEntry = New-VsMembershipJournalEntry -VmId ([int]$device.id) -RolloutRevision $deviceJournalRevision -ResourceId ([string]$resourceId) -CollectionId ([string]$rule.collection_id) -CollectionName ([string]$rule.collection_name) -Type ([string]$rule.type) -Change removed
                     try {
                         Set-VsMembershipJournalEntry -Path $membershipJournalPath -Entry $journalEntry
                         Remove-CMDeviceCollectionDirectMembershipRule -CollectionId $rule.collection_id -ResourceId $resourceId -Force -ErrorAction Stop
@@ -1133,8 +1298,7 @@ while ($true) {
                         Write-VsDeviceLog -Level WARN -Context $deviceName -Message ("Eigene Regel '{0}' ist weiterhin gewuenscht, wurde aber nicht bestaetigt wiederhergestellt; Provenienz bleibt bis zum sicheren Folgelauf erhalten." -f $rule.collection_name)
                         continue
                     }
-                    $journalRevision = if ([int]$rolloutRevision -gt 0) { [int]$rolloutRevision } else { 1 }
-                    $journalEntry = New-VsMembershipJournalEntry -VmId ([int]$device.id) -RolloutRevision $journalRevision -ResourceId ([string]$resourceId) -CollectionId ([string]$rule.collection_id) -CollectionName ([string]$rule.collection_name) -Type ([string]$rule.type) -Change removed -State remote_confirmed
+                    $journalEntry = New-VsMembershipJournalEntry -VmId ([int]$device.id) -RolloutRevision $deviceJournalRevision -ResourceId ([string]$resourceId) -CollectionId ([string]$rule.collection_id) -CollectionName ([string]$rule.collection_name) -Type ([string]$rule.type) -Change removed -State remote_confirmed
                     $phase = 'journal'
                     Set-VsMembershipJournalEntry -Path $membershipJournalPath -Entry $journalEntry
                     $phase = 'mecm'

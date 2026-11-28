@@ -1,5 +1,68 @@
 # ADR-0034: MECM-Provenienz und sichere Reconciliation
 
+## Amendment 10 (28.11.2026): Einträge gelöschter VMs und eine Journalrevision (TS1-K7)
+
+Anlass: Folgepaket d) aus Amendment 9. Der Replay lief nur für VMs aus
+`getDeviceList`. Eine im Portal gelöschte VM steht dort nie wieder; ihre
+Einträge blieben für immer im Journal, bis zu dessen Grenze (1000 Einträge,
+1 MiB), ab der jeder mutierende Lauf gesperrt ist. Ein Replay, den das Portal
+mit 404 ablehnte, machte den Eintrag `uncertain`; die Klärung aus Amendment 9
+lief für die gelöschte VM aber nie mehr.
+
+Regel: Eindeutig ist nur ein 404 mit genau der Envelope, mit der
+`mecm_updateid.php` eine unbekannte VM ablehnt (`{"error":"Unknown VM id"}`,
+`Test-VsPortalUnknownVm` im Journalmodul). Dann ist die VM im Portal gelöscht,
+und alle ihre Einträge verlassen das Journal in einer atomaren Ersetzung
+(`Remove-VsUnknownVmJournalEntries`), je Eintrag eine Logzeile mit Grund,
+Zustand, Collection, Revision und ResourceID. Ein 404 mit anderem oder ohne
+Body, 409, 5xx, eine 2xx-Antwort ohne `success` und ein Transportfehler
+entfernen nie etwas.
+
+| Lage | Ergebnis |
+|---|---|
+| Replay einer VM aus `getDeviceList`, eindeutiges 404 | alle Einträge der VM entfernt, kein Plan für die VM, keine Ursache |
+| Replay einer VM aus `getDeviceList`, sonstiges 404 oder 409 | wie Amendment 9: `uncertain`, `membership_operation_uncertain` |
+| VM nicht in `getDeviceList`, bestätigtes Add vorhanden | dieses Add wird wie beim Replay gemeldet (eigene Revision, eine Mitgliedschaft) |
+| davon Antwort `success` | Add quittiert und entfernt, mit einem bestätigten Remove derselben CollectionID, Revision und ResourceID |
+| davon eindeutiges 404 | alle Einträge der VM entfernt |
+| davon jede andere Antwort | nichts geändert, der nächste Durchgang fragt erneut |
+| VM nicht in `getDeviceList`, kein bestätigtes Add | nichts gemeldet, Einträge bleiben, WARN-Zeile |
+
+Der Durchgang für VMs außerhalb der Liste (`Invoke-VsOrphanJournalReplay`)
+läuft höchstens einmal je Stunde und fragt höchstens fünf VMs, fortlaufend
+nach der zuletzt gefragten, damit eine VM mit dauerhafter 409 die anderen nicht
+verdrängt. Er läuft auch im Leerlauf, nur nach einer vollständig gelesenen
+Geräteliste. Eine Ablehnung des Portals ist dort eine WARN-Zeile; ein
+Durchgang, der das Journal nicht lesen oder schreiben konnte, zählt als
+Datenwarnung des Laufs (ohne neuen Ursachencode) und beendet ihn nie. Ein
+Fehler ohne HTTP-Status beendet den Durchgang.
+
+Kernsätze:
+
+- Nur ein eindeutiges 404 der VM entfernt Einträge, und es entfernt alle
+  Einträge dieser VM. Eine gelöschte VM hält keine Provenienz mehr.
+- Das Entfernen berührt keine MECM-Regel und meldet nichts. Die Regeln am
+  MECM-Gerät einer gelöschten VM bleiben, wie sie sind.
+- Gemeldet wird außerhalb der Liste nur ein bestätigtes Add, wie es der Replay
+  meldet; der Revisionszaun des Portals entscheidet. Ein `intent`- oder
+  `uncertain`-Eintrag wird nie gemeldet (Amendment 3 und 4: Präsenz begründet
+  kein Eigentum), ein bestätigtes Remove nicht ohne die Abwesenheitsprüfung des
+  Replays.
+- Anlegen, Replay und Klärung verwenden dieselbe Journalrevision
+  (`Get-VsJournalRevision`). Der Rückfall auf 1 bleibt und ist im Helfer
+  begründet: das Journal nimmt nur Revisionen ab 1 an, und das Portal liest eine
+  fehlende Revision als 1. Mit dem heutigen Portal greift er nicht.
+
+Präzisierung zu Amendment 9: „404 und 409 bleiben `uncertain`“ gilt weiter für
+jedes 404, das nicht eindeutig ist. Offen bleiben Einträge einer gelöschten VM
+ohne bestätigtes Add (nur `intent`, `uncertain` oder bestätigtes Remove): sie
+werden ohne Meldung ans Portal nicht als gelöscht erkannt. Entschieden ist
+(Nutzer 28.11.2026), sie aus der gelesenen MECM-Mitgliedschaft zu klären; das
+folgt in einem eigenen Paket.
+Unverändert: Wire-Verträge, Ursachenvokabular, Journalschema 1, Zustände,
+Bounds, Quarantäne, Instanzsperre, Laufzusammenfassung. Register:
+`docs/register/2026-11-28-MECM-A.md`.
+
 ## Amendment 9 (26.11.2026): Klärung ungeklärter Journaleinträge (TS1-K5)
 
 Anlass: Befund K12 der Text-Ist-Soll-Prüfung TS1. Kein Code führte einen

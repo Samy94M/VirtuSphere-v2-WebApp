@@ -38,6 +38,23 @@ BeforeAll {
     if ($script:ClearApplyFunction) {
         . ([scriptblock]::Create($script:ClearApplyFunction.Extent.Text))
     }
+    # TS1-K7: the unambiguous-404 test is the real one from the journal module.
+    $journalModulePath = Join-Path (Split-Path $script:DeviceSyncPath -Parent) 'VirtuSphere-MembershipJournal.ps1'
+    $journalAst = [System.Management.Automation.Language.Parser]::ParseFile($journalModulePath, [ref]$tokens, [ref]$parseErrors)
+    $script:UnknownVmFunction = $journalAst.Find(
+        { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-VsPortalUnknownVm' },
+        $true)
+    if ($script:UnknownVmFunction) {
+        . ([scriptblock]::Create($script:UnknownVmFunction.Extent.Text))
+    }
+    function New-K7PortalError {
+        param([int]$Status, [string]$Body)
+        $exception = New-Object System.Exception ('The remote server returned an error: ({0}).' -f $Status)
+        $exception | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = $Status }) -Force
+        $record = New-Object System.Management.Automation.ErrorRecord $exception, 'HttpError', 'InvalidOperation', $null
+        if ($Body) { $record.ErrorDetails = New-Object System.Management.Automation.ErrorDetails($Body) }
+        return $record
+    }
     $script:DeviceSyncAst = $ast
     $script:StaleOwnedLoop = @($ast.FindAll({
         param($node)
@@ -60,6 +77,7 @@ BeforeAll {
             $journalWrites = New-Object System.Collections.Generic.List[object]
             $device = @{ id = 17 }
             $rolloutRevision = 3
+            $deviceJournalRevision = 3
             $resourceId = '9001'
             $membershipJournalPath = 'unused-by-mock.json'
             $deviceName = 'VM-A'
@@ -82,12 +100,16 @@ BeforeAll {
 
     function Invoke-MembershipReplayBlock {
         param([array]$Entries, [hashtable]$MembershipStates = @{}, $PortalAnswer = [pscustomobject]@{ success = 'Data updated successfully' },
-            $StatusCode = 500, [string[]]$ClearanceCauses = @())
+            $StatusCode = 500, [string[]]$ClearanceCauses = @(), $PortalError = $null)
         & {
-            param($givenEntries, $states, $ifText, $portalAnswer, $statusCode, $clearanceCauses)
+            param($givenEntries, $states, $ifText, $portalAnswer, $statusCode, $clearanceCauses, $portalError)
             $journalEntries = @($givenEntries)
             $journalClearanceCauses = @($clearanceCauses)
             $rolloutRevision = 3
+            $deviceJournalRevision = 3
+            $device = @{ id = 17 }
+            $unknownVmRemovals = New-Object System.Collections.Generic.List[object]
+            $reachedAfterReplay = $false
             $resourceId = '9001'
             $membershipJournalPath = 'unused-by-mock.json'
             $deviceName = 'VM-A'
@@ -106,8 +128,15 @@ BeforeAll {
             function Invoke-VsApi {
                 param($Config, $Path, $Method, $Body)
                 [void]$apiBodies.Add($Body)
+                # A refused request throws like Invoke-RestMethod (status and body).
+                if ($null -ne $portalError) { throw $portalError }
                 # The portal's committed answer (mecm_updateid.php), unless a case overrides it.
                 $portalAnswer
+            }
+            function Remove-VsUnknownVmJournalEntries {
+                param($VmId, $JournalPath, $Context, $Trigger)
+                [void]$unknownVmRemovals.Add([pscustomobject]@{ vm_id = $VmId; trigger = $Trigger })
+                1
             }
             function Remove-VsMembershipJournalEntries {
                 param($Path, $OperationIds)
@@ -123,15 +152,20 @@ BeforeAll {
             function Get-VsErrorStatusCode { param($ErrorRecord) $statusCode }
             function Get-VsErrorDetail { param($ErrorRecord) 'mock failure' }
 
-            $wrapped = 'do { ' + $ifText + ' } while ($false)'
+            # The marker after the replay block stands for the plan: a VM the
+            # replay left alone reaches it, a blocked or deleted one does not.
+            $wrapped = 'do { ' + $ifText + '; $reachedAfterReplay = $true } while ($false)'
             . ([scriptblock]::Create($wrapped))
             [pscustomobject]@{
                 api_bodies = $apiBodies.ToArray()
                 ack_groups = $ackGroups.ToArray()
                 state_changes = $stateChanges.ToArray()
                 causes = $causes.ToArray()
+                unknown_vm_removals = $unknownVmRemovals.ToArray()
+                item_failures = $itemFailures
+                reached_plan = $reachedAfterReplay
             }
-        } $Entries $MembershipStates $script:ReplayIf.Extent.Text $PortalAnswer $StatusCode $ClearanceCauses
+        } $Entries $MembershipStates $script:ReplayIf.Extent.Text $PortalAnswer $StatusCode $ClearanceCauses $PortalError
     }
 
     function New-K5Entry {
@@ -360,6 +394,51 @@ Describe 'Device sync membership apply contract (D-01)' {
         $result.state_changes[0].state | Should -Be 'uncertain'
         $result.state_changes[0].reason | Should -Be ('portal_http_' + $Code)
         (@($result.causes) -join ',') | Should -BeExactly 'membership_operation_uncertain'
+    }
+
+    It 'TS1-K7: an unambiguous 404 of the VM removes all its journal entries and skips the VM without a cause' {
+        $entry = [pscustomobject]@{ operation_id = 'add-op'; vm_id = 17; rollout_revision = 3; resource_id = '9001'; collection_id = 'VS100001'; collection_name = 'Package A'; type = 'package'; change = 'added'; state = 'remote_confirmed' }
+        $second = [pscustomobject]@{ operation_id = 'add-op-2'; vm_id = 17; rollout_revision = 3; resource_id = '9001'; collection_id = 'VS100002'; collection_name = 'Package B'; type = 'package'; change = 'added'; state = 'remote_confirmed' }
+        $result = Invoke-MembershipReplayBlock -Entries @($entry, $second) -StatusCode 404 -PortalError (New-K7PortalError -Status 404 -Body '{"error":"Unknown VM id"}')
+
+        @($result.unknown_vm_removals).Count | Should -Be 1
+        $result.unknown_vm_removals[0].vm_id | Should -Be 17
+        $result.unknown_vm_removals[0].trigger | Should -BeExactly 'replay_listed_vm'
+        @($result.api_bodies).Count | Should -Be 1 -Because 'the VM is gone, its other entries are not replayed one by one'
+        @($result.state_changes).Count | Should -Be 0
+        @($result.ack_groups).Count | Should -Be 0
+        @($result.causes).Count | Should -Be 0
+        $result.item_failures | Should -Be 0
+        $result.reached_plan | Should -BeFalse -Because 'a deleted VM gets no plan'
+    }
+
+    It 'TS1-K7: a refused replay that is no unambiguous 404 removes nothing: <Name>' -ForEach @(
+        @{ Name = '404 with an HTML body (wrong path, proxy)'; Status = 404; Body = '<html>Not Found</html>'; State = 'uncertain'; Cause = 'membership_operation_uncertain' }
+        @{ Name = '404 without a body'; Status = 404; Body = ''; State = 'uncertain'; Cause = 'membership_operation_uncertain' }
+        @{ Name = '404 with another error text'; Status = 404; Body = '{"error":"Not found"}'; State = 'uncertain'; Cause = 'membership_operation_uncertain' }
+        @{ Name = '404 with an extra field'; Status = 404; Body = '{"error":"Unknown VM id","hint":"x"}'; State = 'uncertain'; Cause = 'membership_operation_uncertain' }
+        @{ Name = '409 with the unknown-VM text'; Status = 409; Body = '{"error":"Unknown VM id"}'; State = 'uncertain'; Cause = 'membership_operation_uncertain' }
+        @{ Name = '500'; Status = 500; Body = '{"error":"Interner Serverfehler"}'; State = $null; Cause = 'membership_report_failed' }
+        @{ Name = '503 with the unknown-VM text'; Status = 503; Body = '{"error":"Unknown VM id"}'; State = $null; Cause = 'membership_report_failed' }
+    ) {
+        $entry = [pscustomobject]@{ operation_id = 'add-op'; vm_id = 17; rollout_revision = 3; resource_id = '9001'; collection_id = 'VS100001'; collection_name = 'Package A'; type = 'package'; change = 'added'; state = 'remote_confirmed' }
+        $result = Invoke-MembershipReplayBlock -Entries @($entry) -StatusCode $Status -PortalError (New-K7PortalError -Status $Status -Body $Body)
+
+        @($result.unknown_vm_removals).Count | Should -Be 0
+        @($result.ack_groups).Count | Should -Be 0
+        (@($result.causes) -join ',') | Should -BeExactly $Cause
+        if ($State) { $result.state_changes[0].state | Should -Be $State } else { @($result.state_changes).Count | Should -Be 0 }
+        $result.reached_plan | Should -BeFalse
+    }
+
+    It 'TS1-K7: a transport failure without an answer removes nothing and keeps the entry confirmed' {
+        $entry = [pscustomobject]@{ operation_id = 'add-op'; vm_id = 17; rollout_revision = 3; resource_id = '9001'; collection_id = 'VS100001'; collection_name = 'Package A'; type = 'package'; change = 'added'; state = 'remote_confirmed' }
+        $transport = New-Object System.Management.Automation.ErrorRecord (New-Object System.Net.WebException 'Unable to connect to the remote server'), 'WebException', 'ConnectionError', $null
+        $result = Invoke-MembershipReplayBlock -Entries @($entry) -StatusCode $null -PortalError $transport
+
+        @($result.unknown_vm_removals).Count | Should -Be 0
+        @($result.state_changes).Count | Should -Be 0
+        (@($result.causes) -join ',') | Should -BeExactly 'membership_report_failed'
     }
 
     It 'names the clearance cause of an entry that stays blocked instead of a generic uncertain operation' {
