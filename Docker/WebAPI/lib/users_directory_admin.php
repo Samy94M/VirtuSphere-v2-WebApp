@@ -25,9 +25,6 @@ function users_directory_app_key_action(string $outcome): ?array
 
 function users_directory_handle_action(mysqli $db, array $actor, string $action): bool
 {
-    if (str_starts_with($action, 'directory_') && !directory_schema_available($db)) {
-        throw new ValidationException(['action' => __t('directory.err_schema_pending')]);
-    }
     $actorId = (int) $actor['id'];
     if ($action === 'directory_save_config') {
         $existing = repo_directory_config($db);

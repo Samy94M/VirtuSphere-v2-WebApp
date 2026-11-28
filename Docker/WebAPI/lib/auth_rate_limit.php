@@ -5,7 +5,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/audit_events.php';
 require_once __DIR__ . '/constants.php';
 require_once __DIR__ . '/directory_constants.php';
-require_once __DIR__ . '/auth_schema.php';
 require_once __DIR__ . '/envboot.php';
 
 const VIRTUSPHERE_LOGIN_USER_FAILURE_LIMIT = 5;
@@ -93,19 +92,6 @@ function auth_release_login_locks(mysqli $db, array $names): void
  */
 function auth_reserve_login_attempt(mysqli $db, string $username, string $source): array
 {
-    // Picks the whole reservation flow before the first statement, so this
-    // stays a probe (C3); the counters below answer from its verdict.
-    if (!auth_schema_features_present($db, [VIRTUSPHERE_SCHEMA_ATTEMPT_SOURCE, VIRTUSPHERE_SCHEMA_ATTEMPT_RESULT])) {
-        if (auth_failed_ip_attempt_count($db) >= VIRTUSPHERE_LOGIN_IP_FAILURE_LIMIT) {
-            return ['ok' => false, 'id' => 0, 'reason' => 'ip_locked'];
-        }
-        if (auth_failed_attempt_count($db, $username, $source) >= VIRTUSPHERE_LOGIN_USER_FAILURE_LIMIT) {
-            return ['ok' => false, 'id' => 0, 'reason' => 'rate_limited'];
-        }
-
-        return ['ok' => true, 'id' => 0, 'reason' => ''];
-    }
-
     $ip = auth_client_ip();
     $nameKey = auth_login_name_key($username, $source);
     $locks = auth_login_lock_names($nameKey, $source, $ip);
@@ -151,13 +137,8 @@ function auth_record_login_attempt(mysqli $db, string $username, bool $success, 
     $ip = auth_client_ip();
     $successInt = $success ? 1 : 0;
     $nameKey = auth_login_name_key($username, $source);
-    if (auth_attempt_source_schema_available($db)) {
-        $stmt = $db->prepare('INSERT INTO deploy_login_attempts (username, auth_source, ip_address, success) VALUES (?, ?, ?, ?)');
-        $stmt->bind_param('sssi', $nameKey, $source, $ip, $successInt);
-    } else {
-        $stmt = $db->prepare('INSERT INTO deploy_login_attempts (username, ip_address, success) VALUES (?, ?, ?)');
-        $stmt->bind_param('ssi', $nameKey, $ip, $successInt);
-    }
+    $stmt = $db->prepare('INSERT INTO deploy_login_attempts (username, auth_source, ip_address, success) VALUES (?, ?, ?, ?)');
+    $stmt->bind_param('sssi', $nameKey, $source, $ip, $successInt);
     $stmt->execute();
 }
 
@@ -166,20 +147,12 @@ function auth_failed_attempt_count(mysqli $db, string $username, string $source 
     $window = VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES;
     $nameKey = auth_login_name_key($username, $source);
     $ip = auth_client_ip();
-    if (auth_attempt_source_schema_available($db) && auth_attempt_result_schema_available($db)) {
-        if (auth_login_budget_is_per_address($source)) {
-            $stmt = $db->prepare("SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND ip_address = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)");
-            $stmt->bind_param('sssi', $nameKey, $source, $ip, $window);
-        } else {
-            $stmt = $db->prepare("SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)");
-            $stmt->bind_param('ssi', $nameKey, $source, $window);
-        }
-    } elseif (auth_attempt_source_schema_available($db)) {
-        $stmt = $db->prepare('SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND ip_address = ? AND success = 0 AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)');
+    if (auth_login_budget_is_per_address($source)) {
+        $stmt = $db->prepare("SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND ip_address = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)");
         $stmt->bind_param('sssi', $nameKey, $source, $ip, $window);
     } else {
-        $stmt = $db->prepare('SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE username = ? AND ip_address = ? AND success = 0 AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)');
-        $stmt->bind_param('ssi', $nameKey, $ip, $window);
+        $stmt = $db->prepare("SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)");
+        $stmt->bind_param('ssi', $nameKey, $source, $window);
     }
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
@@ -191,11 +164,7 @@ function auth_failed_ip_attempt_count(mysqli $db): int
 {
     $ip = auth_client_ip();
     $window = VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES;
-    $resultFilter = auth_attempt_result_schema_available($db)
-        ? "result IN ('pending','credential_failure')"
-        : 'success = 0';
-    // csp-allow: interpolated-sql
-    $stmt = $db->prepare('SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE ip_address = ? AND ' . $resultFilter . ' AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)');
+    $stmt = $db->prepare("SELECT COUNT(*) AS c FROM deploy_login_attempts WHERE ip_address = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)");
     $stmt->bind_param('si', $ip, $window);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
@@ -281,25 +250,16 @@ function auth_local_login_lock_ends(mysqli $db, array $names): array
     }
     $keys = array_keys($nameByKey);
     $window = VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES;
-    // Without the source and result columns no lock is known (C3: try first).
-    $rows = auth_schema_attempt(
-        $db,
-        [VIRTUSPHERE_SCHEMA_ATTEMPT_SOURCE, VIRTUSPHERE_SCHEMA_ATTEMPT_RESULT],
-        static function () use ($db, $keys, $source, $window): array {
-            // csp-allow: interpolated-sql
-            $stmt = $db->prepare(
-                "SELECT username, ip_address, DATE_ADD(attempted_at, INTERVAL ? MINUTE) AS frees_at FROM deploy_login_attempts
-                 WHERE auth_source = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)
-                   AND username IN (" . implode(',', array_fill(0, count($keys), '?')) . ')
-                 ORDER BY attempted_at DESC, id DESC'
-            );
-            $stmt->bind_param('isi' . str_repeat('s', count($keys)), $window, $source, $window, ...$keys);
-            $stmt->execute();
-
-            return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        },
-        static fn (): array => [],
+    // csp-allow: interpolated-sql
+    $stmt = $db->prepare(
+        "SELECT username, ip_address, DATE_ADD(attempted_at, INTERVAL ? MINUTE) AS frees_at FROM deploy_login_attempts
+         WHERE auth_source = ? AND result IN ('pending','credential_failure') AND attempted_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)
+           AND username IN (" . implode(',', array_fill(0, count($keys), '?')) . ')
+         ORDER BY attempted_at DESC, id DESC'
     );
+    $stmt->bind_param('isi' . str_repeat('s', count($keys)), $window, $source, $window, ...$keys);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $seen = [];
     $ends = [];
     foreach ($rows as $row) {
@@ -322,17 +282,9 @@ function auth_clear_local_login_lock(mysqli $db, string $name): int
     $nameKey = auth_login_name_key($name, $source);
     $failure = VIRTUSPHERE_LOGIN_RESULT_CREDENTIAL_FAILURE;
 
-    // The DELETE fails on the names at prepare, before it removes anything (C3).
-    return auth_schema_attempt(
-        $db,
-        [VIRTUSPHERE_SCHEMA_ATTEMPT_SOURCE, VIRTUSPHERE_SCHEMA_ATTEMPT_RESULT],
-        static function () use ($db, $nameKey, $source, $failure): int {
-            $stmt = $db->prepare('DELETE FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND result = ?');
-            $stmt->bind_param('sss', $nameKey, $source, $failure);
-            $stmt->execute();
+    $stmt = $db->prepare('DELETE FROM deploy_login_attempts WHERE username = ? AND auth_source = ? AND result = ?');
+    $stmt->bind_param('sss', $nameKey, $source, $failure);
+    $stmt->execute();
 
-            return (int) $stmt->affected_rows;
-        },
-        static fn (): int => 0,
-    );
+    return (int) $stmt->affected_rows;
 }

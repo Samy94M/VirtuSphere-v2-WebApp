@@ -23,10 +23,6 @@ function users_directory_app_key_help_html(string $error): string
 /** @param list<array<string,mixed>> $searchRows */
 function users_render_directory(mysqli $db, array $actor, array $searchRows): void
 {
-    if (!directory_schema_available($db)) {
-        ?><section class="panel"><h2><?php echo h(__t('directory.heading')); ?></h2><div class="alert alert-warning"><?php echo h(__t('directory.schema_pending')); ?></div></section><?php
-        return;
-    }
     $config = repo_directory_config($db);
     $controllers = $config === null ? [] : repo_directory_controllers($db);
     $blockers = directory_activation_blockers($db, $actor);

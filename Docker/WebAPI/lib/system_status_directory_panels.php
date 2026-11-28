@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
-require_once __DIR__ . '/auth_schema.php';
 require_once __DIR__ . '/constants.php';
 require_once __DIR__ . '/directory_status.php';
 require_once __DIR__ . '/repo/directory.php';
@@ -20,7 +19,7 @@ require_once __DIR__ . '/system_status_verdict.php';
  */
 function system_status_directory_panel_data(mysqli $db, array $user): ?array
 {
-    if (!directory_schema_available($db) || !can('users.manage', $user)) {
+    if (!can('users.manage', $user)) {
         return null;
     }
     $config = repo_directory_config($db);

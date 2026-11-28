@@ -249,32 +249,17 @@ function maintenance_worker_reap_deploy_jobs(mysqli $db): void
 // Convergence sweep: VMs stuck in `deploying` whose mission has no active
 // (queued/running) job converge to failed/deploy_failed. Covers the fault the deploy
 // worker cannot handle itself - it died before its own failure/cancel path ran
-// - and the heartbeat reaper misses, because the job is already terminal. One
-// audit line per affected mission; the per-VM evidence is in the status events
-// the repo sweep records.
+// - and the heartbeat reaper misses, because the job is already terminal. The
+// repo sweep writes one audit line per converged VM inside that VM's
+// transaction (ATOM-KONV), next to its status event.
 function maintenance_worker_sweep_deploying_vms(mysqli $db): void
 {
     // Same reasoning as the reaper: the pass's wrapper owns the failure, so it
-    // reaches the traffic light instead of only stderr.
+    // reaches the traffic light instead of only stderr. That includes an audit
+    // row that could not be stored: its VM rolled back and stays a candidate.
     $swept = repo_sweep_orphaned_deploying_vms($db);
     if ($swept === []) {
         return;
-    }
-
-    $byMission = [];
-    foreach ($swept as $vm) {
-        $byMission[(int) $vm['mission_id']][] = (int) $vm['vm_id'];
-    }
-    foreach ($byMission as $missionId => $vmIds) {
-        try {
-            audit_event($db, VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE, 'mission', $missionId, VIRTUSPHERE_AUDIT_RESULT_WARNING, [
-                'vm_count' => count($vmIds),
-                'vm_ids' => array_slice($vmIds, 0, VIRTUSPHERE_AUDIT_ID_LIST_MAX),
-                'reason' => VIRTUSPHERE_AUDIT_CONVERGENCE_REASON_STUCK,
-            ], null, 'cli');
-        } catch (Throwable $exception) {
-            fwrite(STDERR, '[maintenance-worker] sweep audit failed: ' . virtusphere_redact_log_text($exception->getMessage()) . "\n");
-        }
     }
     fwrite(STDOUT, '[maintenance-worker] convergence sweep marked ' . count($swept) . " deploying VM(s) as failed\n");
 }

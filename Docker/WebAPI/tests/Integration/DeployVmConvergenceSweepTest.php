@@ -45,6 +45,9 @@ final class DeployVmConvergenceSweepTest extends TestCase
             return;
         }
         foreach (array_reverse($this->missionIds) as $missionId) {
+            // ATOM-KONV: the sweep now writes its audit rows itself.
+            repo_execute($this->db, 'DELETE FROM deploy_logs WHERE event_code = ? AND object_type = ? AND object_id = ?', 'sss',
+                [VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE, 'mission', (string) $missionId]);
             $stmt = $this->db->prepare('DELETE FROM deploy_missions WHERE id = ?');
             $stmt->bind_param('i', $missionId);
             $stmt->execute();
@@ -70,6 +73,83 @@ final class DeployVmConvergenceSweepTest extends TestCase
         self::assertSame([VIRTUSPHERE_LIFECYCLE_FAILED, VIRTUSPHERE_MECM_SYNC_DEPLOY_FAILED], $this->vmState($vmId));
         self::assertSame($mac, $this->interfaceMac($vmId), 'a sweep must never touch stored MACs');
         self::assertSame(1, $this->sweepEventCount($vmId), 'the convergence must leave a status event');
+    }
+
+    /** ATOM-KONV: one audit row per converged VM, against its mission, inside that VM's transaction. */
+    public function testEachConvergedVmWritesItsOwnAuditRow(): void
+    {
+        $missionId = $this->insertMission('audit');
+        $first = $this->insertVm($missionId, VIRTUSPHERE_LIFECYCLE_READY, VIRTUSPHERE_MECM_SYNC_NOT_READY);
+        $second = $this->insertVm($missionId, VIRTUSPHERE_LIFECYCLE_READY, VIRTUSPHERE_MECM_SYNC_NOT_READY);
+        $jobId = $this->insertJob($missionId, VIRTUSPHERE_DEPLOY_STATUS_RUNNING, [$first, $second]);
+        $this->markAndTouch($jobId, [$first, $second], [$first, $second]);
+        $this->setJobStatus($jobId, VIRTUSPHERE_DEPLOY_STATUS_CANCELLED);
+
+        $swept = array_column(repo_sweep_orphaned_deploying_vms($this->db), 'vm_id');
+
+        self::assertContains($first, $swept);
+        self::assertContains($second, $swept);
+        $rows = $this->convergenceRows($missionId);
+        self::assertCount(2, $rows, 'one row per VM, not one per mission');
+        $named = [];
+        foreach ($rows as $row) {
+            self::assertSame(VIRTUSPHERE_AUDIT_RESULT_WARNING, $row['result']);
+            $context = json_decode((string) $row['context_json'], true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(1, (int) $context['vm_count']);
+            self::assertCount(1, $context['vm_ids']);
+            self::assertSame(VIRTUSPHERE_AUDIT_CONVERGENCE_REASON_STUCK, $context['reason']);
+            $named[] = (int) $context['vm_ids'][0];
+        }
+        sort($named);
+        self::assertSame([min($first, $second), max($first, $second)], $named);
+    }
+
+    /**
+     * ATOM-KONV: a row that cannot be stored takes the VM's decision with it. The
+     * insert is held behind a gap lock of a second session, so it fails with a real
+     * lock-wait timeout; the VM stays deploying, and the next pass converges it.
+     */
+    public function testAnAuditRowThatCannotBeStoredKeepsTheVmDeployingUntilTheNextPass(): void
+    {
+        $missionId = $this->insertMission('audit_refused');
+        $vmId = $this->insertVm($missionId, VIRTUSPHERE_LIFECYCLE_READY, VIRTUSPHERE_MECM_SYNC_NOT_READY);
+        $jobId = $this->insertJob($missionId, VIRTUSPHERE_DEPLOY_STATUS_RUNNING, [$vmId]);
+        $this->markAndTouch($jobId, [$vmId], [$vmId]);
+        $this->setJobStatus($jobId, VIRTUSPHERE_DEPLOY_STATUS_CANCELLED);
+
+        $timeout = (int) repo_scalar($this->db, 'SELECT @@SESSION.innodb_lock_wait_timeout');
+        $blocker = new mysqli(envboot_required('DB_HOST'), envboot_required('DB_USER'), envboot_required('DB_PASS'),
+            envboot_required('DB_NAME'), (int) envboot_optional('DB_PORT', '3306'));
+        self::assertNotSame($this->db->thread_id, $blocker->thread_id, 'the barrier needs two server sessions');
+        try {
+            $this->db->query('SET SESSION innodb_lock_wait_timeout = 1');
+            $newest = (int) repo_scalar($this->db, 'SELECT IFNULL(MAX(id), 0) FROM deploy_logs');
+            $blocker->begin_transaction();
+            // Locks the newest row and the gap above it: the next audit insert must wait.
+            $lock = $blocker->prepare('SELECT id FROM deploy_logs WHERE id >= ? FOR UPDATE');
+            $lock->bind_param('i', $newest);
+            $lock->execute();
+            $lock->get_result()->free();
+            try {
+                repo_sweep_orphaned_deploying_vms($this->db);
+                self::fail('The refused audit row did not surface.');
+            } catch (mysqli_sql_exception $error) {
+                self::assertSame(1205, $error->getCode(), 'require real lock-wait evidence, not another failure');
+            }
+            self::assertSame(VIRTUSPHERE_LIFECYCLE_DEPLOYING, $this->vmState($vmId)[0], 'the VM rolled back with its refused row');
+            self::assertSame(0, $this->sweepEventCount($vmId), 'its status event rolled back too');
+        } finally {
+            $blocker->rollback();
+            $blocker->close();
+            $this->db->query('SET SESSION innodb_lock_wait_timeout = ' . $timeout);
+        }
+        self::assertSame([], $this->convergenceRows($missionId));
+
+        $swept = array_column(repo_sweep_orphaned_deploying_vms($this->db), 'vm_id');
+
+        self::assertContains($vmId, $swept, 'the next pass retries the VM');
+        self::assertSame([VIRTUSPHERE_LIFECYCLE_FAILED, VIRTUSPHERE_MECM_SYNC_DEPLOY_FAILED], $this->vmState($vmId));
+        self::assertCount(1, $this->convergenceRows($missionId));
     }
 
     public function testActiveJobsProtectTheirMissionsVms(): void
@@ -293,6 +373,19 @@ final class DeployVmConvergenceSweepTest extends TestCase
         $stmt->execute();
 
         return (string) ($stmt->get_result()->fetch_assoc()['mac'] ?? '');
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function convergenceRows(int $missionId): array
+    {
+        $stmt = $this->db->prepare('SELECT result, context_json FROM deploy_logs WHERE event_code = ? AND object_type = ? AND object_id = ? ORDER BY id');
+        $event = VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CONVERGENCE;
+        $type = 'mission';
+        $id = (string) $missionId;
+        $stmt->bind_param('sss', $event, $type, $id);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     }
 
     private function sweepEventCount(int $vmId): int

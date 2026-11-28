@@ -5,7 +5,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/audit_events.php';
 require_once __DIR__ . '/directory_constants.php';
 require_once __DIR__ . '/auth_rate_limit.php';
-require_once __DIR__ . '/auth_schema.php';
 require_once __DIR__ . '/password_policy.php';
 require_once __DIR__ . '/permissions.php';
 require_once __DIR__ . '/repo/helpers.php';
@@ -30,24 +29,18 @@ function user_is_last_active_local_admin(mysqli $db, int $targetId): bool
         return false;
     }
 
-    if (auth_user_source_schema_available($db)) {
-        return (int) repo_scalar(
-            $db,
-            'SELECT COUNT(*) FROM deploy_users WHERE role = ? AND is_active = 1 AND auth_source = ?',
-            'ss',
-            [VIRTUSPHERE_ROLE_ADMIN, VIRTUSPHERE_AUTH_SOURCE_LOCAL]
-        ) <= 1;
-    }
-
-    return (int) repo_scalar($db, 'SELECT COUNT(*) FROM deploy_users WHERE role = ? AND is_active = 1', 's', [VIRTUSPHERE_ROLE_ADMIN]) <= 1;
+    return (int) repo_scalar(
+        $db,
+        'SELECT COUNT(*) FROM deploy_users WHERE role = ? AND is_active = 1 AND auth_source = ?',
+        'ss',
+        [VIRTUSPHERE_ROLE_ADMIN, VIRTUSPHERE_AUTH_SOURCE_LOCAL]
+    ) <= 1;
 }
 
 /** @return array<string,mixed>|null */
 function users_admin_target(mysqli $db, int $targetId): ?array
 {
-    $source = auth_user_source_schema_available($db) ? 'auth_source' : "'local' AS auth_source";
-    // csp-allow: interpolated-sql
-    return repo_fetch_one($db, 'SELECT id, name, ' . $source . ', email, role, is_active FROM deploy_users WHERE id = ? LIMIT 1', 'i', [$targetId]);
+    return repo_fetch_one($db, 'SELECT id, name, auth_source, email, role, is_active FROM deploy_users WHERE id = ? LIMIT 1', 'i', [$targetId]);
 }
 
 /**
@@ -86,14 +79,9 @@ function users_set_email(mysqli $db, array $actor, array $target): void
     // No network I/O here, so the write and its audit row commit or roll back
     // together (webapi R19), unlike the user actions that still predate it.
     $written = repo_transaction($db, function () use ($db, $actor, $targetId, $email): bool {
-        if (auth_user_source_schema_available($db)) {
-            $source = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
-            $stmt = $db->prepare('UPDATE deploy_users SET email = ?, updated_at = NOW() WHERE id = ? AND auth_source = ?');
-            $stmt->bind_param('sis', $email, $targetId, $source);
-        } else {
-            $stmt = $db->prepare('UPDATE deploy_users SET email = ?, updated_at = NOW() WHERE id = ?');
-            $stmt->bind_param('si', $email, $targetId);
-        }
+        $source = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
+        $stmt = $db->prepare('UPDATE deploy_users SET email = ?, updated_at = NOW() WHERE id = ? AND auth_source = ?');
+        $stmt->bind_param('sis', $email, $targetId, $source);
         $stmt->execute();
         // updated_at = NOW() makes every matched row count, so zero means the
         // account vanished or stopped being local since the check above.
@@ -144,13 +132,8 @@ function users_handle_account_action(mysqli $db, array $actor, string $action): 
         $source = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
         // W3A (R19): the account and its row commit or roll back together.
         repo_transaction($db, static function () use ($db, $name, $source, $hash, $email, $role, $active, $mustChange, $actor): void {
-            if (auth_user_source_schema_available($db)) {
-                $stmt = $db->prepare('INSERT INTO deploy_users (name, auth_source, password, email, role, is_active, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?)');
-                $stmt->bind_param('sssssii', $name, $source, $hash, $email, $role, $active, $mustChange);
-            } else {
-                $stmt = $db->prepare('INSERT INTO deploy_users (name, password, email, role, is_active, must_change_password) VALUES (?, ?, ?, ?, ?, ?)');
-                $stmt->bind_param('ssssii', $name, $hash, $email, $role, $active, $mustChange);
-            }
+            $stmt = $db->prepare('INSERT INTO deploy_users (name, auth_source, password, email, role, is_active, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('sssssii', $name, $source, $hash, $email, $role, $active, $mustChange);
             $stmt->execute();
             $createdId = (int) $stmt->insert_id;
             audit_event_required($db, VIRTUSPHERE_AUDIT_EVENT_USER_CREATED, 'user', $createdId, VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [
@@ -177,10 +160,7 @@ function users_handle_account_action(mysqli $db, array $actor, string $action): 
             throw new RuntimeException(__t('users.err_self_deactivate'));
         }
         $result = repo_transaction($db, function () use ($db, $targetId, $active, $actor): string {
-            $lockSql = auth_user_source_schema_available($db)
-                ? "SELECT id FROM deploy_users WHERE role = 'admin' AND is_active = 1 AND auth_source = 'local' ORDER BY id FOR UPDATE"
-                : "SELECT id FROM deploy_users WHERE role = 'admin' AND is_active = 1 ORDER BY id FOR UPDATE";
-            $db->query($lockSql);
+            $db->query("SELECT id FROM deploy_users WHERE role = 'admin' AND is_active = 1 AND auth_source = 'local' ORDER BY id FOR UPDATE");
             $lockedTarget = repo_fetch_one($db, 'SELECT id, role, is_active, auth_source FROM deploy_users WHERE id = ? FOR UPDATE', 'i', [$targetId]);
             if ($lockedTarget === null) {
                 return 'missing';
@@ -210,10 +190,7 @@ function users_handle_account_action(mysqli $db, array $actor, string $action): 
     if ($action === 'set_role') {
         $role = role_normalize(request_string($_POST, 'role', VIRTUSPHERE_ROLE_USER));
         $result = repo_transaction($db, function () use ($db, $targetId, $role, $actor): string {
-            $lockSql = auth_user_source_schema_available($db)
-                ? "SELECT id FROM deploy_users WHERE role = 'admin' AND is_active = 1 AND auth_source = 'local' ORDER BY id FOR UPDATE"
-                : "SELECT id FROM deploy_users WHERE role = 'admin' AND is_active = 1 ORDER BY id FOR UPDATE";
-            $db->query($lockSql);
+            $db->query("SELECT id FROM deploy_users WHERE role = 'admin' AND is_active = 1 AND auth_source = 'local' ORDER BY id FOR UPDATE");
             $lockedTarget = repo_fetch_one($db, 'SELECT id, role, is_active, auth_source FROM deploy_users WHERE id = ? FOR UPDATE', 'i', [$targetId]);
             if ($lockedTarget === null) {
                 return 'missing';
@@ -255,14 +232,9 @@ function users_handle_account_action(mysqli $db, array $actor, string $action): 
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $mustChange = 1;
         repo_transaction($db, static function () use ($db, $hash, $mustChange, $targetId, $actor): void {
-            if (auth_user_source_schema_available($db)) {
-                $stmt = $db->prepare('UPDATE deploy_users SET password = ?, must_change_password = ?, updated_at = NOW() WHERE id = ? AND auth_source = ?');
-                $source = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
-                $stmt->bind_param('siis', $hash, $mustChange, $targetId, $source);
-            } else {
-                $stmt = $db->prepare('UPDATE deploy_users SET password = ?, must_change_password = ?, updated_at = NOW() WHERE id = ?');
-                $stmt->bind_param('sii', $hash, $mustChange, $targetId);
-            }
+            $stmt = $db->prepare('UPDATE deploy_users SET password = ?, must_change_password = ?, updated_at = NOW() WHERE id = ? AND auth_source = ?');
+            $source = VIRTUSPHERE_AUTH_SOURCE_LOCAL;
+            $stmt->bind_param('siis', $hash, $mustChange, $targetId, $source);
             $stmt->execute();
             audit_event_required($db, VIRTUSPHERE_AUDIT_EVENT_USER_SECURITY_CHANGED, 'user', $targetId, VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [
                 'action' => 'reset_password',
@@ -287,12 +259,8 @@ function users_handle_account_action(mysqli $db, array $actor, string $action): 
 /** @return list<array<string,mixed>> */
 function users_admin_rows(mysqli $db): array
 {
-    $directoryColumns = auth_user_source_schema_available($db)
-        ? 'auth_source, ad_upn, ad_display_name, ad_account_enabled, ad_last_checked_at'
-        : "'local' AS auth_source, NULL AS ad_upn, NULL AS ad_display_name, NULL AS ad_account_enabled, NULL AS ad_last_checked_at";
-    // csp-allow: interpolated-sql
     $stmt = $db->prepare(
-        'SELECT id, name, ' . $directoryColumns . ', email, role, is_active, must_change_password,
+        'SELECT id, name, auth_source, ad_upn, ad_display_name, ad_account_enabled, ad_last_checked_at, email, role, is_active, must_change_password,
                 last_seen_at, created_at, updated_at
          FROM deploy_users ORDER BY id'
     );
