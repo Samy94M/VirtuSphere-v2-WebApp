@@ -1,0 +1,25 @@
+---
+# Ein Fall der Cleanup-Liste, eingebunden von powercycle-selection-fixtures.yml
+# (QA-Werkzeug, wird nicht ausgeliefert; Gate ansible-powercycle-selection).
+#
+# Die beiden set_fact-Tasks sind ZEICHENGLEICH mit dem Block je VM in
+# Ansible/powercycle_vm_tasks.yml (Initialisierung und die Kette samt when);
+# tests/Static/PowercyclePlaybookContractTest.php pinnt beide Dateien
+# aufeinander. Die Fixture setzt powercycle_vm und powercycle_on_outcome als
+# Einbindungsvariablen, so wie powercycle_power_on_tasks.yml das Ergebnis des
+# Einschaltens hinterlaesst; ein Fall ohne powercycle_on_outcome laesst die
+# Variable undefiniert.
+- name: Bestaetigte eigene Starts leer initialisieren
+  ansible.builtin.set_fact:
+    powercycle_started_by_run: []
+
+- name: Nur nachweislich eigene Einschaltungen fuer Cleanup erfassen
+  ansible.builtin.set_fact:
+    powercycle_started_by_run: "{{ [powercycle_vm] }}"
+  when: powercycle_on_outcome | default('') == 'started'
+
+- name: Cleanup-Liste des Falls festhalten
+  ansible.builtin.set_fact:
+    powercycle_cleanup_seen: >-
+      {{ powercycle_cleanup_seen + [{'case': powercycle_case_name,
+         'cleanup': powercycle_started_by_run | map(attribute='instance.instance_uuid') | list}] }}
