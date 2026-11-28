@@ -10,6 +10,8 @@ Nachtrag 04.11.2026 (AV2, [Plan](2026-11-04-av2-dp-check-relaxation-plan.md), AD
 
 Nachtrag 10.11.2026 (AR1, Audit-Fund F-2): AV-R01 und AV-E06 weichen vom ausgelieferten Code ab und werden nicht umgesetzt. Nutzerentscheid 09.11.2026: Eine Änderung nur an der `config.json` löst weiterhin eine neue Contentversion aus; die Warnung „Dateien geändert, Version nicht angehoben“ gibt es nicht. Maßgeblich ist [MECM-Integration](../operations/mecm-integration.md) (Dateimanifest einschließlich `config.json`).
 
+Nachtrag 28.11.2026 (MECM-B, Nutzerentscheid 28.11.2026): Der Nachtrag vom 10.11.2026 ist aufgehoben. AV-R01 bis AV-R04 und AV-E13 sind in `autoimporter/2.5` umgesetzt: neue Application nur für eine echt höhere `version`, ohne Anhebung kein MECM-Write und die Warnung „Dateien geändert, Version nicht angehoben“, eine neue Paketvorlage nur für neue Versionen. AV-F23 ist mit `package_source_duplicate` gelöst. Maßgeblich ist [MECM-Integration](../operations/mecm-integration.md), Register `docs/register/2026-11-28-MECM-B.md`.
+
 Einstieg und Reihenfolge stehen im [Register](2026-09-12-consolidated-session-backlog.md), Abschnitt „Entscheidungen 28.09.2026“. Dieser Plan ersetzt die dortige offene Frage M03-Q03 und besitzt Entscheidungen, Befunde, Randfälle und Arbeitspakete dieses Strangs.
 
 ## 1. Ziel

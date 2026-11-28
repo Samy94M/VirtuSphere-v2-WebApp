@@ -146,6 +146,8 @@ function system_status_run_summary_label(string $key): string
         'created' => __t('system_status.summary_created'),
         'removed' => __t('system_status.summary_removed'),
         'open_points' => __t('system_status.summary_open_points'),
+        'templates_outdated' => __t('system_status.summary_templates_outdated'),
+        'scan' => __t('system_status.summary_scan'),
         default => $key,
     };
 }
@@ -333,7 +335,12 @@ function system_status_render_run_rows(array $rows, bool $suppressHints = false,
                 <?php if (is_array($summary) && $summary !== []) { ?>
                     <dl class="status-counters">
                         <?php // `unchanged` is a flag (1 = a run without any change), not a count. ?>
-                        <?php foreach ($summary as $summaryKey => $summaryValue) { if (!is_string($summaryKey)) { continue; } ?><div><dt><?php echo h(system_status_run_summary_label($summaryKey)); ?></dt><dd><?php echo h($summaryKey === 'unchanged' ? __t((int) $summaryValue === 1 ? 'common.yes' : 'common.no') : (string) $summaryValue); ?></dd></div><?php } ?>
+                        <?php foreach ($summary as $summaryKey => $summaryValue) { if (!is_string($summaryKey)) { continue; } ?><div><dt><?php echo h(system_status_run_summary_label($summaryKey)); ?></dt><dd><?php echo h(match (true) {
+                            $summaryKey === 'unchanged' => __t((int) $summaryValue === 1 ? 'common.yes' : 'common.no'),
+                            $summaryKey === 'scan' && $summaryValue === 'full' => __t('system_status.summary_scan_full'),
+                            $summaryKey === 'scan' => __t('system_status.summary_scan_retry'),
+                            default => (string) $summaryValue,
+                        }); ?></dd></div><?php } ?>
                     </dl>
                 <?php } ?>
                 <?php

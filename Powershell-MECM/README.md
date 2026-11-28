@@ -499,18 +499,16 @@ ContentLocation: `<PackagesShare>\<Paket>` (UNC aus der Registry).
   (Applications und Device Collections) existieren, und legt sie sonst an.
 - **Change-Detection:** SHA-256-Manifest des Paketdateibaums einschließlich
   der Vorlage. Ausgenommen sind die im Manifesthelper ausdrücklich
-  ausgefilterten temporären Dateien. Auch geänderte Nutzlast unter derselben
-  Version löst deshalb einen Abgleich aus; reguläre Paketänderungen sollen
-  weiterhin eine neue `version` erhalten. Seit AL1 (09.11.2026) merkt sich
+  ausgefilterten temporären Dateien. Geänderte Nutzlast unter derselben
+  Version ändert in MECM nichts (AV-R01): Warnung `package_version_not_raised`,
+  wirksam erst mit einer höheren `version`. Seit AL1 (09.11.2026) merkt sich
   der Autoimporter die Hashes im laufenden Prozess je Datei (voller Pfad,
   Größe, Änderungszeit und NTFS-ChangeTime) und liest nur neue oder geänderte
   Dateien. Die ChangeTime verrät auch eine Datei, deren Änderungszeit ein
   Kopierwerkzeug zurückgesetzt hat. Nach einem Neustart der Aufgabe hasht der
   erste Lauf einmal alles; jeder Eintrag verfällt nach 12 bis 24 Stunden.
-- **DP-Verteilung ist Sache von MECM (AV2, ADR-0034 Amendment 7):** Je neuem
-  Dateimanifest fordert der Autoimporter höchstens einen Auftrag an: die
-  Erstverteilung an die DP-Gruppe, solange MECM für die Application noch kein
-  Ziel kennt, sonst `Update-CMDistributionPoint`. Gleiche Manifeste lösen keinen
+- **DP-Verteilung ist Sache von MECM (AV2, ADR-0034 Amendment 7 und 12):** Je
+  neuer Version fordert der Autoimporter höchstens eine Erstverteilung an. Gleiche Manifeste lösen keinen
   weiteren Auftrag aus, auch nicht bei Verteilfehlern. Der Auftrag ist nur an
   Manifest und Application-Identität gebunden (`ContentRequests`); vor dem
   Aufruf steht ein Intent, nach dem Aufruf `requested`. Ein stehender Intent

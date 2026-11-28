@@ -1,5 +1,17 @@
 # ADR-0034: MECM-Provenienz und sichere Reconciliation
 
+## Amendment 12 (28.11.2026): Contentauftrag nur für eine neue Version (AV-R01, MECM-B)
+
+Der Autoimporter fordert je neuer Version höchstens eine Erstverteilung an;
+einen Updateauftrag (`Update-CMDistributionPoint`) stellt er nicht mehr. Weicht
+das Manifest einer vorhandenen Version vom angenommenen ab, ist die Entscheidung
+`frozen` (`package_version_not_raised`): kein Auftrag, kein MECM-Write,
+Collection und Deployments bleiben, wie sie sind. Ein von `autoimporter/2.4`
+angenommener Updateauftrag gilt als Stand der Version (`baseline_adopted`), ein
+Manifest nach alter Sortierung als derselbe Inhalt (`order_migrated`).
+Amendment 7 (DP-Zustände sind Hinweise) und die Eigentumsprüfung bei neu
+angelegter Application bleiben.
+
 ## Amendment 11 (28.11.2026): Regeln ohne Provenienz sichtbar machen und ausdrücklich übernehmen; Waisen aus MECM klären (TS1-K8)
 
 Anlass: Amendment 9 lässt eine Regel ohne Provenienz in MECM stehen
