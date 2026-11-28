@@ -94,10 +94,13 @@ function system_status_autoimporter_causes(string $detail): array
 /**
  * How many packages a cause names: "1 Paket", "3 Pakete", or "mindestens 3
  * Pakete" while the line ran out of room, because the rest could be any cause.
+ * Each form has a singular sentence (R26): never "mindestens 1 Pakete".
  */
 function system_status_autoimporter_cause_count(int $count, int $more): string
 {
-    $key = $more > 0 ? 'cause_count_at_least' : ($count === 1 ? 'cause_count_one' : 'cause_count_many');
+    $key = $more > 0
+        ? ($count === 1 ? 'cause_count_at_least_one' : 'cause_count_at_least')
+        : ($count === 1 ? 'cause_count_one' : 'cause_count_many');
 
     return __t('system_status_cards.' . $key, ['count' => $count]);
 }

@@ -54,7 +54,11 @@ const VIRTUSPHERE_RUN_DURATION_GRACE_MAX_SECONDS = 21600;
  * How long a run in progress may take before it counts as overdue:
  * max(3x interval, 60s, RUN_GRACE, FACTOR x last completed duration). A
  * `started` report keeps last_duration_ms, so it is the previous run's length.
- * Without one (first run, legacy history) only the fixed floors apply.
+ * The autoimporter also reports which runs were full scans (SY3-a); the larger
+ * of the last duration and the last full scan's duration counts, so a short
+ * retry of due packages no longer shrinks the grace of the next full scan.
+ * Without either (first run, legacy history, older script) only the fixed
+ * floors apply.
  */
 function virtusphere_run_grace_seconds(array $row): int
 {
@@ -63,8 +67,14 @@ function virtusphere_run_grace_seconds(array $row): int
         VIRTUSPHERE_HEARTBEAT_WARN_FLOOR_SECONDS,
         VIRTUSPHERE_RUN_GRACE_SECONDS
     );
-    $durationMs = $row['last_duration_ms'] ?? null;
-    if (!is_numeric($durationMs) || (int) $durationMs <= 0) {
+    $durationMs = 0;
+    foreach (['last_duration_ms', 'last_full_scan_duration_ms'] as $column) {
+        $value = $row[$column] ?? null;
+        if (is_numeric($value) && (int) $value > $durationMs) {
+            $durationMs = (int) $value;
+        }
+    }
+    if ($durationMs <= 0) {
         return $grace;
     }
     $expected = (int) ceil(((int) $durationMs / 1000) * VIRTUSPHERE_RUN_DURATION_GRACE_FACTOR);

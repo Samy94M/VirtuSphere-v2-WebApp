@@ -631,14 +631,14 @@ const VIRTUSPHERE_RUN_SUMMARY_FIELDS = [
         'packages', 'task_sequences', 'sent', 'unchanged',
     ],
     VIRTUSPHERE_INTEGRATION_SOURCE_AUTOIMPORTER => [
-        'folders', 'created', 'removed', 'open_points', 'unchanged',
+        'folders', 'created', 'removed', 'open_points', 'unchanged', 'templates_outdated', 'scan',
     ],
     VIRTUSPHERE_INTEGRATION_SOURCE_SITE_HEALTH => [
         'site_code', 'provider', 'raw_status',
     ],
 ];
-// Summary keys whose value is a short string rather than a counter.
-const VIRTUSPHERE_RUN_SUMMARY_STRING_FIELDS = ['site_code', 'provider'];
+// Summary keys whose value is a short string rather than a counter (`scan`: full|retry, SY3-a).
+const VIRTUSPHERE_RUN_SUMMARY_STRING_FIELDS = ['site_code', 'provider', 'scan'];
 
 // Wire bounds for a run report. detail reuses the client-event body cap; the
 // client truncates it in bytes before sending so the 8 KB body limit holds.

@@ -1028,7 +1028,8 @@ CREATE TABLE IF NOT EXISTS deploy_integration_heartbeats (
     last_duration_ms INT UNSIGNED NULL,
     failure_streak INT UNSIGNED NOT NULL DEFAULT 0,
     last_summary JSON NULL,
-    last_script_version VARCHAR(32) NULL
+    last_script_version VARCHAR(32) NULL,
+    last_full_scan_duration_ms INT UNSIGNED NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Rate-limit store for machine_api_audit_warning(), not an audit trail. Keyed by

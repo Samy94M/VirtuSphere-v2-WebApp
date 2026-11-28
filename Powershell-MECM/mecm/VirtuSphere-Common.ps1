@@ -24,7 +24,7 @@ Set-StrictMode -Version 1.0
 # Common-Funktionen benoetigen, pruefen diesen Wert direkt nach dem Dot-Sourcing.
 # Der Installer vergleicht die Literale zusaetzlich im Staging und nach der
 # Aktivierung, damit ein gemischter Satz gar nicht erst gestartet wird.
-$script:VsMecmServerContractVersion = 4
+$script:VsMecmServerContractVersion = 5
 
 $script:VsRegistryPath = 'HKLM:\SOFTWARE\VirtuSphere\MECM'
 
@@ -710,12 +710,14 @@ $script:VsReportLastFailureLog  = $null
 $script:VsRunSummaryFields = @{
     'device-sync'      = @('received', 'imported', 'item_failures', 'data_warnings', 'resource_update_failures')
     'packages-sync'    = @('packages', 'task_sequences', 'sent', 'unchanged')
-    'autoimporter'     = @('folders', 'created', 'removed', 'open_points', 'unchanged')
+    'autoimporter'     = @('folders', 'created', 'removed', 'open_points', 'unchanged', 'templates_outdated', 'scan')
     'mecm-site-health' = @('site_code', 'provider', 'raw_status')
 }
 # Summary-Schluessel, deren Wert ein kurzer String ist statt eines Zaehlers
-# (Spiegel VIRTUSPHERE_RUN_SUMMARY_STRING_FIELDS).
-$script:VsRunSummaryStringFields = @('site_code', 'provider')
+# (Spiegel VIRTUSPHERE_RUN_SUMMARY_STRING_FIELDS). `scan` (full oder retry,
+# SY3-a) kennt erst ein Portal ab 2026.11.8: Portal zuerst ausrollen, ein
+# aelteres lehnt den unbekannten Schluessel mit 400 ab.
+$script:VsRunSummaryStringFields = @('site_code', 'provider', 'scan')
 
 # Fehlerkategorien der Sync-Quellen (Spiegel VIRTUSPHERE_RUN_SYNC_ERROR_CATEGORIES).
 $script:VsRunSyncErrorCategories = @('portal_unreachable', 'mecm_unavailable', 'partial_failure', 'source_missing', 'catalog_conflict', 'journal_blocked', 'portal_rejected', 'source_changing')
@@ -796,6 +798,11 @@ $script:VsRunCauseVocabulary = @(
     'package_content_group_empty', # DP-Gruppe der Erstverteilung hat keine Mitglieder: kein Ziel fuer den Inhalt (AV-F27)
     'package_definition_drift',  # Application/Deployment-Type nicht eindeutig oder vertragswidrig
     'package_source_missing',    # files-Pfad des Paketordners fehlt
+    'package_source_unreadable', # Paketordner nicht vollstaendig lesbar (gesperrte/halb kopierte Datei, Verknuepfung, Langpfad); ab dem 3. Versuch sichtbar (AUT1, F-5, F-6)
+    'package_source_duplicate',  # zwei Paketordner mit demselben Namen-Version oder einem nur in Gross-/Kleinschreibung verschiedenen ProjectName (AUT1, F-8)
+    'package_version_not_raised', # Dateien oder config.json geaendert, version nicht angehoben: kein MECM-Write (AV-R01)
+    'package_version_not_higher', # neue version nicht hoeher als die hoechste vorhandene in MECM: nichts angelegt (AV-R02)
+    'package_version_invalid',   # neue version nicht aus Zahlen und Punkten: nichts angelegt (AV-R03)
     'package_deploy_failed',     # New-CMApplicationDeployment fehlgeschlagen
     'package_deployto_missing',  # DeployTo-Collection existiert in MECM nicht (AR1, F-3); dauerhaft bis Konfig- oder MECM-Aenderung
     'package_deployto_ambiguous', # mehrere Collections tragen den DeployTo-Namen (AR1, F-3)
@@ -1019,28 +1026,38 @@ function Get-VsDistributionPointGroupState {
     }
 }
 
-# Liegt diese Collection schon im VirtuSphere-Ordner?
+# Liegt diese Collection oder Application schon im VirtuSphere-Ordner?
 #
 # Auch hier gilt Unsicherheit als "ja": ein wiederholtes Move-CMObject auf ein
 # Objekt, das schon dort liegt, ist harmlos, aber eine Fehlmeldung pro Durchlauf
-# ist es nicht. Der ObjectPath einer Collection traegt den Ordnerpfad OHNE
-# Site-Drive-Praefix, Move-CMObject erwartet ihn MIT - deshalb wird nur der
-# Ordnername verglichen.
+# ist es nicht. Die Unsicherheit steht seit AUT1 (F-14) einmal je Objekt und
+# Prozess im Log, statt still ein Providerproblem zu verdecken. Der ObjectPath
+# traegt den Ordnerpfad OHNE Site-Drive-Praefix und ohne Knotentyp
+# ('/VirtuSphere_Applications'), Move-CMObject erwartet ihn MIT. Verglichen wird
+# deshalb der Ordnername als ganzes einziges Segment (F-14): '-like *Leaf' liess
+# 'X_VirtuSphere_Applications' und jeden Unterordner gleichen Namens als
+# "schon dort" durch. Gross-/Kleinschreibung wie MECM ohne Unterschied.
+$script:VsOrgFolderUncertainLogged = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+
 function Test-VsInOrgFolder {
     param(
-        [Parameter(Mandatory)]$Collection,
+        [Parameter(Mandatory)][Alias('Object')]$Collection,
         [Parameter(Mandatory)][string]$FolderPath
     )
     try {
         $current = [string]$Collection.ObjectPath
     } catch {
-        Write-Debug $_
+        $label = try { [string]$(if ($Collection.PSObject.Properties['Name']) { $Collection.Name } else { $Collection.LocalizedDisplayName }) } catch { '' }
+        if ($script:VsOrgFolderUncertainLogged.Add($label)) {
+            Write-VsLog -Level WARN -Context $label -Message ("Ordnerlage nicht lesbar ({0}); gilt als im Ordner, kein Verschub." -f $_.Exception.Message)
+        }
         return $true
     }
     if ([string]::IsNullOrWhiteSpace($current)) { return $false }
 
     $leaf = ($FolderPath -split '\\')[-1]
-    return ($current -like ('*' + $leaf))
+    $segments = @($current.Trim() -split '[\\/]' | Where-Object { $_ -ne '' })
+    return ($segments.Count -eq 1 -and $segments[0] -eq $leaf)
 }
 
 # Traegt der Paketordner schon das Vorlagen-install.ps1?
@@ -1172,6 +1189,7 @@ function Clear-VsStampHashCache {
 function Start-VsStampHashRun {
     $script:VsStampRunHashes.Clear()
     $script:VsStampRunActive = $true
+    Reset-VsStampRunStats
 }
 
 function Set-VsStampRunHashEntry {
@@ -1317,73 +1335,212 @@ function Get-VsCachedStampFileHash {
         [Parameter(Mandatory)][ref]$ChangeTicks
     )
     $ChangeTicks.Value = Get-VsFileChangeTicks -Path $File.FullName
+    $script:VsStampRunStats.Files++
     $runEntry = $null
     if ($script:VsStampRunActive -and $ChangeTicks.Value -gt 0 -and $script:VsStampRunHashes.TryGetValue($File.FullName, [ref]$runEntry) -and
         $runEntry.Length -eq $File.Length -and $runEntry.Ticks -eq $File.LastWriteTimeUtc.Ticks -and $runEntry.ChangeTicks -eq $ChangeTicks.Value) {
         $Fresh.Value = $false
+        $script:VsStampRunStats.CacheHits++
         return $runEntry.Hash
     }
     $cached = Get-VsStampHashCacheEntry -FullName $File.FullName -Length $File.Length -Ticks $File.LastWriteTimeUtc.Ticks -ChangeTicks $ChangeTicks.Value
     if ($cached) {
         $Fresh.Value = $false
+        $script:VsStampRunStats.CacheHits++
         return $cached
     }
     $Fresh.Value = $true
-    return (Get-VsStampFileHash -Path $File.FullName -Relative $Relative)
+    $hash = Get-VsStampFileHash -Path $File.FullName -Relative $Relative
+    $script:VsStampRunStats.Hashed++
+    $script:VsStampRunStats.HashedBytes += [long]$File.Length
+    return $hash
 }
 
-function Get-VsFilesManifestStamp {
-    param(
-        [Parameter(Mandatory)][string]$Path,
-        [string]$TemplateScript = '',
-        [string]$TemplatePath = ''
-    )
-    if (-not (Test-Path -LiteralPath $Path)) { return 'missing' }
-    $root = (Get-Item -LiteralPath $Path -ErrorAction Stop).FullName.TrimEnd('\', '/')
-    # -Force: versteckte Dateien gehoeren zum Paket, MECM verteilt sie mit. Ohne
-    # den Schalter loeste eine Aenderung nur an einer versteckten Datei nichts aus
-    # (AV-F26, PS-06). Verwaltungsdateien von Explorer und Finder (Thumbs.db,
-    # desktop.ini, .DS_Store) zaehlen nicht: Sie aendern sich ohne Paketaenderung
-    # und loesten sonst eine Neuverteilung aus.
-    $isStampFile = {
-        param($file)
-        $file.Name -notmatch '^(\.~|~\$)' -and
-            $file.Name -notmatch '^(?i:thumbs\.db|desktop\.ini|\.ds_store)$' -and
-            $file.Extension -notin @('.tmp', '.partial')
+# --- Dateiauswahl des Stamps (AUT1, F-17) ----------------------------------
+#
+# Eine Regel je Baum, als Daten statt viermal als Literal. Paketordner: -Force-
+# Semantik, versteckte Dateien gehoeren zum Paket, MECM verteilt sie mit (AV-F26,
+# PS-06). Verwaltungsdateien von Explorer und Finder (Thumbs.db, desktop.ini,
+# .DS_Store), Office-Sperrdateien (~$, .~) und halb kopierte Dateien (.tmp,
+# .partial) zaehlen nicht: sie aendern sich ohne Paketaenderung. MECM verteilt
+# sie trotzdem mit; eine Aenderung nur an ihnen erkennt der Autoimporter nicht
+# (Nutzer 28.11.2026, N5). Paketvorlage: nur .gitkeep faellt weg.
+# Namen ohne Gross-/Kleinschreibung wie zuvor (-notmatch, -notin, -ne).
+$script:VsStampFileRules = @{
+    Package  = [pscustomobject]@{
+        NamePatterns = @('^(\.~|~\$)', '^(?i:thumbs\.db|desktop\.ini|\.ds_store)$')
+        Extensions   = @('.tmp', '.partial')
+        Names        = @()
     }
-    $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction Stop |
-        Where-Object { & $isStampFile $_ } |
-        Sort-Object FullName)
-    if ($files.Count -eq 0) {
-        Remove-VsStampHashCacheOrphans -Root $root
-        return 'empty'
+    Template = [pscustomobject]@{
+        NamePatterns = @()
+        Extensions   = @()
+        Names        = @('.gitkeep')
     }
+}
 
+# Laufzaehler des Stamps (AUT1, F-9): Start-VsStampHashRun setzt sie je Lauf
+# zurueck, die Abschlusszeile des Autoimporters nennt sie.
+$script:VsStampRunStats = [pscustomobject]@{ Files = 0; Hashed = 0; HashedBytes = 0L; CacheHits = 0 }
+
+function Reset-VsStampRunStats {
+    $script:VsStampRunStats.Files = 0
+    $script:VsStampRunStats.Hashed = 0
+    $script:VsStampRunStats.HashedBytes = 0L
+    $script:VsStampRunStats.CacheHits = 0
+}
+
+# Ein Quellordner, der sich nicht vollstaendig lesen laesst (AUT1, F-5, F-6). Der
+# Grund bleibt im Log; das Portal sieht package_source_unreadable mit dem Ordner.
+#   locked         Datei gesperrt oder nicht lesbar (Virenscanner, offenes Handle)
+#   changing       Datei oder Dateiliste hat sich waehrend des Scans geaendert
+#   link           Verknuepfung (Junction, Symlink): wird nicht verfolgt (N3)
+#   path_too_long  Pfad laenger als das Dateisystem-API erlaubt
+#   access_denied  Ordner oder Datei ohne Leserecht
+function New-VsStampUnreadableError {
+    param(
+        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][ValidateSet('locked', 'changing', 'link', 'path_too_long', 'access_denied')][string]$Reason
+    )
+    $err = New-VsRunCategoryError -Message $Message -Category 'source_changing'
+    $err.Data['VsStampUnreadableReason'] = $Reason
+    return $err
+}
+
+# Grund eines markierten Lesefehlers der Paketquelle oder '' (kein Quellfehler).
+# Nur Markierungen zaehlen: im Paketrahmen kann ein MECM-Cmdlet selbst eine
+# UnauthorizedAccessException werfen, das ist kein unlesbarer Ordner.
+function Get-VsStampUnreadableReason {
+    param([Parameter(Mandatory)]$ErrorRecord)
+    $exception = if ($ErrorRecord -is [System.Management.Automation.ErrorRecord]) { $ErrorRecord.Exception } else { $ErrorRecord }
+    for ($e = $exception; $null -ne $e; $e = $e.InnerException) {
+        if ($e.Data -and $e.Data.Contains('VsStampUnreadableReason')) { return [string]$e.Data['VsStampUnreadableReason'] }
+    }
+    if ($ErrorRecord -is [System.Management.Automation.ErrorRecord] -and
+        (Get-VsExceptionRunCategory -ErrorRecord $ErrorRecord) -eq 'source_changing') { return 'locked' }
+    return ''
+}
+
+# Dateisystemgrund eines unmarkierten .NET-Fehlers (nur fuer reine Dateisystem-
+# aufrufe): path_too_long, access_denied oder ''.
+function Get-VsFileSystemFailureReason {
+    param([Parameter(Mandatory)]$ErrorRecord)
+    $exception = if ($ErrorRecord -is [System.Management.Automation.ErrorRecord]) { $ErrorRecord.Exception } else { $ErrorRecord }
+    for ($e = $exception; $null -ne $e; $e = $e.InnerException) {
+        if ($e -is [System.IO.PathTooLongException]) { return 'path_too_long' }
+        if ($e -is [System.UnauthorizedAccessException]) { return 'access_denied' }
+    }
+    return ''
+}
+
+# Alle Stamp-Dateien unter $Root, ohne Verknuepfungen zu verfolgen (AUT1, F-5,
+# N3): Get-ChildItem -Recurse folgt in Windows PowerShell 5.1 Junctions und
+# Verzeichnis-Symlinks, ein Zyklus endete im Pfadlaengenfehler, ein Ziel ausserhalb
+# des Baums wurde mitgehasht. Eine Verknuepfung im Baum ist jetzt ein Lesefehler
+# des Ordners (Grund link): Stamp und MECM-Content sollen nicht auseinanderlaufen.
+# Sortiert ordinal (F-19): die Kultur des Kontos (SYSTEM gegen interaktiv) aendert
+# die Reihenfolge nicht mehr. -LegacyOrder sortiert wie bis autoimporter/2.4 nach
+# der Kultur des Prozesses; nur der Uebergang der gespeicherten Manifeste (N1)
+# braucht das.
+function Get-VsStampFiles {
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][ValidateSet('Package', 'Template')][string]$Kind,
+        [switch]$LegacyOrder
+    )
+    $rule = $script:VsStampFileRules[$Kind]
+    $files = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    $pending = New-Object System.Collections.Generic.Stack[System.IO.DirectoryInfo]
+    $pending.Push((New-Object System.IO.DirectoryInfo -ArgumentList $Root))
+    try {
+        while ($pending.Count -gt 0) {
+            $directory = $pending.Pop()
+            foreach ($entry in $directory.GetFileSystemInfos()) {
+                if (($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    throw (New-VsStampUnreadableError -Message ("Verknuepfung im Paketordner wird nicht verfolgt: {0}" -f $entry.FullName.Substring($Root.Length).TrimStart('\', '/')) -Reason 'link')
+                }
+                if ($entry -is [System.IO.DirectoryInfo]) { $pending.Push($entry); continue }
+                $name = $entry.Name
+                $excluded = $rule.Names -contains $name -or $rule.Extensions -contains $entry.Extension
+                foreach ($pattern in $rule.NamePatterns) { if ($name -match $pattern) { $excluded = $true } }
+                if (-not $excluded) { $files.Add([System.IO.FileInfo]$entry) }
+            }
+        }
+    } catch {
+        # .NET-Fehler kommen in einer MethodInvocationException an; der Grund steht
+        # in der inneren Exception.
+        $reason = Get-VsFileSystemFailureReason -ErrorRecord $_
+        if ($reason -eq 'path_too_long') { throw (New-VsStampUnreadableError -Message 'Pfad im Paketordner ist zu lang.' -Reason 'path_too_long') }
+        if ($reason -eq 'access_denied') { throw (New-VsStampUnreadableError -Message 'Ordner oder Datei im Paketordner ist nicht lesbar (Zugriff verweigert).' -Reason 'access_denied') }
+        throw
+    }
+    if ($LegacyOrder) { return @($files.ToArray() | Sort-Object FullName) }
+    $array = $files.ToArray()
+    $keys = [string[]]@($array | ForEach-Object { $_.FullName })
+    [Array]::Sort($keys, $array, [StringComparer]::Ordinal)
+    return $array
+}
+
+# Teile '<relativ>|<Laenge>|<Hash>' eines Baums. Ein Lesefehler einer Datei wirft
+# (Grund locked); eine Aenderung waehrend des Scans wirft (Grund changing).
+function Get-VsStampParts {
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][ValidateSet('Package', 'Template')][string]$Kind,
+        [string]$Prefix = '',
+        [switch]$LegacyOrder
+    )
+    $label = if ($Kind -eq 'Template') { 'Paketvorlagendatei' } else { 'Paketdatei' }
+    $files = @(Get-VsStampFiles -Root $Root -Kind $Kind -LegacyOrder:$LegacyOrder)
     $parts = New-Object System.Collections.Generic.List[string]
     foreach ($file in $files) {
-        $relative = $file.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
+        $relative = $file.FullName.Substring($Root.Length).TrimStart('\', '/').Replace('\', '/')
         $beforeLength = $file.Length
         $beforeTicks = $file.LastWriteTimeUtc.Ticks
         $fresh = $false
         $changeTicks = 0L
-        $hash = Get-VsCachedStampFileHash -File $file -Relative $relative -Fresh ([ref]$fresh) -ChangeTicks ([ref]$changeTicks)
-        $after = Get-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
-        if ($after.Length -ne $beforeLength -or $after.LastWriteTimeUtc.Ticks -ne $beforeTicks) {
-            throw (New-VsRunCategoryError -Message ("Paketdatei hat sich waehrend des Scans geaendert: {0}" -f $relative) -Category 'source_changing')
+        $hash = Get-VsCachedStampFileHash -File $file -Relative ($Prefix + $relative) -Fresh ([ref]$fresh) -ChangeTicks ([ref]$changeTicks)
+        $after = New-Object System.IO.FileInfo -ArgumentList $file.FullName
+        if (-not $after.Exists -or $after.Length -ne $beforeLength -or $after.LastWriteTimeUtc.Ticks -ne $beforeTicks) {
+            throw (New-VsStampUnreadableError -Message ("{0} hat sich waehrend des Scans geaendert: {1}" -f $label, $relative) -Reason 'changing')
         }
         if ($fresh) {
             Set-VsStampHashCacheEntry -FullName $file.FullName -Length $beforeLength -Ticks $beforeTicks -ChangeTicks $changeTicks -Hash $hash
             Set-VsStampRunHashEntry -FullName $file.FullName -Length $beforeLength -Ticks $beforeTicks -ChangeTicks $changeTicks -Hash $hash
         }
-        $parts.Add(('{0}|{1}|{2}' -f $relative, $beforeLength, $hash))
+        $parts.Add(('{0}{1}|{2}|{3}' -f $Prefix, $relative, $beforeLength, $hash))
     }
-    $afterNames = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction Stop |
-        Where-Object { & $isStampFile $_ } |
-        Sort-Object FullName | ForEach-Object { $_.FullName })
-    if ((@($files.FullName) -join "`n") -cne ($afterNames -join "`n")) {
-        throw (New-VsRunCategoryError -Message 'Paketdateiliste hat sich waehrend des Scans geaendert.' -Category 'source_changing')
+    $afterNames = @(Get-VsStampFiles -Root $Root -Kind $Kind -LegacyOrder:$LegacyOrder | ForEach-Object { $_.FullName })
+    if ((@($files | ForEach-Object { $_.FullName }) -join "`n") -cne ($afterNames -join "`n")) {
+        throw (New-VsStampUnreadableError -Message ("{0}liste hat sich waehrend des Scans geaendert." -f $label) -Reason 'changing')
     }
-    Remove-VsStampHashCacheOrphans -Root $root -Seen @($files.FullName)
+    Remove-VsStampHashCacheOrphans -Root $Root -Seen @($files | ForEach-Object { $_.FullName })
+    return , $parts
+}
+
+function ConvertTo-VsStampHash {
+    param([Parameter(Mandatory)][AllowEmptyCollection()]$Parts)
+    $payload = @($Parts) -join "`n"
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload))).Replace('-', '')) } finally { $sha.Dispose() }
+}
+
+# Stamp eines Paketordners (das Manifest des Contentauftrags) oder, mit
+# -TemplatePath, zusaetzlich der Vorlage. Fuer denselben Baum bytegleich zu
+# autoimporter/2.4 bis auf die ordinale Sortierung (F-19); -LegacyOrder liefert
+# den alten Wert, damit ein gespeichertes Manifest ohne Neuverteilung und ohne
+# Warnung uebernommen wird (N1).
+function Get-VsFilesManifestStamp {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$TemplateScript = '',
+        [string]$TemplatePath = '',
+        [switch]$LegacyOrder
+    )
+    if (-not (Test-Path -LiteralPath $Path)) { return 'missing' }
+    $root = (Get-Item -LiteralPath $Path -Force -ErrorAction Stop).FullName.TrimEnd('\', '/')
+    $parts = Get-VsStampParts -Root $root -Kind Package -LegacyOrder:$LegacyOrder
+    if ($parts.Count -eq 0) { return 'empty' }
 
     if ($TemplateScript) {
         if (Test-Path -LiteralPath $TemplateScript) {
@@ -1392,38 +1549,74 @@ function Get-VsFilesManifestStamp {
         } else { $parts.Add('template|absent') }
     }
     if ($TemplatePath) {
-        if (Test-Path -LiteralPath $TemplatePath -PathType Container) {
-            $templateRoot = (Get-Item -LiteralPath $TemplatePath -Force -ErrorAction Stop).FullName.TrimEnd('\', '/')
-            $templateFiles = @(Get-ChildItem -LiteralPath $templateRoot -Recurse -File -Force -ErrorAction Stop |
-                Where-Object { $_.Name -ne '.gitkeep' } | Sort-Object FullName)
-            foreach ($file in $templateFiles) {
-                $relative = $file.FullName.Substring($templateRoot.Length).TrimStart('\', '/').Replace('\', '/')
-                $beforeLength = $file.Length
-                $beforeTicks = $file.LastWriteTimeUtc.Ticks
-                $fresh = $false
-                $changeTicks = 0L
-                $hash = Get-VsCachedStampFileHash -File $file -Relative ('template/' + $relative) -Fresh ([ref]$fresh) -ChangeTicks ([ref]$changeTicks)
-                $after = Get-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
-                if ($after.Length -ne $beforeLength -or $after.LastWriteTimeUtc.Ticks -ne $beforeTicks) {
-                    throw (New-VsRunCategoryError -Message ("Paketvorlagendatei hat sich waehrend des Scans geaendert: {0}" -f $relative) -Category 'source_changing')
-                }
-                if ($fresh) {
-                    Set-VsStampHashCacheEntry -FullName $file.FullName -Length $beforeLength -Ticks $beforeTicks -ChangeTicks $changeTicks -Hash $hash
-                    Set-VsStampRunHashEntry -FullName $file.FullName -Length $beforeLength -Ticks $beforeTicks -ChangeTicks $changeTicks -Hash $hash
-                }
-                $parts.Add(('template/{0}|{1}|{2}' -f $relative, $beforeLength, $hash))
-            }
-            $afterTemplateNames = @(Get-ChildItem -LiteralPath $templateRoot -Recurse -File -Force -ErrorAction Stop |
-                Where-Object { $_.Name -ne '.gitkeep' } | Sort-Object FullName | ForEach-Object { $_.FullName })
-            if ((@($templateFiles.FullName) -join "`n") -cne ($afterTemplateNames -join "`n")) {
-                throw (New-VsRunCategoryError -Message 'Paketvorlagendateiliste hat sich waehrend des Scans geaendert.' -Category 'source_changing')
-            }
-            Remove-VsStampHashCacheOrphans -Root $templateRoot -Seen @($templateFiles.FullName)
-        } else { $parts.Add('template-tree|absent') }
+        foreach ($part in (Get-VsTemplateStampParts -TemplatePath $TemplatePath)) { $parts.Add($part) }
     }
-    $payload = $parts -join "`n"
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload))).Replace('-', '')) } finally { $sha.Dispose() }
+    return (ConvertTo-VsStampHash -Parts $parts)
+}
+
+function Get-VsTemplateStampParts {
+    param([Parameter(Mandatory)][string]$TemplatePath)
+    if (-not (Test-Path -LiteralPath $TemplatePath -PathType Container)) {
+        $absent = New-Object System.Collections.Generic.List[string]
+        $absent.Add('template-tree|absent')
+        return , $absent
+    }
+    $templateRoot = (Get-Item -LiteralPath $TemplatePath -Force -ErrorAction Stop).FullName.TrimEnd('\', '/')
+    return , (Get-VsStampParts -Root $templateRoot -Kind Template -Prefix 'template/')
+}
+
+# Dateistand des Autoimporters (AUT1, F-6, F-10): je Paketordner der Paketstamp,
+# dazu die Vorlage. Ein unlesbarer Ordner blockiert nicht mehr alle Pakete (F-6
+# "je Paket", Nutzer 28.11.2026): er steht mit seinem Grund in Unreadable und als
+# fester Marker im Gesamtstamp, die uebrigen werden gescannt. Eine gesperrte Datei
+# der VORLAGE gilt fuer alle Pakete und wirft weiter (source_changing). Lose
+# Dateien direkt unter files gehoeren zu keinem Paket und zaehlen nicht.
+# Folders ist ordinal; Set-VsImporterTreeFolder ersetzt einen Eintrag nach der
+# Bearbeitung (F-10), Get-VsImporterTreeStamp bildet daraus den Gesamtstamp.
+function Get-VsImporterTreeState {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$TemplatePath = ''
+    )
+    $folders = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    $unreadable = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    $root = (Get-Item -LiteralPath $Path -Force -ErrorAction Stop).FullName.TrimEnd('\', '/')
+    foreach ($directory in @(Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction Stop)) {
+        if (($directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            $folders[$directory.Name] = 'unreadable'
+            $unreadable[$directory.Name] = 'link'
+            continue
+        }
+        try {
+            $folders[$directory.Name] = Get-VsFilesManifestStamp -Path $directory.FullName
+        } catch {
+            $reason = Get-VsStampUnreadableReason -ErrorRecord $_
+            if ($reason -eq '') { $reason = Get-VsFileSystemFailureReason -ErrorRecord $_ }
+            if ($reason -eq '') { throw }
+            $folders[$directory.Name] = 'unreadable'
+            $unreadable[$directory.Name] = $reason
+        }
+    }
+    $templateParts = New-Object System.Collections.Generic.List[string]
+    if ($TemplatePath) {
+        foreach ($part in (Get-VsTemplateStampParts -TemplatePath $TemplatePath)) { $templateParts.Add([string]$part) }
+    }
+    return [pscustomobject]@{ Folders = $folders; Unreadable = $unreadable; TemplateParts = $templateParts }
+}
+
+function Set-VsImporterTreeFolder {
+    param([Parameter(Mandatory)]$TreeState, [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Stamp)
+    $TreeState.Folders[$Folder] = $Stamp
+}
+
+function Get-VsImporterTreeStamp {
+    param([Parameter(Mandatory)]$TreeState)
+    [string[]]$names = @($TreeState.Folders.Keys)
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($name in $names) { $parts.Add(('folder/{0}|{1}' -f $name, $TreeState.Folders[$name])) }
+    foreach ($part in $TreeState.TemplateParts) { $parts.Add([string]$part) }
+    return (ConvertTo-VsStampHash -Parts $parts)
 }
 
 # Prueft den vollstaendigen, von der Vorlage verwalteten Paketdateisatz. Die
@@ -1804,9 +1997,12 @@ function Test-VsManagedPackageApplication {
 #  adopt    ohne MECM-Aufruf als angenommen speichern: ein Intent ist durch
 #           MECM belegt, oder eine neu angelegte eigene Application mit
 #           gleichem Manifest ist schon verteilt
-#  request  genau einen Auftrag stellen (RequestKind initial oder update)
+#  request  genau einen Auftrag stellen; seit AV-R01 nur noch die
+#           Erstverteilung (RequestKind initial)
 #  blocked  kein Auftrag moeglich; Cause nennt den offenen Punkt
 #  foreign  Identitaet gewechselt, Application gehoert nicht VirtuSphere
+#  frozen   Dateien geaendert, version nicht angehoben (AV-R01): kein MECM-Write
+#           fuer dieses Paket, Cause package_version_not_raised
 # Confirmed sagt, ob fuer die aktuelle Identitaet und das aktuelle Manifest
 # danach ein angenommener Auftrag besteht (Voraussetzung der Bereinigung).
 # Der DP-Stand (DistributionState) waehlt nur die Auftragsart und belegt die
@@ -1820,7 +2016,8 @@ function Get-VsContentRequestDecision {
         [Parameter(Mandatory)][string]$DeploymentTypeContentId,
         [Parameter(Mandatory)][bool]$ApplicationOwned,
         [Parameter(Mandatory)][ValidateSet('not_started', 'in_progress', 'succeeded', 'failed', 'unknown')][string]$DistributionState,
-        [AllowEmptyString()][string]$DpGroupName = ''
+        [AllowEmptyString()][string]$DpGroupName = '',
+        [AllowEmptyString()][string]$LegacyManifest = ''
     )
     $decision = {
         param([string]$Action, [string]$Reason, [string]$RequestKind = '', [string]$Cause = '', [bool]$Confirmed = $false)
@@ -1888,7 +2085,30 @@ function Get-VsContentRequestDecision {
         # Updateauftrag; der naechste Lauf versucht es erneut.
         return (& $decision 'blocked' 'distribution_unknown' '' 'package_content_unknown')
     }
-    return (& $decision 'request' 'update' 'update')
+
+    # Versionsmodell (AV-R01, Nutzer 28.11.2026): unter derselben version gibt es
+    # keine neue Contentversion mehr. Bis autoimporter/2.4 stand hier ein
+    # Updateauftrag (Update-CMDistributionPoint) je neuem Dateimanifest.
+    #  - Kein Auftrag dieser Identitaet bekannt (Altbestand ohne Tracking, AV-F06,
+    #    AV-E21, oder eine neu angelegte Application), MECM verteilt aber schon:
+    #    der aktuelle Stand wird ohne MECM-Aufruf als Baseline uebernommen. Eine
+    #    fremde Application wird nie uebernommen.
+    #  - Das gespeicherte Manifest ist der Stand vor der ordinalen Sortierung
+    #    (F-19, N1): ohne Neuverteilung und ohne Warnung auf den neuen Wert heben.
+    #  - Sonst: Dateien oder config.json geaendert, version nicht angehoben. Kein
+    #    MECM-Write fuer dieses Paket; die Warnung bleibt, bis die Aenderung
+    #    zurueckgenommen oder die version angehoben ist.
+    if (-not $sameIdentity) {
+        if (-not $ApplicationOwned) {
+            return (& $decision 'foreign' 'application_not_owned' '' 'package_definition_drift')
+        }
+        return (& $decision 'adopt' 'baseline_adopted' 'update' '' $true)
+    }
+    if ($LegacyManifest -ne '' -and $acceptedManifest -ne '' -and $acceptedManifest -ceq $LegacyManifest) {
+        $kind = if ([string]$Request.RequestKind -in @('initial', 'update')) { [string]$Request.RequestKind } else { 'update' }
+        return (& $decision 'adopt' 'order_migrated' $kind '' $true)
+    }
+    return (& $decision 'frozen' 'version_not_raised' '' 'package_version_not_raised')
 }
 
 # Ruhiger Lauf: Verteilstand der Pakete mit Hinweis neu lesen (nur lesen).
@@ -1998,9 +2218,23 @@ function Get-VsRunCausesSince {
 # Ursachen, die nur eine Dateiaenderung behebt (ungueltige config.json, DeployTo
 # auf die eigene Collection), werden nie wiederholt: Die Dateiaenderung loest
 # ohnehin einen Vollscan aus.
+#
+# Versionsmodell (AV-R01, AUT1): Ursachen, die nur eine Dateiaenderung behebt,
+# sind auch die Versionsbefunde (Dateien geaendert ohne Anhebung, Version nicht
+# hoeher, Version ungueltig) und der doppelte Quellordner.
+#
+# Leise Ursachen (AUT1, F-6, Nutzer 28.11.2026: Schwelle 3): ein unlesbarer
+# Quellordner (gesperrte, halb kopierte Datei, Verknuepfung, Langpfad) wird wie
+# eine voruebergehende Ursache wiederholt, erscheint aber erst ab dem dritten
+# Versuch in Folge als offener Punkt im Portal; davor steht er nur als WARN im Log.
 $script:VsImporterRetryMaxSeconds = 3600
 $script:VsImporterMecmFixCauses = @('package_deployto_missing', 'package_deployto_ambiguous', 'package_definition_drift')
-$script:VsImporterFileFixCauses = @('package_config_invalid', 'package_deployto_invalid')
+$script:VsImporterFileFixCauses = @(
+    'package_config_invalid', 'package_deployto_invalid', 'package_source_duplicate',
+    'package_version_not_raised', 'package_version_not_higher', 'package_version_invalid'
+)
+$script:VsImporterQuietCauses = @('package_source_unreadable')
+$script:VsImporterQuietAttempts = 3
 
 function New-VsImporterOpenPackageSet {
     return , (New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal))
@@ -2045,10 +2279,27 @@ function Set-VsImporterOpenPackage {
     $attempt = if ($had) { [int]$previous.Attempts + 1 } else { 1 }
     $delay = Get-VsImporterRetryDelaySeconds -Attempt $attempt -IntervalSeconds $IntervalSeconds -MecmFix $mecmFixOnly
     $due = if ($fileFixOnly) { [datetime]::MaxValue } else { $at.AddSeconds($delay) }
+    # Versuche in Folge mit einer leisen Ursache (F-6); eine Unterbrechung zaehlt neu.
+    $hasQuiet = @($codes | Where-Object { $script:VsImporterQuietCauses -contains $_ }).Count -gt 0
+    $quietStreak = 0
+    if ($hasQuiet) {
+        $previousStreak = if ($had -and $previous.PSObject.Properties['QuietStreak']) { [int]$previous.QuietStreak } else { 0 }
+        $quietStreak = $previousStreak + 1
+    }
     $OpenPackages[$Folder] = [pscustomobject]@{
         Causes = [string[]]$list; Attempts = $attempt; DueAt = $due; DelaySeconds = $(if ($fileFixOnly) { 0 } else { $delay })
+        QuietStreak = $quietStreak
     }
     return 'open'
+}
+
+# Ist diese Ursache eines Eintrags schon sichtbar? Leise Ursachen erst ab
+# $script:VsImporterQuietAttempts Versuchen in Folge.
+function Test-VsImporterCauseVisible {
+    param([Parameter(Mandatory)]$Entry, [Parameter(Mandatory)][string]$Cause)
+    if ($script:VsImporterQuietCauses -notcontains (Get-VsRunCauseCode -Cause $Cause)) { return $true }
+    $streak = if ($Entry.PSObject.Properties['QuietStreak']) { [int]$Entry.QuietStreak } else { 0 }
+    return ($streak -ge $script:VsImporterQuietAttempts)
 }
 
 # Paketordner, deren Wiederholung faellig ist (ordinal sortiert).
@@ -2062,14 +2313,19 @@ function Get-VsImporterDueFolders {
     return , $due
 }
 
-# Alle offenen Ursachen in fester Reihenfolge (Ordner ordinal), fuer Detail und
-# Zaehler jedes Laufs.
+# Alle sichtbaren offenen Ursachen in fester Reihenfolge (Ordner ordinal), fuer
+# Detail und Zaehler jedes Laufs. Leise Ursachen unter der Schwelle fehlen (F-6).
 function Get-VsImporterOpenCauses {
     param([Parameter(Mandatory)]$OpenPackages)
     [string[]]$keys = @($OpenPackages.Keys)
     [Array]::Sort($keys, [StringComparer]::Ordinal)
     $all = New-Object System.Collections.Generic.List[string]
-    foreach ($key in $keys) { foreach ($cause in @($OpenPackages[$key].Causes)) { $all.Add([string]$cause) } }
+    foreach ($key in $keys) {
+        $entry = $OpenPackages[$key]
+        foreach ($cause in @($entry.Causes)) {
+            if (Test-VsImporterCauseVisible -Entry $entry -Cause ([string]$cause)) { $all.Add([string]$cause) }
+        }
+    }
     # Flach in die Pipeline: Aufrufer sammeln mit @().
     return $all.ToArray()
 }
@@ -2464,6 +2720,7 @@ function Add-VsRunCause {
             'resource_id_pending', 'resource_update_failed',
             'package_config_invalid', 'package_content_failed', 'package_content_in_progress',
             'package_content_unknown', 'package_content_request_failed', 'package_content_group_empty', 'package_definition_drift', 'package_source_missing',
+            'package_source_unreadable', 'package_source_duplicate', 'package_version_not_raised', 'package_version_not_higher', 'package_version_invalid',
             'package_deploy_failed', 'package_deployto_missing', 'package_deployto_ambiguous', 'package_deployto_invalid',
             'package_scan_failed', 'package_cleanup_failed', 'package_folder_failed', 'package_template_failed')]
         [string]$Cause,
@@ -3505,16 +3762,21 @@ function ConvertTo-VsNormalizedMacList {
 function Read-VsPackageConfig {
     param([Parameter(Mandatory)][string]$Folder)
 
+    # -LiteralPath (AUT1, F-7): ein Ordnername mit [ oder ] war fuer -Path ein
+    # Wildcard, config.json galt als "nicht gefunden", ohne Logzeile.
     $configPath = Join-Path $Folder 'config.json'
-    if (-not (Test-Path $configPath)) { return $null }
-
     $context = Split-Path $Folder -Leaf
+    if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+        Write-VsLog -Level WARN -Context $context -Message 'config.json fehlt im Paketordner - uebersprungen. Ein Hilfsordner gehoert nicht unter files; ein leerer Ordner wird ohne offenen Punkt uebergangen.'
+        return $null
+    }
+
     try {
         # Ohne -Encoding liest Windows PowerShell 5.1 eine BOM-lose UTF-8-Datei als
         # ANSI: aus einem Umlaut werden zwei Zeichen (Mojibake), und der Fehler landet
         # in DeployTo und ProjectName. -Encoding UTF8 liest auch eine Datei mit BOM
         # korrekt (das BOM wird entfernt).
-        $cfg = Get-Content -Path $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
         Write-VsLog -Level WARN -Context $context -Message 'config.json ist kein gueltiges JSON - uebersprungen.'
         return $null
@@ -3650,6 +3912,84 @@ function Compare-VsPackageVersion {
         if ($cmp -gt 0) { return 1 }
     }
     return 0
+}
+
+# --- Versionsmodell (AV-R01 bis AV-R03, Nutzer 28.11.2026) -------------------
+#
+# Eine Versionsnummer bezeichnet genau einen Inhalt. Eine neue Application
+# entsteht nur fuer eine version aus Zahlen und Punkten (AV-R03), die numerisch
+# echt hoeher ist als die hoechste in MECM vorhandene Application desselben
+# Produkts (AV-R02; 1.0 und 1.0.0 sind gleich). Vorhanden heisst: ein Name
+# '<Produkt>-<Rest>' mit dem Rest ohne Bindestrich (Katalogregel am letzten
+# Bindestrich, also zaehlt 'Firefox-ESR-115' nicht zu 'Firefox') und mit
+# kanonischer Version; MECM vergleicht Namen ohne Gross-/Kleinschreibung.
+# Nicht kanonische Altnamen zaehlen nicht mit.
+function Get-VsHighestPackageVersion {
+    param(
+        [Parameter(Mandatory)][string]$ProductName,
+        [AllowEmptyCollection()][string[]]$Names = @()
+    )
+    $prefix = $ProductName + '-'
+    $highest = ''
+    foreach ($name in @($Names)) {
+        $text = [string]$name
+        if (-not $text.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $rest = $text.Substring($prefix.Length)
+        if ($rest -eq '' -or $rest.Contains('-') -or $null -eq (ConvertTo-VsPackageVersionParts -Version $rest)) { continue }
+        if ($highest -eq '' -or (Compare-VsPackageVersion -Left $rest -Right $highest) -gt 0) { $highest = $rest }
+    }
+    return $highest
+}
+
+# create | not_higher | invalid fuer eine version, deren Application es noch nicht gibt.
+function Get-VsNewVersionDecision {
+    param(
+        [Parameter(Mandatory)][string]$Version,
+        [AllowEmptyString()][string]$HighestVersion = ''
+    )
+    if ($null -eq (ConvertTo-VsPackageVersionParts -Version $Version)) { return 'invalid' }
+    if ($HighestVersion -ne '' -and (Compare-VsPackageVersion -Left $Version -Right $HighestVersion) -le 0) { return 'not_higher' }
+    return 'create'
+}
+
+# Doppelte Quellordner (AUT1, F-8, AV-F23): zwei Ordner mit demselben
+# '<ProjectName>-<version>' ohne Gross-/Kleinschreibung, oder ProjectNames, die
+# sich nur in der Schreibweise unterscheiden (MECM vergleicht Namen ohne
+# Gross-/Kleinschreibung, die Bereinigung gruppiert ordinal). Liefert je
+# betroffenem Ordner die uebrigen Ordner der Gruppe. Keiner der Ordner wird
+# bearbeitet: Welcher Inhalt gemeint ist, entscheidet der Bediener.
+function Get-VsPackageSourceDuplicates {
+    param([Parameter(Mandatory)][AllowEmptyCollection()]$Packages)
+    $result = New-Object 'System.Collections.Generic.Dictionary[string,string[]]' ([StringComparer]::Ordinal)
+    $byName = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[object]]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($package in @($Packages)) {
+        $product = [string]$package.ProjectName
+        if (-not $byName.ContainsKey($product)) { $byName[$product] = New-Object 'System.Collections.Generic.List[object]' }
+        $byName[$product].Add($package)
+    }
+    foreach ($product in @($byName.Keys)) {
+        $items = $byName[$product].ToArray()
+        $spellings = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($item in $items) { [void]$spellings.Add([string]$item.ProjectName) }
+        $groups = New-Object 'System.Collections.Generic.List[object[]]'
+        if ($spellings.Count -gt 1) {
+            $groups.Add([object[]]$items)
+        } else {
+            $byVersion = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[object]]' ([StringComparer]::OrdinalIgnoreCase)
+            foreach ($item in $items) {
+                $key = [string]$item.version
+                if (-not $byVersion.ContainsKey($key)) { $byVersion[$key] = New-Object 'System.Collections.Generic.List[object]' }
+                $byVersion[$key].Add($item)
+            }
+            foreach ($key in @($byVersion.Keys)) { if ($byVersion[$key].Count -gt 1) { $groups.Add($byVersion[$key].ToArray()) } }
+        }
+        foreach ($group in $groups) {
+            $folders = [string[]]@($group | ForEach-Object { [string]$_.FolderName })
+            if ($folders.Count -lt 2) { continue }
+            foreach ($folder in $folders) { $result[$folder] = [string[]]@($folders | Where-Object { $_ -cne $folder }) }
+        }
+    }
+    return , $result
 }
 
 function Get-VsPackageSourceSelections {

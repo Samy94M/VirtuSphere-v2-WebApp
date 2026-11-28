@@ -76,13 +76,23 @@ BeforeAll {
         function Get-VsProviderMachine { param($Config, $ProviderMachine) return 'provider.example.test' }
         function Get-CMFolder { param($FolderPath, $ErrorAction) return [pscustomobject]@{ Name = $FolderPath } }
         function Get-VsFilesManifestStamp {
-            param($Path, $TemplatePath)
-            if ($Path -eq $basePath) { return $Box.Stamp }
+            param($Path, $TemplatePath, [switch]$LegacyOrder)
             return ('A' * 64)
         }
-        function Test-Path { param($Path, $LiteralPath) return $true }
+        # Dateistand je Paketordner (AUT1): der Gesamtstamp folgt $Box.Stamp,
+        # damit ein Fall einen Vollscan per Stampwechsel ausloesen kann.
+        function Get-VsImporterTreeState {
+            param($Path, $TemplatePath)
+            return [pscustomobject]@{
+                Folders = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+                Unreadable = (New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal))
+                TemplateParts = (New-Object System.Collections.Generic.List[string])
+            }
+        }
+        function Get-VsImporterTreeStamp { param($TreeState) return $Box.Stamp }
+        function Test-Path { param($Path, $LiteralPath, $PathType) return $true }
         function Get-ChildItem {
-            param($Path, [switch]$Directory)
+            param($Path, $LiteralPath, [switch]$Directory, [switch]$Force)
             return @($Box.Packages | ForEach-Object { [pscustomobject]@{ Name = $_.Folder; FullName = (Join-Path $basePath $_.Folder) } })
         }
         function Read-VsPackageConfig {
@@ -175,7 +185,8 @@ BeforeAll {
         $providerMachine = $null
         $lastFilesStamp = ''
         $loop = 0
-        $pendingAppFolderMoves = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $outdatedTemplateFolders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $lastQuietLogAt = [datetime]::MinValue
         $rememberedDistributionHints = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
         $lastHintRefresh = Get-Date
         $openPackages = New-VsImporterOpenPackageSet

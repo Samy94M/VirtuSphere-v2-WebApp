@@ -16,17 +16,26 @@
 #  - config.json-Pruefung (ProjectName, version ohne Bindestrich, DeployTo,
 #    ErrorAction, InstallationBehaviorType) - fehlerhafte Ordner werden
 #    uebersprungen statt Apps wie '-1.0' zu erzeugen
-#  - Change-Detection ueber SHA-256-Manifest des files-Verzeichnisses -
-#    Voll-Scan nur bei Inhaltsaenderung, sonst Millisekunden-Leerlauf
+#  - Change-Detection ueber SHA-256-Manifest je Paketordner - Voll-Scan nur bei
+#    Inhaltsaenderung, sonst Millisekunden-Leerlauf
 #  - LogonRequirementType korrigiert (WhetherOrNotUserLoggedOn)
 #  - kein Clear-Host (laeuft ohne Konsole), Ergebnisbericht (reportRun) je Durchlauf
 #
-# Hinweis: Der verwaltete Satz aus <PackagesRoot>\Package_Vorlage (install.ps1
-# plus versioniertes reporting-Buendel) heilt sich bei jedem Scan selbst. Die
-# paketeigene config.json und powershell-Nutzlast werden nie ueberschrieben.
+# Versionsmodell (AV-R01 bis AV-R04, Nutzer 28.11.2026): eine version bezeichnet
+# genau einen Inhalt. Nur eine echt hoehere version aus Zahlen und Punkten legt
+# eine neue Application an. Dateien oder config.json ohne Anhebung geaendert:
+# kein MECM-Write, keine Neuverteilung, Warnung package_version_not_raised.
+# Der verwaltete Satz aus <PackagesRoot>\Package_Vorlage (install.ps1 plus
+# versioniertes reporting-Buendel) kommt nur bei der Neuanlage einer Version ins
+# Paket; aeltere Vorlagen in bestehenden Paketen ergeben eine Hinweiszeile
+# (AV-E13). Die paketeigene config.json und powershell-Nutzlast werden nie
+# ueberschrieben. Drift in MECM (von Hand geloeschte Collection oder
+# Deployment) heilt kein eigener Abgleich (F-11): ein Vollscan zieht Collection
+# und Deployments einer unveraenderten Version idempotent nach, eine geloeschte
+# Application entsteht nur neu, wenn ihre version hoeher ist als jede vorhandene.
 # ============================================================================
 
-$script:VsRequiredMecmServerContractVersion = 4
+$script:VsRequiredMecmServerContractVersion = 5
 . "$PSScriptRoot\VirtuSphere-Common.ps1"
 $loadedMecmServerContract = Get-Variable -Name VsMecmServerContractVersion -Scope Script -ErrorAction SilentlyContinue
 if (-not $loadedMecmServerContract -or [int]$loadedMecmServerContract.Value -ne $script:VsRequiredMecmServerContractVersion) {
@@ -72,7 +81,7 @@ $dpGroupName = $config.DpGroupName
 $intervalSeconds = Resolve-VsInterval -Source 'autoimporter' -Configured $config.ImporterInterval
 
 # Skript-Version fuer den Run-Report (script_version, <=32 Zeichen).
-$SCRIPT_VERSION = 'autoimporter/2.4'
+$SCRIPT_VERSION = 'autoimporter/2.5'
 # Build und Dateisatz aus manifest.json des Installers an die Kennung haengen
 # ("+<Commit>", "-abw" bei abweichender Datei); schreibt eine Logzeile.
 $SCRIPT_VERSION = Resolve-VsReportedScriptVersion -BaseVersion $SCRIPT_VERSION -InstallDir $PSScriptRoot
@@ -84,9 +93,11 @@ $siteCode = $null
 $providerMachine = $null
 $lastFilesStamp = ''
 $loop = 0
-# Applications, deren Verschub in den Ordner fehlschlug (PS-09, AV-F28). Der
-# naechste Durchlauf wiederholt ihn; prozessintern, ein Neustart verwirft die Liste.
-$pendingAppFolderMoves = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+# Paketordner mit aelterer Vorlage (AV-E13): ein Vollscan baut die Menge neu auf,
+# eine Wiederholung aktualisiert die bearbeiteten Ordner; jeder Lauf meldet die Zahl.
+$outdatedTemplateFolders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+# Letzte Lauf-Logzeile eines ruhigen Laufs (F-9): hoechstens stuendlich.
+$lastQuietLogAt = [datetime]::MinValue
 # Verteilhinweise des letzten Vollscans (AV2): ruhige Laeufe melden sie weiter und
 # lesen sie hoechstens alle $script:VsDistributionHintRefreshSeconds nur neu.
 # Prozessintern; nach einem Neustart baut der erste Vollscan sie neu auf.
@@ -163,13 +174,21 @@ while ($true) {
         # Wrapper muss den Abgleich ausloesen, nicht erst die naechste config.json.
         # Ein Hash je Datei je Lauf (AR1): Gesamtstamp und Paketstamps teilen sich
         # den AL1-Cache und, fuer gerade geschriebene Dateien, den Laufspeicher.
+        # Der Gesamtstamp entsteht je Paketordner (AUT1, F-6): ein unlesbarer
+        # Ordner steht mit festem Marker darin und blockiert die uebrigen nicht.
         Start-VsStampHashRun
-        $stamp = Get-VsFilesManifestStamp -Path $basePath -TemplatePath $templatePath
+        $treeState = $null
+        $stamp = 'missing'
+        if (Test-Path -LiteralPath $basePath -PathType Container) {
+            $treeState = Get-VsImporterTreeState -Path $basePath -TemplatePath $templatePath
+            $stamp = Get-VsImporterTreeStamp -TreeState $treeState
+        }
         # Offene Punkte halten den Dateistand nicht mehr zurueck (AR1, F-1): ein
         # faelliger Eintrag der Wiederholliste wird allein erneut bearbeitet.
         $dueFolders = Get-VsImporterDueFolders -OpenPackages $openPackages
         $reportOpenPoints = $false
-        if ($stamp -eq $lastFilesStamp -and $dueFolders.Count -eq 0) {
+        $scanKind = ''
+        if ($null -ne $treeState -and $stamp -eq $lastFilesStamp -and $dueFolders.Count -eq 0) {
             # Unveraendert und nichts faellig: ein No-op-Lauf. Offene Punkte und
             # Verteilhinweise des letzten Scans bleiben sichtbar; der Verteilstand
             # wird nur gelesen.
@@ -180,7 +199,7 @@ while ($true) {
                 $rememberedDistributionHints = Update-VsDistributionHints -Hints $rememberedDistributionHints
                 $lastHintRefresh = Get-Date
             }
-        } elseif (-not (Test-Path $basePath)) {
+        } elseif ($null -eq $treeState) {
             # Stamp NICHT merken. Er wurde gemerkt, also war der naechste Lauf
             # "unveraendert" und meldete ok: ein fehlender Paketpfad war damit ab
             # dem zweiten Durchlauf unsichtbar, obwohl nichts behoben war und
@@ -196,11 +215,19 @@ while ($true) {
             # hoechsten Version je Produkt (removeOldVersion) den ganzen Stand braucht.
             $fullScan = $stamp -ne $lastFilesStamp
             $reportOpenPoints = $true
+            $scanKind = if ($fullScan) { 'full' } else { 'retry' }
             if ($fullScan) {
                 Write-VsLog -Message ("Aenderung erkannt - Scan #{0}." -f $loop)
+                $outdatedTemplateFolders.Clear()
             } else {
-                Write-VsLog -Message ("Wiederholung offener Punkte - Scan #{0} fuer {1} Paket(e): {2}." -f $loop, $dueFolders.Count, (($dueFolders | Sort-Object) -join ', '))
+                [string[]]$dueNames = @($dueFolders)
+                [Array]::Sort($dueNames, [StringComparer]::Ordinal)
+                Write-VsLog -Message ("Wiederholung offener Punkte - Scan #{0} fuer {1} Paket(e): {2}." -f $loop, $dueFolders.Count, ($dueNames -join ', '))
             }
+            # Hoechste vorhandene Version je Produkt (AV-R02), einmal je Scan und
+            # vor der ersten Neuanlage gelesen: zwei neue Versionen im selben Scan
+            # haengen so nicht von der Ordnerreihenfolge ab.
+            $productHighest = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
 
             $appOrgFolder = "{0}:\Application\{1}" -f $siteCode, $appFolderName
             $collectionOrgFolder = "{0}:\DeviceCollection\{1}" -f $siteCode, $appFolderName
@@ -215,13 +242,36 @@ while ($true) {
             # einen Zielstand bestimmen. So koennen zwei gleichzeitig gelieferte
             # Versionen einander niemals im selben Scan als "alt" behandeln.
             $packageEntries = New-Object System.Collections.Generic.List[object]
-            foreach ($dir in @(Get-ChildItem -Path $basePath -Directory)) {
+            foreach ($dir in @(Get-ChildItem -LiteralPath $basePath -Directory -Force)) {
                 [void]$seenFolders.Add($dir.Name)
                 $knownOpen = $null
                 if (-not $fullScan -and $openPackages.TryGetValue($dir.Name, [ref]$knownOpen) -and
                     @($knownOpen.Causes | Where-Object { (Get-VsRunCauseCode -Cause $_) -ne 'package_config_invalid' }).Count -eq 0) {
                     # Unveraenderte ungueltige config.json: im Wiederholungslauf nicht
                     # erneut lesen (sonst je Lauf eine WARN-Zeile); der Eintrag bleibt.
+                    continue
+                }
+                # Unlesbarer Paketordner (AUT1, F-5, F-6 "je Paket"): nur dieses
+                # Paket wartet, mit wachsendem Abstand; ab dem dritten Versuch in
+                # Folge ist es ein offener Punkt im Portal, davor nur WARN im Log.
+                $unreadableReason = $null
+                if ($treeState.Unreadable.TryGetValue($dir.Name, [ref]$unreadableReason)) {
+                    if (-not $fullScan -and -not $dueFolders.Contains($dir.Name)) { continue }
+                    $unreadableCauseStart = $causes.Count
+                    Add-VsRunCause -Causes $causes -Cause 'package_source_unreadable' -Target $dir.Name
+                    [void](Set-VsImporterOpenPackage -OpenPackages $openPackages -Folder $dir.Name -IntervalSeconds $intervalSeconds `
+                        -Causes (Get-VsRunCausesSince -Causes $causes -Start $unreadableCauseStart))
+                    $unreadableEntry = $openPackages[$dir.Name]
+                    Write-VsLog -Level WARN -Context $dir.Name -Message ("Paketordner nicht vollstaendig lesbar (Grund: {0}); das Paket wird uebersprungen, die uebrigen laufen weiter. Versuch {1} in Folge, naechste Pruefung in {2} s; ab Versuch {3} ist es ein offener Punkt." -f $unreadableReason, $unreadableEntry.QuietStreak, $unreadableEntry.DelaySeconds, $script:VsImporterQuietAttempts)
+                    continue
+                }
+                # Leerer Ordner ohne eine einzige Datei (F-7): kein Paket, kein
+                # offener Punkt. Ein Ordner mit Dateien, aber ohne config.json,
+                # bleibt package_config_invalid mit eigener Logzeile.
+                $folderStamp = $null
+                if ($treeState.Folders.TryGetValue($dir.Name, [ref]$folderStamp) -and $folderStamp -eq 'empty') {
+                    if ($fullScan) { Write-VsLog -Context $dir.Name -Message 'Leerer Ordner unter files: kein Paket, uebergangen.' }
+                    [void](Set-VsImporterOpenPackage -OpenPackages $openPackages -Folder $dir.Name -IntervalSeconds $intervalSeconds -Causes @())
                     continue
                 }
                 $cfg = Read-VsPackageConfig -Folder $dir.FullName
@@ -240,6 +290,8 @@ while ($true) {
                 }
                 $packageEntries.Add([pscustomobject]@{ Directory = $dir; Config = $cfg })
             }
+            # Doppelte Quellordner (AUT1, F-8): keiner der Ordner wird bearbeitet.
+            $duplicateFolders = Get-VsPackageSourceDuplicates -Packages @($packageEntries.ToArray() | ForEach-Object { $_.Config })
             $sourceSelections = @(Get-VsPackageSourceSelections -Packages @($packageEntries | ForEach-Object { $_.Config }))
             $cleanupRequestedProducts = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
             foreach ($packageEntry in $packageEntries.ToArray()) {
@@ -272,35 +324,20 @@ while ($true) {
                 # neu auf, obwohl MECM antwortete, und alle alphabetisch folgenden
                 # Pakete blieben liegen. Der Catch unten fragt MECM selbst.
                 try {
-
-                    # --- Self-Healing des Vorlagensatzes (bei JEDEM Scan) ----------
-                    #
-                    # Nicht mehr nur bei $isNew: die Vorlage gewinnt laut Vertrag, aber der
-                    # $isNew-Zweig gab ihr genau einen Versuch. Ein Fehlschlag dort war
-                    # endgueltig, weil die Application danach existierte. Wiederholt wird,
-                    # solange der Inhalt abweicht, und ein Fehlschlag ist ein offener Punkt.
                     $pkgFolder = Join-Path (Join-Path $config.PackagesRoot 'files') $folderName
-                    $templateCurrent = Test-VsPackageTemplateSetCurrent -TemplateRoot $templatePath -PackageRoot $pkgFolder
-                    if (-not $templateCurrent) {
-                        try {
-                            Sync-VsPackageTemplateSet -TemplateRoot $templatePath -PackageRoot $pkgFolder
-                            $templateCurrent = $true
-                            $templateKind = if (Test-VsLegacyPackageTemplate -TemplateRoot $templatePath) { 'Altvorlage (nur install.ps1)' } else { 'Vorlagensatz samt Reporter-Generation' }
-                            Write-VsLog -Context $fullName -Message ("{0} uebernommen und per SHA-256 bestaetigt." -f $templateKind)
-                        } catch {
-                            Write-VsLog -Level WARN -Context $fullName -Message ("Vorlagensatz nicht vollstaendig publiziert - Wiederholung im naechsten Durchlauf: {0}" -f $_.Exception.Message)
-                            $scanWarnings++
-                            Add-VsRunCause -Causes $causes -Cause 'package_template_failed' -Target $fullName
-                        }
-                    }
-                    if (-not $templateCurrent) {
-                        # Insbesondere Template fehlt + Paketdatei fehlt: ohne das
-                        # Installationsskript darf keine ausfuehrbare MECM-Definition
-                        # angelegt oder aktualisiert werden.
+
+                    # --- Doppelter Quellordner (F-8, AV-F23) -------------------------
+                    # Vor jedem MECM-Zugriff: welcher der Ordner gemeint ist, entscheidet
+                    # der Bediener. Behoben nur durch eine Dateiaenderung.
+                    $duplicateOf = $null
+                    if ($duplicateFolders.TryGetValue($dir.Name, [ref]$duplicateOf)) {
+                        Write-VsLog -Level WARN -Context $fullName -Message ("Paketordner '{0}' beschreibt dasselbe Paket wie {1} (ProjectName-version ohne Gross-/Kleinschreibung); keiner der Ordner wird bearbeitet, bis nur einer bleibt." -f $dir.Name, ((@($duplicateOf) | ForEach-Object { "'$_'" }) -join ', '))
+                        $scanWarnings++
+                        Add-VsRunCause -Causes $causes -Cause 'package_source_duplicate' -Target $dir.Name
                         continue
                     }
 
-                    # --- Application anlegen (falls neu) ---------------------------
+                    # --- Application lesen ---------------------------------------------
                     # Das Objekt wird behalten: der Verteilstatus unten adressiert per
                     # CI_ID statt -Name, wo es eines gibt (B7).
                     $appMatches = @(Get-CMApplication -Name $fullName -Fast -ErrorAction Stop)
@@ -312,8 +349,75 @@ while ($true) {
                     }
                     $app = if ($appMatches.Count -eq 1) { $appMatches[0] } else { $null }
                     $isNew = $null -eq $app
+
+                    if (-not $isNew) {
+                        # Bestehende Version: die Vorlage wird NICHT mehr nachgezogen
+                        # (AV-R04, AV-E13). Jede Byteaenderung der Vorlage schrieb frueher
+                        # ueber dieses Selbstheilen alle Pakete neu und verteilte sie neu.
+                        # Ein Paket mit aelterer Vorlage zaehlt nur fuer die Hinweiszeile.
+                        if (Test-VsPackageTemplateSetCurrent -TemplateRoot $templatePath -PackageRoot $pkgFolder) {
+                            [void]$outdatedTemplateFolders.Remove($dir.Name)
+                        } else {
+                            [void]$outdatedTemplateFolders.Add($dir.Name)
+                        }
+                    } else {
+                        # --- Neue Version (AV-R01 bis AV-R03) ----------------------------
+                        $highestKnown = $null
+                        if (-not $productHighest.TryGetValue($appName, [ref]$highestKnown)) {
+                            # Nur die Namen zaehlen: -Fast genuegt hier, anders als beim
+                            # Bereinigungsplan, der Referenzzaehler (Lazy Properties) braucht.
+                            $productPattern = "{0}-*" -f $appName
+                            $productNames = @(Get-CMApplication -Name $productPattern -Fast -ErrorAction Stop |
+                                ForEach-Object { [string]$_.LocalizedDisplayName })
+                            $highestKnown = Get-VsHighestPackageVersion -ProductName $appName -Names $productNames
+                            $productHighest[$appName] = $highestKnown
+                        }
+                        $versionDecision = Get-VsNewVersionDecision -Version $version -HighestVersion $highestKnown
+                        if ($versionDecision -eq 'invalid') {
+                            Write-VsLog -Level WARN -Context $fullName -Message ("version '{0}' besteht nicht nur aus Zahlen und Punkten (ohne fuehrende Null); es wird keine Application angelegt. Vorhandene MECM-Objekte bleiben unveraendert." -f $version)
+                            $scanWarnings++
+                            Add-VsRunCause -Causes $causes -Cause 'package_version_invalid' -Target $fullName
+                            continue
+                        }
+                        if ($versionDecision -eq 'not_higher') {
+                            Write-VsLog -Level WARN -Context $fullName -Message ("version '{0}' ist nicht hoeher als die hoechste vorhandene Version '{1}' von '{2}' in MECM; es wird nichts angelegt. Ein Rueckweg geht nur ueber eine neue hoehere Nummer." -f $version, $highestKnown, $appName)
+                            $scanWarnings++
+                            Add-VsRunCause -Causes $causes -Cause 'package_version_not_higher' -Target $fullName
+                            continue
+                        }
+
+                        # --- Vorlagensatz nur bei der Neuanlage (AV-R04) -----------------
+                        # Ein Fehlschlag ist ein offener Punkt; die naechste Wiederholung
+                        # versucht es erneut, solange die Application nicht existiert.
+                        $templateCurrent = Test-VsPackageTemplateSetCurrent -TemplateRoot $templatePath -PackageRoot $pkgFolder
+                        if (-not $templateCurrent) {
+                            try {
+                                Sync-VsPackageTemplateSet -TemplateRoot $templatePath -PackageRoot $pkgFolder
+                                $templateCurrent = $true
+                                $templateKind = if (Test-VsLegacyPackageTemplate -TemplateRoot $templatePath) { 'Altvorlage (nur install.ps1)' } else { 'Vorlagensatz samt Reporter-Generation' }
+                                Write-VsLog -Context $fullName -Message ("{0} uebernommen und per SHA-256 bestaetigt." -f $templateKind)
+                                # Der eigene Schreibvorgang ist kein neuer Dateistand (F-10):
+                                # der Eintrag dieses Ordners im Gesamtstamp folgt sofort.
+                                Set-VsImporterTreeFolder -TreeState $treeState -Folder $dir.Name -Stamp (Get-VsFilesManifestStamp -Path $pkgFolder)
+                            } catch {
+                                if (Get-VsStampUnreadableReason -ErrorRecord $_) { throw }
+                                Write-VsLog -Level WARN -Context $fullName -Message ("Vorlagensatz nicht vollstaendig publiziert - Wiederholung im naechsten Durchlauf: {0}" -f $_.Exception.Message)
+                                $scanWarnings++
+                                Add-VsRunCause -Causes $causes -Cause 'package_template_failed' -Target $fullName
+                            }
+                        }
+                        if (-not $templateCurrent) {
+                            # Insbesondere Template fehlt + Paketdatei fehlt: ohne das
+                            # Installationsskript darf keine ausfuehrbare MECM-Definition
+                            # angelegt werden.
+                            continue
+                        }
+                        [void]$outdatedTemplateFolders.Remove($dir.Name)
+                    }
+
+                    # --- Application anlegen (falls neu) ---------------------------
                     if ($isNew) {
-                        Write-VsLog -Context $fullName -Message 'NEU: erstelle Application.'
+                        Write-VsLog -Context $fullName -Message ("NEU: erstelle Application (hoechste vorhandene Version: {0})." -f $(if ($highestKnown) { $highestKnown } else { 'keine' }))
                         New-CMApplication -Name $fullName -Description $script:VsManagedPackageApplicationMarker -ErrorAction Stop | Out-Null
 
                         $registryDetection = "SOFTWARE\VirtuSphere\Packages\{0}-{1}" -f $appName, $version
@@ -383,9 +487,8 @@ while ($true) {
                         }
                         $app = $freshApps[0]
 
-                        # Der Verschub laeuft unten zusammen mit jeder Wiederholung. Ein
+                        # Der Verschub laeuft unten bei jedem bearbeiteten Lauf (F-13). Ein
                         # SilentlyContinue hier verschluckte den Fehler ohne Zaehler (PS-09).
-                        [void]$pendingAppFolderMoves.Add($fullName)
                         $newCount++
                     } else {
                         Write-Host ("  {0} bereits vorhanden" -f $fullName) -ForegroundColor DarkGray
@@ -413,33 +516,19 @@ while ($true) {
                     }
                     $app = $contentApplications[0]
 
-                    # --- Verschub der Application in den Ordner (PS-09, AV-F28) ---
-                    # Wie bei Collections: ein fehlgeschlagener Verschub wird im naechsten
-                    # Durchlauf wiederholt und mit eigener Ursache gezaehlt. Bis dahin liegt
-                    # die Application im Wurzelordner. Der Paket-Sync liest nur den
-                    # Collection-Ordner, deshalb ist der Befund fuer den Katalog kosmetisch.
-                    if ($pendingAppFolderMoves.Contains($fullName)) {
-                        try {
-                            $app | Move-CMObject -FolderPath $appOrgFolder -ErrorAction Stop | Out-Null
-                            [void]$pendingAppFolderMoves.Remove($fullName)
-                        } catch {
-                            Write-VsLog -Level WARN -Context $fullName -Message ("Application nicht in '{0}' verschoben - Wiederholung im naechsten Durchlauf: {1}" -f $appOrgFolder, $_.Exception.Message)
-                            $scanWarnings++
-                            Add-VsRunCause -Causes $causes -Cause 'package_folder_failed' -Target $fullName
-                        }
-                    }
-
-                    # --- Contentauftrag (AV2, ADR-0034 Amendment 7) ---------------
+                    # --- Contentauftrag (AV2, ADR-0034 Amendment 7, AV-R01) -------
                     # Die Verteilung an die DPs ist Sache von MECM. Der Autoimporter
-                    # fordert je neuem Manifest hoechstens einen Auftrag an
-                    # (Erstverteilung an die DP-Gruppe oder neue Contentversion) und
-                    # liest danach nur den Verteilstand. failed und in_progress sind
-                    # Hinweise: sie halten weder Collection, Deployments, Bereinigung,
-                    # Dateistand noch Ampel auf. Vor dem Aufruf steht ein Intent; ein
-                    # nicht bestaetigter Aufruf wird nur wiederholt, wenn MECM ihn
-                    # nachweislich nicht angenommen hat. Die Verteilung ist absichtlich
-                    # NICHT an generateOwnDeviceColletion gekoppelt.
+                    # fordert je Version hoechstens die Erstverteilung an die DP-Gruppe
+                    # an und liest danach nur den Verteilstand. Eine neue Contentversion
+                    # unter derselben version gibt es nicht mehr (AV-R01): ein anderes
+                    # Manifest als das angenommene friert das Paket ein, kein MECM-Write.
+                    # failed und in_progress sind Hinweise: sie halten weder Collection,
+                    # Deployments, Bereinigung, Dateistand noch Ampel auf. Vor dem Aufruf
+                    # steht ein Intent; ein nicht bestaetigter Aufruf wird nur wiederholt,
+                    # wenn MECM ihn nachweislich nicht angenommen hat. Die Verteilung ist
+                    # absichtlich NICHT an generateOwnDeviceColletion gekoppelt.
                     $packageManifest = Get-VsFilesManifestStamp -Path $pkgFolder
+                    Set-VsImporterTreeFolder -TreeState $treeState -Folder $dir.Name -Stamp $packageManifest
                     $snapshot = Get-VsContentDistributionSnapshot -ApplicationName $fullName -Application $app
                     $applicationIdentity = Get-VsApplicationContentIdentity -Application $app -ExpectedName $fullName
                     $deploymentTypeIdentity = if ($applicationIdentity.State -eq 'known') {
@@ -457,13 +546,32 @@ while ($true) {
                         if ($contentRequest.Origin -eq 'migrated') {
                             Write-VsLog -Context $fullName -Message ("Altes Content-Tracking uebernommen (Zustand {0}); nur Manifest und Identitaet zaehlen, der alte Registryeintrag bleibt unveraendert." -f $contentRequest.State)
                         }
+                        # Uebergang der Sortierung (F-19, N1): weicht das gespeicherte
+                        # Manifest ab, einmal den Wert nach der alten Kultur-Sortierung
+                        # bilden. Stimmt er, ist nur die Reihenfolge neu, nicht der Inhalt.
+                        $legacyManifest = ''
+                        if ([string]$contentRequest.State -in @('intent', 'requested') -and
+                            [string]$contentRequest.Manifest -cne $packageManifest) {
+                            $legacyManifest = Get-VsFilesManifestStamp -Path $pkgFolder -LegacyOrder
+                        }
                         $decision = Get-VsContentRequestDecision -Request $contentRequest -Manifest $packageManifest `
                             -ApplicationModelName $applicationIdentity.ModelName -ApplicationPackageId $applicationIdentity.PackageId `
                             -DeploymentTypeContentId $deploymentTypeIdentity.ContentId `
                             -ApplicationOwned (Test-VsManagedPackageApplication -Application $app) `
-                            -DistributionState ([string]$snapshot.State) -DpGroupName ([string]$dpGroupName)
+                            -DistributionState ([string]$snapshot.State) -DpGroupName ([string]$dpGroupName) `
+                            -LegacyManifest $legacyManifest
                         $effectiveRequestConfirmed = [bool]$decision.Confirmed
 
+                        if ($decision.Action -eq 'frozen') {
+                            # AV-R01: Dateien oder config.json geaendert, version nicht
+                            # angehoben. Kein MECM-Write fuer dieses Paket (kein Content,
+                            # keine Collection, kein Deployment, keine Bereinigung); andere
+                            # config.json-Eintraege wirken erst mit einer hoeheren version.
+                            Write-VsLog -Level WARN -Context $fullName -Message 'Dateien geaendert, Version nicht angehoben: MECM bleibt unveraendert, keine Neuverteilung. version in config.json anheben oder die Aenderung zuruecknehmen.'
+                            $scanWarnings++
+                            Add-VsRunCause -Causes $causes -Cause 'package_version_not_raised' -Target $fullName
+                            continue
+                        }
                         if ($decision.Action -eq 'foreign') {
                             # Keine Uebernahme einer namensgleichen fremden Application
                             # (ADR-0034 Amendment 1): kein Content, kein Deployment.
@@ -483,12 +591,20 @@ while ($true) {
                             $scanWarnings++
                             Add-VsRunCause -Causes $causes -Cause $decision.Cause -Target $fullName
                         } elseif ($decision.Action -eq 'adopt') {
-                            $adoptBaseline = if ($decision.Reason -eq 'intent_accepted') { [string]$contentRequest.BaselineContentId } else { [string]$deploymentTypeIdentity.ContentId }
+                            $adoptBaseline = if ($decision.Reason -in @('intent_accepted', 'order_migrated') -and
+                                -not [string]::IsNullOrWhiteSpace([string]$contentRequest.BaselineContentId)) {
+                                [string]$contentRequest.BaselineContentId
+                            } else { [string]$deploymentTypeIdentity.ContentId }
                             try {
                                 Set-VsPackageContentRequest -ApplicationName $fullName -State requested -Manifest $packageManifest `
                                     -RequestKind $decision.RequestKind -ApplicationModelName $applicationIdentity.ModelName `
                                     -ApplicationPackageId $applicationIdentity.PackageId -BaselineContentId $adoptBaseline
-                                $adoptText = if ($decision.Reason -eq 'intent_accepted') { 'MECM hat den frueheren Contentauftrag angenommen' } else { 'Neu angelegte VirtuSphere-Application mit unveraendertem Inhalt uebernommen' }
+                                $adoptText = switch ($decision.Reason) {
+                                    'intent_accepted' { 'MECM hat den frueheren Contentauftrag angenommen' }
+                                    'baseline_adopted' { 'Verteilte VirtuSphere-Application ohne bekannten Auftrag: aktueller Dateistand als Baseline uebernommen, ohne Neuverteilung' }
+                                    'order_migrated' { 'Gespeichertes Manifest auf die ordinale Sortierung gehoben; Inhalt unveraendert, ohne Neuverteilung' }
+                                    default { 'Neu angelegte VirtuSphere-Application mit unveraendertem Inhalt uebernommen' }
+                                }
                                 Write-VsLog -Context $fullName -Message ("{0}; kein weiterer Auftrag." -f $adoptText)
                             } catch {
                                 Write-VsLog -Level WARN -Context $fullName -Message ("Contentauftrag konnte nicht gespeichert werden; der naechste Lauf prueft erneut: {0}" -f $_.Exception.Message)
@@ -500,13 +616,10 @@ while ($true) {
                                 Set-VsPackageContentRequest -ApplicationName $fullName -State intent -Manifest $packageManifest `
                                     -RequestKind $decision.RequestKind -ApplicationModelName $applicationIdentity.ModelName `
                                     -ApplicationPackageId $applicationIdentity.PackageId -BaselineContentId $deploymentTypeIdentity.ContentId
-                                if ($decision.RequestKind -eq 'initial') {
-                                    Start-CMContentDistribution -ApplicationName $fullName -DistributionPointGroupName $dpGroupName -ErrorAction Stop | Out-Null
-                                    Write-VsLog -Context $fullName -Message ("Erstverteilung an DP-Gruppe '{0}' angefordert; den Rest uebernimmt MECM." -f $dpGroupName)
-                                } else {
-                                    Update-CMDistributionPoint -ApplicationName $fullName -DeploymentTypeName $deploymentTypeName -ErrorAction Stop | Out-Null
-                                    Write-VsLog -Context $fullName -Message ("Neue Contentversion fuer Deployment Type '{0}' angefordert (bisheriger Verteilstand {1}); den Rest uebernimmt MECM." -f $deploymentTypeName, $snapshot.State)
-                                }
+                                # Nur noch die Erstverteilung (AV-R01): eine neue Contentversion
+                                # derselben version fordert der Autoimporter nie an.
+                                Start-CMContentDistribution -ApplicationName $fullName -DistributionPointGroupName $dpGroupName -ErrorAction Stop | Out-Null
+                                Write-VsLog -Context $fullName -Message ("Erstverteilung an DP-Gruppe '{0}' angefordert; den Rest uebernimmt MECM." -f $dpGroupName)
                                 Confirm-VsPackageContentRequest -ApplicationName $fullName
                                 $effectiveRequestConfirmed = $true
                                 $requestedNow = $true
@@ -527,8 +640,30 @@ while ($true) {
                     }
 
                     # --- Collection + Deployments idempotent nachziehen -------------
-                    # Laeuft auch fuer bestehende Apps und heilt damit fruehere
-                    # Teilfehler (App vorhanden, aber Collection/Deployment fehlt).
+                    # Laeuft auch fuer bestehende Apps mit unveraendertem Dateistand und
+                    # heilt damit fruehere Teilfehler (App vorhanden, aber Collection/
+                    # Deployment fehlt).
+
+                    # Ordnerlage der Application (PS-09, AV-F28, AUT1 F-13): wie bei der
+                    # Collection in jedem bearbeiteten Lauf geprueft, nicht nur nach der
+                    # Neuanlage im selben Prozess. Frueher ging ein gescheiterter Verschub
+                    # mit dem Neustart verloren. Verschoben wird nur eine eigene
+                    # Application (Marker oder Ordner), nie eine fremde. Der Paket-Sync
+                    # liest nur den Collection-Ordner; fuer den Katalog ist das kosmetisch.
+                    # Ohne ObjectPath (aeltere Providerprojektion) ist die Lage unbekannt:
+                    # kein Verschub, wie bei der Collection gilt Unsicherheit als "dort".
+                    if ($app.PSObject.Properties['ObjectPath'] -and
+                        (Test-VsManagedPackageApplication -Application $app) -and
+                        -not (Test-VsInOrgFolder -Object $app -FolderPath $appOrgFolder)) {
+                        try {
+                            $app | Move-CMObject -FolderPath $appOrgFolder -ErrorAction Stop | Out-Null
+                        } catch {
+                            Write-VsLog -Level WARN -Context $fullName -Message ("Application nicht in '{0}' verschoben - Wiederholung im naechsten Durchlauf: {1}" -f $appOrgFolder, $_.Exception.Message)
+                            $scanWarnings++
+                            Add-VsRunCause -Causes $causes -Cause 'package_folder_failed' -Target $fullName
+                        }
+                    }
+
                     if ("$($cfg.generateOwnDeviceColletion)" -eq 'true') {
                         # Die Abfrage laeuft mit -ErrorAction Stop und ohne lokalen Catch. Ein
                         # Providerfehler ist kein "keine Collection": frueher wurde nach dem
@@ -539,7 +674,16 @@ while ($true) {
                         # wird mecm_unavailable gemeldet (Phase scan; der Rohtext bleibt
                         # lokal im Log). Die Anlage hat einen eigenen Catch, dessen MECM-Text
                         # in der bestehenden WARN-Zeile steht.
-                        $collection = Get-CMDeviceCollection -Name $fullName -ErrorAction Stop
+                        # MECM erlaubt gleichnamige Collections (AUT1, F-15): mehr als ein
+                        # Treffer ist Drift, ohne Verschub und ohne Deployment.
+                        $collectionMatches = @(Get-CMDeviceCollection -Name $fullName -ErrorAction Stop | Where-Object { $null -ne $_ })
+                        if ($collectionMatches.Count -gt 1) {
+                            Write-VsLog -Level WARN -Context $fullName -Message ("{0} Device-Collections heissen '{1}'; kein Verschub und kein Deployment, bis der Name in MECM eindeutig ist." -f $collectionMatches.Count, $fullName)
+                            $scanWarnings++
+                            Add-VsRunCause -Causes $causes -Cause 'package_definition_drift' -Target $fullName -Collection $fullName
+                            continue
+                        }
+                        $collection = if ($collectionMatches.Count -eq 1) { $collectionMatches[0] } else { $null }
                         if (-not $collection) {
                             # Jeder Fehlschlag zaehlt im Catch selbst: dort steht der MECM-Text,
                             # und der offene Punkt ist collection_missing. Ohne Collection gibt
@@ -548,7 +692,8 @@ while ($true) {
                             try {
                                 New-CMDeviceCollection -Name $fullName -LimitingCollectionName 'All Systems' -Comment $script:VsManagedPackageCollectionMarker -ErrorAction Stop | Out-Null
                                 Start-Sleep -Seconds 2
-                                $collection = Get-CMDeviceCollection -Name $fullName -ErrorAction Stop
+                                $createdMatches = @(Get-CMDeviceCollection -Name $fullName -ErrorAction Stop | Where-Object { $null -ne $_ })
+                                $collection = if ($createdMatches.Count -eq 1) { $createdMatches[0] } else { $null }
                             } catch {
                                 $createFailed = $true
                                 Write-VsLog -Level WARN -Context $fullName -Message ("Device-Collection '{0}' konnte nicht angelegt werden - Deployment uebersprungen, Wiederholung im naechsten Durchlauf: {1}" -f $fullName, $_.Exception.Message)
@@ -769,17 +914,25 @@ while ($true) {
                     }
 
                 } catch {
-                    # Ein markierter Quellzustand (source_changing) bleibt Sache des
-                    # aeusseren Catch, ebenso ein Fehler, nach dem MECM nicht mehr
-                    # antwortet: nur dann Verbindungsreset und mecm_unavailable.
+                    # Ein Quellzustand dieses Pakets (gesperrte oder gerade geaenderte
+                    # Datei beim Paketstamp oder beim Vorlagenabgleich) gehoert seit
+                    # AUT1 (F-6 "je Paket") dem Paket: leise bis zum dritten Versuch.
+                    # Ein Fehler, nach dem MECM nicht mehr antwortet, bleibt Sache des
+                    # aeusseren Catch: nur dann Verbindungsreset und mecm_unavailable.
                     # Antwortet MECM, scheiterte nur dieses Paket; die folgenden laufen.
-                    if ((Get-VsExceptionRunCategory -ErrorRecord $_) -or -not (Test-VsCmProviderConnection -SiteCode $siteCode)) {
+                    $packageReason = Get-VsStampUnreadableReason -ErrorRecord $_
+                    if ($packageReason) {
+                        Add-VsRunCause -Causes $causes -Cause 'package_source_unreadable' -Target $dir.Name
+                        Set-VsImporterTreeFolder -TreeState $treeState -Folder $dir.Name -Stamp 'unreadable'
+                        Write-VsLog -Level WARN -Context $fullName -Message ("Paketordner waehrend der Bearbeitung nicht lesbar (Grund: {0}); die folgenden Pakete laufen weiter: {1}" -f $packageReason, $_.Exception.Message)
+                    } elseif ((Get-VsExceptionRunCategory -ErrorRecord $_) -or -not (Test-VsCmProviderConnection -SiteCode $siteCode)) {
                         $packageAborted = $true
                         throw
+                    } else {
+                        Write-VsLog -Level WARN -Context $fullName -Message ("Paket nicht vollstaendig verarbeitet, MECM antwortet; die folgenden Pakete laufen weiter, Wiederholung mit Abstand: {0}" -f (Get-VsErrorDetail -ErrorRecord $_))
+                        $scanWarnings++
+                        Add-VsRunCause -Causes $causes -Cause 'package_scan_failed' -Target $fullName
                     }
-                    Write-VsLog -Level WARN -Context $fullName -Message ("Paket nicht vollstaendig verarbeitet, MECM antwortet; die folgenden Pakete laufen weiter, Wiederholung mit Abstand: {0}" -f (Get-VsErrorDetail -ErrorRecord $_))
-                    $scanWarnings++
-                    Add-VsRunCause -Causes $causes -Cause 'package_scan_failed' -Target $fullName
                 } finally {
                     # Ergebnis dieses Pakets in die Wiederholliste: mit Ursachen
                     # offen samt naechstem Termin, ohne Ursachen behoben. Ein
@@ -792,7 +945,7 @@ while ($true) {
                         } elseif ($packageState -eq 'open') {
                             $openEntry = $openPackages[$dir.Name]
                             if ($openEntry.DueAt -eq [datetime]::MaxValue) {
-                                Write-VsLog -Context $fullName -Message 'Offener Punkt bleibt bis zu einer Aenderung an config.json; keine Wiederholung bis dahin.'
+                                Write-VsLog -Context $fullName -Message 'Offener Punkt bleibt bis zu einer Dateiaenderung im Paketordner (config.json, version); keine Wiederholung bis dahin.'
                             } else {
                                 Write-VsLog -Context $fullName -Message ("Offene Punkte bleiben in der Wiederholliste; Versuch {0}, naechste Pruefung in {1} s." -f $openEntry.Attempts, $openEntry.DelaySeconds)
                             }
@@ -804,18 +957,45 @@ while ($true) {
             # Der Dateistand wird gemerkt, auch mit offenen Punkten (AR1, F-1): sie
             # stehen in der Wiederholliste, werden weiter gemeldet und mit Abstand
             # wiederholt. Ein Vollscan streicht Eintraege verschwundener Ordner.
-            $lastFilesStamp = $stamp
+            # Gemerkt wird der Stand NACH der Bearbeitung (AUT1, F-10): der eigene
+            # Vorlagenabgleich einer Neuanlage erzwingt keinen zweiten Vollscan.
+            $lastFilesStamp = Get-VsImporterTreeStamp -TreeState $treeState
             if ($fullScan) {
                 Limit-VsImporterOpenPackages -OpenPackages $openPackages -Seen $seenFolders
+                foreach ($outdatedName in @($outdatedTemplateFolders)) {
+                    if (-not $seenFolders.Contains($outdatedName)) { [void]$outdatedTemplateFolders.Remove($outdatedName) }
+                }
                 $lastHintRefresh = Get-Date
+                # Hinweiszeile statt Warnung je Paket (AV-E13): die Vorlage kommt nur
+                # mit der naechsten version ins Paket.
+                if ($outdatedTemplateFolders.Count -gt 0) {
+                    Write-VsLog -Message ("Hinweis: {0} Paket(e) nutzen eine aeltere Paketvorlage; die aktuelle Vorlage kommt mit der naechsten version ins Paket, ohne Neuverteilung bis dahin." -f $outdatedTemplateFolders.Count)
+                }
             }
             # Die Verteilhinweise dieses Scans ersetzen die gemerkten (AV2).
             $rememberedDistributionHints = $distributionHints
             if ($scanWarnings -gt 0) {
                 Write-VsLog -Level WARN -Message ("Scan #{0} mit {1} offenen Punkten - Wiederholung mit Abstand, ohne Vollscan." -f $loop, $scanWarnings)
             }
-            if ($newCount -gt 0 -or $deletedCount -gt 0) {
-                Write-VsLog -Message ("Scan #{0} fertig: {1} neu, {2} alte Versionen entfernt." -f $loop, $newCount, $deletedCount)
+            # Abschlusszeile jedes Scans (AUT1, F-9), auch ohne neue oder entfernte
+            # Objekte: Dauer, Last des Hashens und offene Punkte.
+            $scanStats = $script:VsStampRunStats
+            Write-VsLog -Message ("Scan #{0} fertig ({1}): {2} Paket(e) bearbeitet, {3} neu, {4} alte Versionen entfernt, {5} offene Punkte, {6} aeltere Vorlage; {7} Datei(en) im Stamp, {8} gehasht ({9} Bytes), {10} aus dem Cache; {11} ms." -f `
+                $loop, $(if ($fullScan) { 'Vollscan' } else { 'Wiederholung' }), $folders, $newCount, $deletedCount,
+                @(Get-VsImporterOpenCauses -OpenPackages $openPackages).Count, $outdatedTemplateFolders.Count,
+                $scanStats.Files, $scanStats.Hashed, $scanStats.HashedBytes, $scanStats.CacheHits,
+                (Get-VsRunDurationMilliseconds -StartedAt $cycleStart))
+        }
+        if ($unchanged -eq 1) {
+            # Ruhiger Lauf (F-9): eine Zeile, wenn er laenger als 10 s dauert, sonst
+            # hoechstens stuendlich als Lebenszeichen mit Dauer und Hashlast.
+            $quietMs = Get-VsRunDurationMilliseconds -StartedAt $cycleStart
+            if ($quietMs -gt 10000 -or ((Get-Date) - $lastQuietLogAt).TotalSeconds -ge 3600) {
+                $lastQuietLogAt = Get-Date
+                $quietStats = $script:VsStampRunStats
+                Write-VsLog -Message ("Ruhiger Lauf #{0}: keine Dateiaenderung; {1} Datei(en) im Stamp, {2} gehasht ({3} Bytes), {4} aus dem Cache; {5} offene Punkte; {6} ms." -f `
+                    $loop, $quietStats.Files, $quietStats.Hashed, $quietStats.HashedBytes, $quietStats.CacheHits,
+                    @(Get-VsImporterOpenCauses -OpenPackages $openPackages).Count, $quietMs)
             }
         }
 
@@ -846,6 +1026,8 @@ while ($true) {
         # Der Rohtext bleibt im lokalen Log; die Portalseite bekommt Kategorie und Kuerzung.
         $detail = Get-VsRunFailureDetail -Category $category -ErrorRecord $_
         $lastFilesStamp = ''
+        # Ein abgebrochener Scan ist kein Beleg fuer die Dauer eines Vollscans (SY3-a).
+        $scanKind = ''
         if ($category -eq 'source_changing') {
             Write-VsLog -Level WARN -Message ("Paketquelle waehrend des Scans geaendert - naechster Lauf prueft erneut: {0}" -f (Get-VsErrorDetail -ErrorRecord $_))
             $outcome = 'warning'
@@ -865,7 +1047,13 @@ while ($true) {
             removed     = $deletedCount
             open_points = $openPointCount
             unchanged   = $unchanged
+            # Pakete mit aelterer Vorlage aus dem letzten Vollscan (AV-E13).
+            templates_outdated = $outdatedTemplateFolders.Count
         }
+        # Art des abgeschlossenen Scans (SY3-a): full oder retry. Ein No-op-Lauf
+        # und ein abgebrochener Scan senden das Feld nicht; das Portal nimmt nur
+        # die Dauer eines Vollscans als Mass fuer die Frist des naechsten Laufs.
+        if ($scanKind -ne '') { $summary['scan'] = $scanKind }
         Send-VsRunReport -Config $config -Source 'autoimporter' -RunEvent 'completed' -RunId $runId `
             -IntervalSeconds $intervalSeconds -Outcome $outcome -ErrorCategory $category `
             -DurationMs $durationMs -Detail $detail -Summary $summary -ScriptVersion $SCRIPT_VERSION
