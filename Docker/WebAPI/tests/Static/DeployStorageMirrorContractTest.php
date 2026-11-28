@@ -91,10 +91,26 @@ final class DeployStorageMirrorContractTest extends TestCase
         self::assertStringContainsString('value.toFixed(1)', $js);
         self::assertStringContainsString('Math.floor(value)', $js, 'bytes render without a decimal on both sides');
 
-        // The same expectations, run through the PHP implementation.
-        self::assertSame('512 B', virtusphere_human_bytes(512));
-        self::assertSame('1.0 KB', virtusphere_human_bytes(1024));
-        self::assertSame('1.5 TB', virtusphere_human_bytes((int) (1.5 * 1024 ** 4)));
+        // R5/G36: both sides take the decimal separator from the same locale list.
+        self::assertStringContainsString(
+            'var DECIMAL_COMMA_LOCALES = ' . str_replace('"', "'", (string) json_encode(VIRTUSPHERE_DECIMAL_COMMA_LOCALES)) . ';',
+            $js,
+            'deploy_storage.js no longer mirrors VIRTUSPHERE_DECIMAL_COMMA_LOCALES; the live cell would disagree with the PHP one'
+        );
+        self::assertStringContainsString("DECIMAL_COMMA_LOCALES.indexOf(document.documentElement.lang) !== -1 ? ',' : '.'", $js);
+        self::assertStringContainsString("value.toFixed(1).replace('.', decimalSeparator)", $js);
+
+        // The same expectations, run through the PHP implementation in both locales.
+        try {
+            Lang::load('en');
+            self::assertSame('512 B', virtusphere_human_bytes(512));
+            self::assertSame('1.0 KB', virtusphere_human_bytes(1024));
+            self::assertSame('1.5 TB', virtusphere_human_bytes((int) (1.5 * 1024 ** 4)));
+            Lang::load('de');
+            self::assertSame('1,5 TB', virtusphere_human_bytes((int) (1.5 * 1024 ** 4)));
+        } finally {
+            Lang::load(Lang::DEFAULT_LOCALE);
+        }
     }
 
     public function testTheAccessibleCapacityLabelComesFromTheCatalogAndNotFromTheScript(): void

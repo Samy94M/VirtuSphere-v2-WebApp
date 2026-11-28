@@ -14,6 +14,8 @@ require_once __DIR__ . '/vm_edit_status.php';
 require_once __DIR__ . '/audit_log_view.php';
 require_once __DIR__ . '/forms.php';
 require_once __DIR__ . '/portal_time.php';
+// portal_filter_buttons() / portal_back_link() (R5).
+require_once __DIR__ . '/layout_presenters.php';
 
 const VIRTUSPHERE_VM_HISTORY_FILTER_FORM = 'vm_history_filter';
 
@@ -63,8 +65,7 @@ function vm_history_render_filter(array $filter, array $permitted, int $missionI
             <p class="alert alert-warning" role="status"><?php echo h(__t('vm_history.error_range')); ?></p>
         <?php } ?>
         <div class="actions">
-            <button class="button" type="submit"><?php echo h(__t('vm_history.filter_apply')); ?></button>
-            <a class="button button-secondary" href="<?php echo h(vm_history_url($missionId, $vmId, $workContext)); ?>"><?php echo h(__t('vm_history.filter_reset')); ?></a>
+            <?php echo portal_filter_buttons(__t('vm_history.filter_apply'), vm_history_url($missionId, $vmId, $workContext), __t('vm_history.filter_reset')); ?>
         </div>
     </form>
     <?php
@@ -112,7 +113,7 @@ function vm_history_render_entries(array $page, int $missionId, int $vmId, array
                     <td class="nowrap"><?php echo h(portal_format_timestamp($entry['at'])); ?></td>
                     <td><?php echo h(vm_history_source_label($entry['source'])); ?></td>
                     <td><?php echo vm_history_event_html($entry, $missionId, $vmId, $workContext, $canOpenJobLog); ?></td>
-                    <td><?php echo h($actor !== '' ? $actor : '—'); ?></td>
+                    <td><?php echo $actor !== '' ? h($actor) : portal_empty_value(); ?></td>
                 </tr>
             <?php } ?>
             </tbody>

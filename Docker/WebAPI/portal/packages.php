@@ -42,6 +42,8 @@ $catalogHasRows = $rows !== [] || repo_package_count($connection) > 0;
 $usageId = usage_evidence_requested_id($_GET['usage'] ?? null);
 $usageRow = usage_evidence_find_row($rows, $usageId);
 $usageEvidence = $usageRow !== null ? usage_evidence_package($connection, $usageId) : null;
+// R5/G26: the VM count per package is the link into the section.
+$packageVmCounts = usage_evidence_package_vm_counts($connection);
 
 layout_header(__t('packages.title'), $user, 'packages', 'packages');
 ?>
@@ -64,7 +66,7 @@ layout_header(__t('packages.title'), $user, 'packages', 'packages');
                 echo portal_sort_header('packages.php', 'status', __t('common.status'), $sort, $dir, $pkgSortParams);
                 echo portal_sort_header('packages.php', 'retired', __t('packages.th_retired_at'), $sort, $dir, $pkgSortParams);
                 echo portal_sort_header('packages.php', 'updated', __t('common.updated'), $sort, $dir, $pkgSortParams);
-            ?><th><?php echo h(__t('packages.diagnostics')); ?></th></tr></thead>
+            ?><th><?php echo h(__t('usage_evidence.th_count')); ?></th><th><?php echo h(__t('packages.diagnostics')); ?></th></tr></thead>
             <tbody>
             <?php foreach ($rows as $row) { ?>
                 <tr>
@@ -74,15 +76,16 @@ layout_header(__t('packages.title'), $user, 'packages', 'packages');
                     <td><?php echo catalog_status_badge((string) ($row['package_status'] ?? '')); ?></td>
                     <td><?php echo h(portal_format_timestamp((string) ($row['retired_at'] ?? ''))); ?></td>
                     <td><?php echo h(portal_format_timestamp((string) ($row['updated_at'] ?? ''))); ?></td>
+                    <td><?php echo usage_evidence_count_html($packageVmCounts[(int) $row['id']] ?? 0, usage_evidence_toggle_href('packages.php', ['status' => $statusFilter, 'sort' => $sort, 'dir' => $dir], (int) $row['id']), (string) ($row['package_name'] ?? '')); ?></td>
                     <td><a href="<?php echo h('package_reports.php?' . http_build_query([
                         'scope' => 'package',
                         'project' => (string) ($row['package_basename'] ?? ''),
                         'version' => (string) ($row['package_version'] ?? ''),
-                    ], '', '&', PHP_QUERY_RFC3986)); ?>"><?php echo h(__t('packages.diagnostics')); ?></a> <span class="muted" aria-hidden="true">&middot;</span> <?php echo usage_evidence_toggle_html(usage_evidence_toggle_href('packages.php', ['status' => $statusFilter, 'sort' => $sort, 'dir' => $dir], (int) $row['id']), (string) ($row['package_name'] ?? '')); ?></td>
+                    ], '', '&', PHP_QUERY_RFC3986)); ?>"><?php echo h(__t('packages.diagnostics')); ?></a></td>
                 </tr>
-                <?php if ($usageEvidence !== null && (int) $row['id'] === $usageId) { echo usage_evidence_expansion_row(usage_evidence_anchor($usageId), 7, usage_evidence_section_html($usageEvidence, can('deploy.run', $user), true)); } ?>
+                <?php if ($usageEvidence !== null && (int) $row['id'] === $usageId) { echo usage_evidence_expansion_row(usage_evidence_anchor($usageId), 8, usage_evidence_section_html($usageEvidence, can('deploy.run', $user), true)); } ?>
             <?php } ?>
-            <?php if ($rows === []) { ?><tr><td class="table-empty" colspan="7"><?php echo portal_catalog_empty_state('packages.php', $statusFilter, $catalogHasRows, [
+            <?php if ($rows === []) { ?><tr><td class="table-empty" colspan="8"><?php echo portal_catalog_empty_state('packages.php', $statusFilter, $catalogHasRows, [
                 'empty' => __t('packages.empty'),
                 'empty_filtered' => __t('packages.empty_filtered'),
                 'show_all' => __t('packages.show_all'),

@@ -312,7 +312,8 @@ final class NetworkMacContractTest extends TestCase
     {
         $portal = $this->source('portal/vms.php');
         self::assertStringContainsString('$hasNetworkIssues = array_filter($networkIssuesByVm) !== [];', $portal);
-        self::assertStringContainsString("echo '&mdash;'", $portal, 'a valid DB bundle is not proof of live ESXi safety');
+        // R5/G28: the no-finding cell is the shared empty value, never a success badge.
+        self::assertStringContainsString('echo portal_empty_value();', $portal, 'a valid DB bundle is not proof of live ESXi safety');
         self::assertStringContainsString('vm_network_finding_message($networkIssues[0])', $portal);
         self::assertStringContainsString('if ($canWrite)', $portal, 'only writers receive the repair deep link');
         self::assertStringNotContainsString("portal_badge('success', __t('vms.network_valid'))", $portal);

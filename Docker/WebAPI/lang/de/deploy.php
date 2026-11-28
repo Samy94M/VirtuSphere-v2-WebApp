@@ -196,6 +196,7 @@ return [
     // viel er noch nicht gesehen hat. Nichts davon springt ungefragt.
     'follow_label' => 'Live folgen',
     'follow_hint' => 'Die Ansicht folgt dem Ende, solange Sie dort stehen. Scrollen Sie hoch, pausiert das Folgen von selbst.',
+    'follow_terminal_hint' => 'Der Auftrag ist abgeschlossen. Es kommen keine neuen Zeilen hinzu, deshalb gibt es nichts zu folgen.',
     'follow_paused' => 'Folgen pausiert, weil Sie hochgescrollt haben.',
     'wrap_label' => 'Lange Zeilen umbrechen',
     'jump_to_end' => 'Zum Ende',

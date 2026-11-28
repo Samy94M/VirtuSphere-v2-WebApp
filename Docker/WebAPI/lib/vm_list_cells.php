@@ -96,7 +96,7 @@ function vm_since_cell(array $vm, array $findings, ?int $now = null): string
     $clock = vm_since_clock($vm, $findings, $current);
     $iso = $clock === null ? '' : portal_time_iso($clock['at']);
     if ($clock === null || $iso === '') {
-        return '&mdash;';
+        return portal_empty_value();
     }
     $elapsed = max(0, $current - (new DateTimeImmutable($iso))->getTimestamp());
     $title = __t('vms.since_title_' . $clock['clock'], ['time' => portal_format_timestamp($clock['at'])]);

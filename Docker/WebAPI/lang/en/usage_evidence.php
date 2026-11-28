@@ -6,6 +6,8 @@ return [
     'heading' => 'Used in',
     'link' => 'Used in',
     'link_label' => 'Used in: :name',
+    'count_label' => 'Used in: :name, :count',
+    'th_count' => 'Used in',
     'shown' => 'Showing :shown of :total.',
     'job_label' => 'Job #:id',
     'job_system' => 'System job',

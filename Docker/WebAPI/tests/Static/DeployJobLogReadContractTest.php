@@ -117,7 +117,8 @@ final class DeployJobLogReadContractTest extends TestCase
                 'data-bottom-tolerance="<?php echo h((string) VIRTUSPHERE_DEPLOY_LOG_BOTTOM_TOLERANCE_PX); ?>"',
                 'data-status-throttle="<?php echo h((string) VIRTUSPHERE_DEPLOY_LOG_STATUS_THROTTLE_MS); ?>"',
                 // Both switches carry a visible label, not a tooltip.
-                "data-deploy-log-follow checked> <?php echo h(__t('deploy.follow_label'))",
+                // R5/G35: locked with its reason on a finished job, on otherwise.
+                "data-deploy-log-follow<?php echo \$isTerminal ? ' disabled' . form_described_by_attr('deploy-log-follow-hint') : ' checked'; ?>> <?php echo h(__t('deploy.follow_label'))",
                 "data-deploy-log-wrap checked> <?php echo h(__t('deploy.wrap_label'))",
                 'data-deploy-log-jump',
                 'data-deploy-log-retry',

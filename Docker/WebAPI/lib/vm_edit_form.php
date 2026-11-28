@@ -10,6 +10,8 @@ require_once __DIR__ . '/forms.php';
 require_once __DIR__ . '/validate.php';
 
 /** Public compatibility facade for VM-editor form helpers. */
+// N1e: the editor mode and the parts that depend on it.
+require_once __DIR__ . '/vm_edit_mode.php';
 require_once __DIR__ . '/vm_edit_values.php';
 require_once __DIR__ . '/vm_edit_rows.php';
 require_once __DIR__ . '/vm_edit_status.php';

@@ -62,6 +62,7 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
 <div class="stack">
     <section class="panel">
         <h2><?php echo h(__t('credentials.create_heading')); ?></h2>
+        <?php echo form_required_legend(); ?>
         <p class="muted"><?php echo h(__t('credentials.scope_hint')); ?></p>
         <p class="muted"><?php echo h(__t('credentials.mecm_scope_hint')); ?> <a href="<?php echo h(settings_url(VIRTUSPHERE_SETTINGS_TAB_MACHINE_API)); ?>"><?php echo h(__t('credentials.mecm_scope_link')); ?></a></p>
         <p class="muted"><?php echo h(__t('credentials.ansible_scope_hint')); ?> <a href="<?php echo h(settings_url(VIRTUSPHERE_SETTINGS_TAB_DEPLOY)); ?>"><?php echo h(__t('credentials.ansible_scope_link')); ?></a></p>
@@ -74,7 +75,7 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="create">
             <label><?php echo h(__t('credentials.label_type')); ?>
-                <select name="type"<?php echo form_control_attrs('create', 'type'); ?> required>
+                <select name="type"<?php echo form_control_attrs('create', 'type') . form_required_attr('credential_create', 'type'); ?> required>
                     <?php $createType = form_old('create', 'type', VIRTUSPHERE_CREDENTIAL_TYPE_ESXI); ?>
                     <?php foreach (VIRTUSPHERE_CREDENTIAL_LABELS as $typeValue => $typeLabel) { ?>
                         <option value="<?php echo h($typeValue); ?>" <?php echo $createType === $typeValue ? 'selected' : ''; ?>><?php echo h($typeLabel); ?></option>
@@ -82,11 +83,11 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
                 </select>
                 <?php echo form_error_html('create', 'type'); ?>
             </label>
-            <label><?php echo h(__t('common.name')); ?><input name="name" value="<?php echo h(form_old('create', 'name')); ?>"<?php echo form_control_attrs('create', 'name'); ?> required><?php echo form_error_html('create', 'name'); ?></label>
-            <label><?php echo h(__t('credentials.label_host')); ?><input name="host" value="<?php echo h(form_old('create', 'host')); ?>"<?php echo form_control_attrs('create', 'host'); ?> required placeholder="<?php echo h(__t('credentials.host_placeholder')); ?>"><?php echo form_error_html('create', 'host'); ?></label>
+            <label><?php echo h(__t('common.name')); ?><input name="name" value="<?php echo h(form_old('create', 'name')); ?>"<?php echo form_control_attrs('create', 'name') . form_required_attr('credential_create', 'name'); ?> required><?php echo form_error_html('create', 'name'); ?></label>
+            <label><?php echo h(__t('credentials.label_host')); ?><input name="host" value="<?php echo h(form_old('create', 'host')); ?>"<?php echo form_control_attrs('create', 'host') . form_required_attr('credential_create', 'host'); ?> required placeholder="<?php echo h(__t('credentials.host_placeholder')); ?>"><?php echo form_error_html('create', 'host'); ?></label>
             <label><?php echo h(__t('credentials.label_port')); ?><input name="port" type="number" min="1" max="65535" value="<?php echo h(form_old('create', 'port')); ?>"<?php echo form_control_attrs('create', 'port'); ?> placeholder="<?php echo h(__t('credentials.port_placeholder')); ?>"><?php echo form_error_html('create', 'port'); ?></label>
-            <label><?php echo h(__t('credentials.label_username')); ?><input name="username" value="<?php echo h(form_old('create', 'username')); ?>"<?php echo form_control_attrs('create', 'username'); ?> required autocomplete="off"><?php echo form_error_html('create', 'username'); ?></label>
-            <label><?php echo h(__t('credentials.label_secret')); ?><input name="secret" type="password"<?php echo form_control_attrs('create', 'secret'); ?> required autocomplete="new-password"><?php echo form_error_html('create', 'secret'); ?></label>
+            <label><?php echo h(__t('credentials.label_username')); ?><input name="username" value="<?php echo h(form_old('create', 'username')); ?>"<?php echo form_control_attrs('create', 'username') . form_required_attr('credential_create', 'username'); ?> required autocomplete="off"><?php echo form_error_html('create', 'username'); ?></label>
+            <label><?php echo h(__t('credentials.label_secret')); ?><input name="secret" type="password"<?php echo form_control_attrs('create', 'secret') . form_required_attr('credential_create', 'secret'); ?> required autocomplete="new-password"><?php echo form_error_html('create', 'secret'); ?></label>
             <label><?php echo h(__t('credentials.label_cert_kind')); ?>
                 <select name="esxi_cert_kind"<?php echo form_control_attrs('create', 'esxi_cert_kind'); ?>>
                     <?php $createCertKind = form_old('create', 'esxi_cert_kind', VIRTUSPHERE_ESXI_CERT_DEFAULT_NEW); ?>
@@ -129,7 +130,7 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
                     <td><?php echo h(credential_type_label((string) ($row['type'] ?? ''))); ?></td>
                     <td><?php echo h((string) ($row['name'] ?? '')); ?></td>
                     <td><?php echo h((string) ($row['host'] ?? '')); ?></td>
-                    <td><?php echo ($row['port'] ?? null) !== null && (string) $row['port'] !== '' ? h((string) $row['port']) : '<span class="muted">&mdash;</span>'; ?></td>
+                    <td><?php echo ($row['port'] ?? null) !== null && (string) $row['port'] !== '' ? h((string) $row['port']) : portal_empty_value(); ?></td>
                     <td><?php echo h((string) ($row['username'] ?? '')); ?></td>
                     <td class="status-cell">
                         <?php if ($isEsxi) {
@@ -158,7 +159,7 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
                             <?php if ($pfState !== null && empty($pfState['evidence_current'])) { ?><small class="status-cadence"><?php echo h(__t('credentials.test_evidence_invalid')); ?></small><?php } ?>
                             <small class="status-cadence" data-credential-cadence><?php echo h(credential_cadence_ansible($ansibleTestIntervalHours)); ?></small>
                         <?php } else { ?>
-                            <span class="muted">&mdash;</span>
+                            <?php echo portal_empty_value(); ?>
                         <?php } ?>
                     </td>
                     <td class="nowrap"><?php echo h(portal_format_timestamp($row['updated_at'] ?? '')); ?></td>
@@ -197,22 +198,23 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
                 if ($isAnsible) { credential_render_host_identity_row($row, form_error(credential_host_identity_anchor($rowId), 'host_identity_deviation') !== ''); } ?>
                 <tr class="row-editor" id="<?php echo h($editorId); ?>"<?php echo $editorOpen ? '' : ' hidden'; ?>>
                     <td colspan="8">
+                        <?php echo form_required_legend(); ?>
                         <form class="form-grid" method="post" action="credentials.php" autocomplete="off"<?php if ($strictRow) { ?> data-downgrade-confirm="<?php echo h(__t('credentials.confirm_disable_verification', ['name' => (string) ($row['name'] ?? '')])); ?>"<?php } ?>>
                             <?php echo csrf_field(); ?>
                             <input type="hidden" name="action" value="update">
                             <input type="hidden" name="credential_id" value="<?php echo h((string) $rowId); ?>">
                             <label><?php echo h(__t('credentials.label_type')); ?>
-                                <select name="type"<?php echo form_control_attrs($rowKey, 'type'); ?> required>
+                                <select name="type"<?php echo form_control_attrs($rowKey, 'type') . form_required_attr('credential_update', 'type'); ?> required>
                                     <?php foreach (VIRTUSPHERE_CREDENTIAL_LABELS as $typeValue => $typeLabel) { ?>
                                         <option value="<?php echo h($typeValue); ?>" <?php echo $rowType === $typeValue ? 'selected' : ''; ?>><?php echo h($typeLabel); ?></option>
                                     <?php } ?>
                                 </select>
                                 <?php echo form_error_html($rowKey, 'type'); ?>
                             </label>
-                            <label><?php echo h(__t('common.name')); ?><input name="name" value="<?php echo h(form_old($rowKey, 'name', (string) ($row['name'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'name'); ?> required><?php echo form_error_html($rowKey, 'name'); ?></label>
-                            <label><?php echo h(__t('credentials.label_host')); ?><input name="host" value="<?php echo h(form_old($rowKey, 'host', (string) ($row['host'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'host'); ?> required><?php echo form_error_html($rowKey, 'host'); ?></label>
+                            <label><?php echo h(__t('common.name')); ?><input name="name" value="<?php echo h(form_old($rowKey, 'name', (string) ($row['name'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'name') . form_required_attr('credential_update', 'name'); ?> required><?php echo form_error_html($rowKey, 'name'); ?></label>
+                            <label><?php echo h(__t('credentials.label_host')); ?><input name="host" value="<?php echo h(form_old($rowKey, 'host', (string) ($row['host'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'host') . form_required_attr('credential_update', 'host'); ?> required><?php echo form_error_html($rowKey, 'host'); ?></label>
                             <label><?php echo h(__t('credentials.label_port')); ?><input name="port" type="number" min="1" max="65535" value="<?php echo h(form_old($rowKey, 'port', (string) ($row['port'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'port'); ?>><?php echo form_error_html($rowKey, 'port'); ?></label>
-                            <label><?php echo h(__t('credentials.label_username')); ?><input name="username" value="<?php echo h(form_old($rowKey, 'username', (string) ($row['username'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'username'); ?> required autocomplete="off"><?php echo form_error_html($rowKey, 'username'); ?></label>
+                            <label><?php echo h(__t('credentials.label_username')); ?><input name="username" value="<?php echo h(form_old($rowKey, 'username', (string) ($row['username'] ?? ''))); ?>"<?php echo form_control_attrs($rowKey, 'username') . form_required_attr('credential_update', 'username'); ?> required autocomplete="off"><?php echo form_error_html($rowKey, 'username'); ?></label>
                             <label><?php echo h(__t('credentials.label_new_secret')); ?><input name="secret" type="password" placeholder="<?php echo h(__t('credentials.secret_keep_placeholder')); ?>"<?php echo form_control_attrs($rowKey, 'secret'); ?> autocomplete="new-password"><?php echo form_error_html($rowKey, 'secret'); ?></label>
                             <?php
                                 // The preselect is the stored choice: a stored certificate names its kind, and a

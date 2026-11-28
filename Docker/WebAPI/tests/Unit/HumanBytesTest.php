@@ -5,16 +5,37 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 2) . '/lib/format.php';
+require_once dirname(__DIR__, 2) . '/lib/lang.php';
 
 /**
  * virtusphere_human_bytes() is rendered twice for the same cell: by PHP when the
  * deploy queue table is built, and by the humanBytes() mirror in deploy_storage.js when the
- * VM selection changes. Anything locale- or separator-dependent would make the
- * cell disagree with itself, so the format is pinned here.
+ * VM selection changes. Both sides take the decimal separator from the display
+ * locale (R5/G36); everything else is locale-independent and pinned here. The
+ * dot cases run in English, the comma case in German.
  */
 final class HumanBytesTest extends TestCase
 {
     private const GB = 1024 * 1024 * 1024;
+
+    protected function setUp(): void
+    {
+        Lang::load('en');
+    }
+
+    protected function tearDown(): void
+    {
+        Lang::load(Lang::DEFAULT_LOCALE);
+    }
+
+    public function testTheGermanDisplayUsesADecimalCommaAndStillNoThousandsSeparator(): void
+    {
+        Lang::load('de');
+        self::assertSame(',', virtusphere_decimal_separator());
+        self::assertSame('1,0 KB', virtusphere_human_bytes(1024));
+        self::assertSame('1010,0 GB', virtusphere_human_bytes(1010 * self::GB));
+        self::assertSame('512 B', virtusphere_human_bytes(512));
+    }
 
     public function testNullAndNegativeRenderAsEmptyString(): void
     {

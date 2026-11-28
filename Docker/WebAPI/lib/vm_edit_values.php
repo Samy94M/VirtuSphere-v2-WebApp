@@ -233,3 +233,30 @@ function vm_edit_sticky_vm(array $vm, array $post, array $mission): array
 
     return $vm;
 }
+
+/**
+ * The control a field error of a refused save points at (R5/G32). The error
+ * summary above the editor lists every field error and links each one to its
+ * control, so an error in the third network adapter is not hidden behind the
+ * first message. Row keys are `interfaces.<n>.<field>` (controls
+ * `interface_<field>`) and `disks.<n>.<field>` (controls named like the field);
+ * a row-level error without a field points at its section.
+ */
+function vm_edit_error_target_id(string $field): string
+{
+    if (preg_match('/\A(interfaces|disks)\.(\d+)\.([a-z0-9_]+)\z/', $field, $match) === 1) {
+        $control = $match[1] === 'interfaces' ? 'interface_' . $match[3] : $match[3];
+
+        return form_element_id('vm_edit', $control, (int) $match[2]);
+    }
+    // The two section ids: the network section is the literal deep-link anchor
+    // #interfaces (vm_edit_url()), the disk section carries the form-contract id.
+    if (preg_match('/\Ainterfaces(\.\d+)?\z/', $field) === 1) {
+        return 'interfaces';
+    }
+    if (preg_match('/\Adisks(\.\d+)?\z/', $field) === 1) {
+        return form_element_id('vm_edit', 'disks');
+    }
+
+    return form_element_id('vm_edit', $field);
+}

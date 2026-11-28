@@ -13,6 +13,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/vm_phase.php';
 require_once __DIR__ . '/vm_phase_cells.php';
 require_once __DIR__ . '/vm_timeline.php';
+// portal_empty_value() (R5/G28).
+require_once __DIR__ . '/layout_presenters.php';
 require_once __DIR__ . '/vm_history.php';
 require_once __DIR__ . '/vm_inventory_observation.php';
 require_once __DIR__ . '/deploy_display.php';
@@ -313,10 +315,10 @@ function render_vm_status_history(array $timeline, int $missionId, int $vmId, ar
                         $actor = $entry['kind'] === VIRTUSPHERE_VM_TIMELINE_STATUS ? (string) ($row['actor_name'] ?? '') : '';
                         ?>
                         <tr>
-                            <td class="nowrap"><?php echo h($at === '' ? '—' : portal_format_timestamp($at)); ?></td>
+                            <td class="nowrap"><?php echo $at === '' ? portal_empty_value() : h(portal_format_timestamp($at)); ?></td>
                             <td><?php echo h(__t('vm_timeline.source_' . $entry['source'])); ?></td>
                             <td><?php echo $event($entry); ?></td>
-                            <td><?php echo h($actor !== '' ? $actor : '—'); ?></td>
+                            <td><?php echo $actor !== '' ? h($actor) : portal_empty_value(); ?></td>
                         </tr>
                     <?php } ?>
                     </tbody>

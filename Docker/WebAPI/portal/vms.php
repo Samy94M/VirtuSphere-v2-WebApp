@@ -43,6 +43,12 @@ if (!in_array($requestedVmSort, ['name', 'hostname', 'os', 'cpu', 'ram', 'status
     $requestedVmSort = 'name';
 }
 $requestedVmDir = request_string($_GET, 'dir', 'asc') === 'desc' ? 'desc' : 'asc';
+// One column, one order (VB3 V2): "Größe" sorts under `cpu`. An old link or work
+// context with `ram` lands on the same column instead of an order its header
+// cannot show.
+if ($requestedVmSort === 'ram') {
+    $requestedVmSort = 'cpu';
+}
 $workContext = portal_work_context_with_vm_list($workContext, $requestedVmSort, $requestedVmDir);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -221,14 +227,13 @@ $canWrite = can('vms.write', $user);
 
 // Column sorting: sort before the CSV export so the download matches the view.
 // "Größe" shows CPU and RAM in one cell (VB3) and sorts under the key `cpu`: by
-// the number it shows first, RAM breaking a tie. `ram` stays a valid key with the
-// opposite order, so an old link and the editor's work context keep their sort.
+// the number it shows first, RAM breaking a tie. A request for `ram` was mapped
+// to `cpu` above (V2), so the header always shows the order the rows have.
 [$sort, $dir] = portal_sort_apply($rows, [
     'name' => portal_sort_text('vm_name'),
     'hostname' => portal_sort_text('vm_hostname'),
     'os' => portal_sort_text('vm_os'),
     'cpu' => vms_page_sort_size('vm_cpu', 'vm_ram'),
-    'ram' => vms_page_sort_size('vm_ram', 'vm_cpu'),
     'status' => portal_sort_number('phase_rank'),
 ], 'name');
 $workContext = portal_work_context_with_vm_list($workContext, $sort, $dir);
@@ -250,9 +255,11 @@ foreach ($rows as $vmRow) {
 layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission')) . ': ' . (string) $mission['mission_name'], $user, $isTemplate ? 'templates' : 'missions', 'missions');
 ?>
 <div class="stack">
+    <?php // The mission navigation, current entry here (lib/mission_nav.php), above
+          // the first panel (R5/G22). It is also the way back: "Details" leads to
+          // the mission, so the list carries no back button of its own (G23). ?>
+    <?php echo mission_detail_nav($missionId, $isTemplate, 'vms', $workContext); ?>
     <section class="panel">
-        <?php // The mission navigation, current entry here (lib/mission_nav.php). ?>
-        <?php echo mission_detail_nav($missionId, $isTemplate, 'vms', $workContext); ?>
         <div class="actions">
             <?php if (!$isTemplate && can('deploy.run', $user)) { ?><a class="button button-secondary" href="<?php echo h(deploy_mission_url($missionId)); ?>"><?php echo h(__t('vms.open_deploy')); ?></a><?php } ?>
             <?php if (can('vms.write', $user)) { ?><a class="button" href="<?php echo h(portal_work_context_append_url('vm_edit.php?mission_id=' . $missionId, $workContext)); ?>"><?php echo h(__t('vms.add_vm')); ?></a><?php } ?>
@@ -294,7 +301,7 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                     echo portal_sort_header('vms.php', 'name', __t('vms.th_vm_name'), $sort, $dir, $vmSortParams);
                     echo portal_sort_header('vms.php', 'hostname', __t('vms.th_hostname'), $sort, $dir, $vmSortParams);
                     echo portal_sort_header('vms.php', 'os', __t('vms.th_os'), $sort, $dir, $vmSortParams);
-                    echo portal_sort_header('vms.php', 'cpu', __t('vms.th_size'), $sort === 'ram' ? 'cpu' : $sort, $dir, $vmSortParams);
+                    echo portal_sort_header('vms.php', 'cpu', __t('vms.th_size'), $sort, $dir, $vmSortParams);
                     echo portal_sort_header('vms.php', 'status', __t('vms.th_status'), $sort, $dir, $vmSortParams);
                 ?><th><?php echo h(__t('vms.th_finding')); ?></th><?php if (!$isTemplate) { ?><th><?php echo h(__t('vms.th_since')); ?></th><?php } ?><?php if ($hasLocationOverride) { ?><th><?php echo h(__t('vms.th_location')); ?></th><?php } ?><th><?php echo h(__t('vms.th_mecm')); ?></th><th title="<?php echo h(__t('vms.th_scope_title')); ?>"><?php echo h(__t('vms.th_scope')); ?><span class="sr-only"> (<?php echo h(__t('vms.th_scope_title')); ?>)</span></th><?php if ($hasNetworkIssues) { ?><th><?php echo h(__t('vms.th_network')); ?></th><?php } ?><?php if ($canWrite) { ?><th class="table-action-cell"><?php echo h(__t('common.actions')); ?></th><?php } ?></tr></thead>
                 <tbody>
@@ -314,7 +321,7 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                             <span title="<?php echo h(__t('vms.rollout_diverged_title', ['current' => (string) $vm['mecm_rollout_hostname']])); ?>"><?php echo portal_badge('warning', __t('vms.rollout_diverged')); ?></span>
                         <?php } ?></td>
                         <td><?php echo h($vm['vm_os'] ?? ''); ?></td>
-                        <td class="nowrap"><?php echo h(vms_page_size_text($vm)); ?></td>
+                        <td class="nowrap"><?php echo vms_page_size_html($vm); ?></td>
                         <?php // The status cells follow without a reload (VB2); the poll
                               // renders them through the same vm_live_cells(). ?>
                         <?php $statusCells = vm_live_cells($vm, (string) $vm['phase'], $vm['findings'], $missionId, $workContext); ?>
@@ -322,7 +329,7 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                         <?php echo vm_live_td('finding', $statusCells['finding']); ?>
                         <?php if (!$isTemplate) { echo vm_live_td('since', $statusCells['since']); } ?>
                         <?php if ($hasLocationOverride) { $override = $vmLocationOverride($vm); ?>
-                            <td><?php echo $override !== '' ? h($override) : '&mdash;'; ?></td>
+                            <td><?php echo $override !== '' ? h($override) : portal_empty_value(); ?></td>
                         <?php } ?>
                         <?php echo vm_live_td('mecm', $statusCells['mecm']); ?>
                         <td class="nowrap"><?php echo vms_page_scope_html($vm); ?></td>
@@ -330,7 +337,7 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                             <td><?php
                                 $networkIssues = $networkIssuesByVm[(int) $vm['id']] ?? [];
                                 if ($networkIssues === []) {
-                                    echo '&mdash;';
+                                    echo portal_empty_value();
                                 } else {
                                     $networkTitle = vm_network_finding_message($networkIssues[0]);
                                     $networkBadge = portal_badge('warning', __t('vms.network_check'));

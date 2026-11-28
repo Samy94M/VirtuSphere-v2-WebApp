@@ -294,14 +294,19 @@ if ($importToken !== '' && !$isTemplateView && can('missions.write', $user)) {
 layout_header($title, $user, $active, 'missions');
 ?>
 <div class="stack">
+    <?php // Two lists, two addresses: page navigation (lib/mission_nav.php). It
+          // switches the forms below as well, so it stands above all of them,
+          // where every page carries its navigation (R5/G22). ?>
+    <?php echo mission_list_nav($type); ?>
     <?php if (!$isTemplateView) { client_phase_attention_render(repo_client_phase_failures($connection)); } ?>
     <?php if (can('missions.write', $user)) { ?>
         <section class="panel" id="mission-create">
             <h2><?php echo h($isTemplateView ? __t('missions.create_heading_template') : __t('missions.create_heading_mission')); ?></h2>
+            <?php echo form_required_legend(); ?>
             <form class="form-grid" method="post" action="<?php echo h($missionListActionUrl); ?>">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="create">
-                <label><?php echo h(__t('common.name')); ?><input name="mission_name" maxlength="255" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('create', 'mission_name')); ?>"<?php echo form_control_attrs('create', 'mission_name'); ?> required><?php echo form_error_html('create', 'mission_name'); ?></label>
+                <label><?php echo h(__t('common.name')); ?><input name="mission_name" maxlength="255" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('create', 'mission_name')); ?>"<?php echo form_control_attrs('create', 'mission_name') . form_required_attr('mission_create', 'mission_name'); ?> required><?php echo form_error_html('create', 'mission_name'); ?></label>
                 <div class="actions"><button class="button" type="submit"><?php echo h(__t('common.create')); ?></button></div>
             </form>
         </section>
@@ -316,11 +321,9 @@ layout_header($title, $user, $active, 'missions');
     <?php } ?>
 
     <section class="panel">
-        <?php // Two lists, two addresses: page navigation (lib/mission_nav.php).
-              // The export acts on the list and stays in the action row, which is
+        <?php // The export acts on the list and stays in the action row, which is
               // rendered only when it holds something: an empty one still occupies
               // its gap above the table. ?>
-        <?php echo mission_list_nav($type); ?>
         <?php if ($rows !== []) { ?>
         <div class="actions">
             <a class="button button-secondary" href="missions.php?type=<?php echo h($type); ?>&sort=<?php echo h($sort); ?>&dir=<?php echo h($dir); ?>&export=csv"><?php echo h(__t('common.export_csv')); ?></a>
@@ -347,7 +350,7 @@ layout_header($title, $user, $active, 'missions');
                         <?php if (!$isTemplateView) { ?><td><?php echo missions_phase_cell($mission, $workContext); ?></td><?php } ?>
                         <td><?php $attentionCount = (int) ($mission['progress_attention_count'] ?? 0); echo $attentionCount > 0
                             ? portal_badge('warning', __t($attentionCount === 1 ? 'missions.attention_badge_one' : 'missions.attention_badge_many', ['count' => $attentionCount]))
-                            : '&mdash;'; ?></td>
+                            : portal_empty_value(); ?></td>
                         <td><?php echo h(portal_format_timestamp($mission['updated_at'] ?? '')); ?></td>
                         <td class="actions">
                             <a class="button button-secondary" href="<?php echo h(mission_details_url((int) $mission['id'], $workContext)); ?>"><?php echo h(__t('common.details')); ?></a>

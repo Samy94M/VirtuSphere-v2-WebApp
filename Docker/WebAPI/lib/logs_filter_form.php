@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/log_filter.php';
 require_once __DIR__ . '/repo/log.php';
+// portal_filter_buttons() / portal_back_link() (R5).
+require_once __DIR__ . '/layout_presenters.php';
 
 /**
  * The filter form of logs.php.
@@ -222,8 +224,7 @@ function logs_render_filter_form(array $filter, string $resetUrl, ?string $expor
             <p class="hint"><?php echo h(__t('logs.advanced_hint')); ?></p>
         </details>
         <div class="actions">
-            <button class="button" type="submit"><?php echo h(__t('logs.apply')); ?></button>
-            <a class="button button-secondary" href="<?php echo h($resetUrl); ?>"><?php echo h(__t('logs.reset')); ?></a>
+            <?php echo portal_filter_buttons(__t('logs.apply'), $resetUrl, __t('logs.reset')); ?>
             <?php if ($exportUrl !== null) { ?><a class="button button-secondary" href="<?php echo h($exportUrl); ?>"><?php echo h(__t('common.export_csv')); ?></a><?php } ?>
         </div>
     </form>

@@ -16,6 +16,11 @@ return [
     'mission' => 'Mission',
     'back' => 'Back',
     'refresh' => 'Refresh',
+    'filter_reset' => 'Reset filters',
+    'not_set' => 'not set',
+    'form_errors_one' => 'One field needs a correction:',
+    'form_errors_many' => ':count fields need a correction:',
+    'required_legend' => 'Fields marked * are required.',
     'cancel' => 'Cancel',
     'confirm' => 'Confirm',
     'save' => 'Save',
@@ -67,6 +72,7 @@ return [
     'copy' => 'Copy',
     'copy_value' => 'Copy :label',
     'copy_done' => 'Copied',
+    'command' => 'Command',
     'copy_failed' => 'Copying is not available. Select the displayed value manually.',
 
     // Connection failures (VIRTUSPHERE_INVENTORY_ERROR_*): portal wording.

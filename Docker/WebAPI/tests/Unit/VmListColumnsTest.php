@@ -79,7 +79,7 @@ final class VmListColumnsTest extends TestCase
         self::assertNull(vm_since_clock([], $future, self::NOW));
         self::assertNull(vm_since_clock([], $garbage, self::NOW));
         self::assertNull(vm_since_clock([], $empty, self::NOW), 'a running job read without its job row has no start');
-        self::assertSame('&mdash;', vm_since_cell([], $empty, self::NOW));
+        self::assertSame(portal_empty_value(), vm_since_cell([], $empty, self::NOW));
     }
 
     public function testTheCellShowsTheDurationAndNamesTheClockWithItsAbsoluteTime(): void
@@ -101,7 +101,11 @@ final class VmListColumnsTest extends TestCase
     {
         $vm = ['vm_cpu' => '4', 'vm_ram' => '8192', 'interfaces' => [[], []], 'disks' => [[]], 'packages' => []];
 
-        self::assertSame('4 vCPU · 8 GB', vms_page_size_text($vm));
+        self::assertSame('4 vCPU · 8 GB', vms_page_size_html($vm));
+        // VB3 V1 / R5 G28: an empty half is the shared empty value in its place, never a bare unit.
+        self::assertSame(portal_empty_value() . ' vCPU · 8 GB', vms_page_size_html(['vm_cpu' => '', 'vm_ram' => '8192']));
+        self::assertSame('4 vCPU · ' . portal_empty_value(), vms_page_size_html(['vm_cpu' => '4', 'vm_ram' => '']));
+        self::assertSame(portal_empty_value(), vms_page_size_html([]));
         $scope = vms_page_scope_html($vm);
         self::assertStringContainsString('>2 · 1 · 0<', $scope);
         self::assertStringContainsString('2 Netzwerkkarten, 1 Datenträger, 0 Pakete', $scope);

@@ -119,6 +119,13 @@
     outline-offset: 2px;
 }
 
+/* R5/G33: a region focused by an anchor jump (core.js focusHashTarget())
+   draws no ring around the whole panel; keyboard focus on it later does. */
+[data-hash-focus]:focus,
+[data-hash-focus]:focus-visible {
+    outline: none;
+}
+
 .sr-only {
     position: absolute;
     width: 1px;
@@ -176,7 +183,11 @@ body {
     color: var(--text);
     font-family: system-ui, "Segoe UI", Roboto, Arial, Helvetica, sans-serif;
     font-size: 15px;
-    line-height: 1.45;
+    /* SY3-c: a whole-pixel base line (22px at 15px). 1.45 gave 21.75px, so a
+       block of n body lines sat on quarter pixels and an element screenshot
+       rounded it differently whenever the content above it changed. Unitless,
+       so a smaller or larger font keeps its proportion. */
+    line-height: calc(22 / 15);
 }
 
 a {
@@ -291,6 +302,13 @@ small,
     color: var(--muted);
 }
 
+/* An empty value (portal_empty_value(), R5/G28): the dash in the muted grey of
+   every other secondary text; the words beside it are for screen readers. */
+
+.empty-value {
+    color: var(--muted);
+}
+
 /* A link inside muted prose (a field hint, a panel note) differs from the text
    around it only by hue, about 1.2:1 against --muted, so colour alone would mark
    it (WCAG 1.4.1, axe link-in-text-block). The underline is the non-colour
@@ -373,6 +391,18 @@ summary {
 .sort-link:focus-visible {
     color: var(--text);
     text-decoration: underline;
+}
+
+/* R5/G30: a sortable column that is not the active one shows a faint
+   double arrow, so every sortable header is recognisable before it is used;
+   the active one shows its direction (portal_sort_header()). Decorative: the
+   header's aria-sort and title already say it. */
+th[aria-sort="none"] > .sort-link::after {
+    content: "\2195";
+    /* Empty alternative text: screen readers skip the glyph. */
+    content: "\2195" / "";
+    opacity: 0.45;
+    font-size: 0.9em;
 }
 
 tr:last-child td {

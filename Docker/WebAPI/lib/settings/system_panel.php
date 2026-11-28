@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// portal_copy_value() for the backup schedule command (R5/G34).
+require_once __DIR__ . '/../copy_control.php';
+
 /** @var string $currentTimezone */
 /** @var array<string,list<string>> $timezoneGroups */
 /** @var string $currentMecmConsoleLanguage */
@@ -157,22 +160,28 @@ declare(strict_types=1);
                     <?php if ($backupAgeHours !== null) { ?>
                     <tr>
                         <th><?php echo h(__t('settings.backup_age')); ?></th>
-                        <td><?php echo h($backupAgeHours >= 1
-                            ? __t('settings.backup_age_hours', ['hours' => $backupAgeHours])
-                            : __t('settings.backup_age_recent')); ?></td>
+                        <td><?php
+                            // R5/G36: from 48 h on the age reads in days (always two or more, so no singular).
+                            echo h(match (true) {
+                                $backupAgeHours >= 48 => __t('settings.backup_age_days', ['days' => intdiv($backupAgeHours, 24)]),
+                                $backupAgeHours >= 1 => __t('settings.backup_age_hours', ['hours' => $backupAgeHours]),
+                                default => __t('settings.backup_age_recent'),
+                            }); ?></td>
                     </tr>
                     <?php } ?>
                     <tr>
                         <th><?php echo h(__t('settings.backup_next_run')); ?></th>
                         <td>
                             <?php if ($backupNextTs === null) { ?>
-                                &mdash; <span class="muted"><?php echo h(__t('settings.backup_next_unknown')); ?></span>
+                                <span class="muted"><?php echo h(__t('settings.backup_next_unknown')); ?></span>
                             <?php } else { ?>
                                 <?php echo h(portal_format_epoch($backupNextTs)); ?>
                                 <span class="muted"><?php
-                                    echo h($backupNextHours !== null && $backupNextHours >= 1
-                                        ? __t('settings.backup_next_in_hours', ['hours' => $backupNextHours])
-                                        : __t('settings.backup_next_soon'));
+                                    echo h(match (true) {
+                                        $backupNextHours !== null && $backupNextHours >= 48 => __t('settings.backup_next_in_days', ['days' => intdiv((int) $backupNextHours, 24)]),
+                                        $backupNextHours !== null && $backupNextHours >= 1 => __t('settings.backup_next_in_hours', ['hours' => $backupNextHours]),
+                                        default => __t('settings.backup_next_soon'),
+                                    });
                                 ?></span>
                             <?php } ?>
                         </td>
@@ -229,7 +238,7 @@ declare(strict_types=1);
             // as what that button does (G13, PR-R2F).
             ?>
             <p><?php echo h(__t('settings.backup_ops_where')); ?></p>
-            <p><code>sudo sh scripts/install-backup-schedule.sh --schedule "0 6 * * *"</code></p>
+            <p><?php echo portal_copy_value('sudo sh scripts/install-backup-schedule.sh --schedule "0 6 * * *"', __t('common.command'), true); ?></p>
             <p class="muted"><a href="<?php echo h(help_url('stack', 'help-backup')); ?>"><?php echo h(__t('settings.backup_ops_more')); ?></a></p>
             <h3><?php echo h(__t('settings.backup_cert_heading')); ?></h3>
             <?php if ($backupEncryptionFinding !== null) { ?>

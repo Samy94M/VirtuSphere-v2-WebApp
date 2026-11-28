@@ -63,6 +63,8 @@ $hostTotal = count($eligibleHosts);
 // F08: one VLAN's "Verwendet in" is read only when the page lists that VLAN. The
 // inventory presence above is not a use; the reader counts stored assignments only.
 $usageId = usage_evidence_requested_id($_GET['usage'] ?? null);
+// R5/G26: the count of uses per name is the link into the section.
+$vlanUseCounts = usage_evidence_vlan_use_counts($connection);
 $usageRow = usage_evidence_find_row($rows, $usageId);
 $usageEvidence = $usageRow !== null ? usage_evidence_vlan($connection, (string) ($usageRow['vlan_name'] ?? '')) : null;
 
@@ -89,6 +91,7 @@ layout_header(__t('vlans.title'), $user, 'vlans', 'packages', 'help-vlans');
             <thead><tr>
                 <th><?php echo h(__t('common.name')); ?></th>
                 <th><?php echo h(__t('common.status')); ?></th>
+                <th><?php echo h(__t('usage_evidence.th_count')); ?></th>
                 <th><?php echo h(__t('vlans.th_hosts')); ?></th>
                 <th><?php echo h(__t('vlans.th_vlan_id')); ?></th>
                 <?php if ($canWrite) { ?><th><?php echo h(__t('common.actions')); ?></th><?php } ?>
@@ -100,11 +103,12 @@ layout_header(__t('vlans.title'), $user, 'vlans', 'packages', 'help-vlans');
                 $hosts = $presenceReport['by_name'][$nameKey] ?? [];
                 ?>
                 <tr>
-                    <td><?php echo h((string) ($row['vlan_name'] ?? '')); ?> <span class="muted" aria-hidden="true">&middot;</span> <?php echo usage_evidence_toggle_html(usage_evidence_toggle_href('vlans.php', ['status' => $statusFilter], (int) $row['id']), $nameKey); ?></td>
+                    <td><?php echo h((string) ($row['vlan_name'] ?? '')); ?></td>
                     <td>
                         <?php echo portal_badge($retired ? 'neutral' : 'success', $retired ? __t('vlans.status_retired') : __t('vlans.status_active')); ?>
                         <?php if ($retired) { ?><span class="muted nowrap"><?php echo h(portal_format_timestamp((string) $row['retired_at'])); ?></span><?php } ?>
                     </td>
+                    <td><?php echo usage_evidence_count_html($vlanUseCounts[$nameKey] ?? 0, usage_evidence_toggle_href('vlans.php', ['status' => $statusFilter], (int) $row['id']), $nameKey); ?></td>
                     <td>
                         <?php
                         // Full presence stays quiet (muted); partial presence is
@@ -133,7 +137,7 @@ layout_header(__t('vlans.title'), $user, 'vlans', 'packages', 'help-vlans');
                         $idMap = $presenceReport['ids'][$nameKey] ?? [];
                         $trunkHosts = $presenceReport['trunks'][$nameKey] ?? [];
                         if ($idMap === [] && $trunkHosts === []) {
-                            echo '<span class="muted">&mdash;</span>';
+                            echo portal_empty_value();
                         } elseif (count($idMap) > 1) {
                             ksort($idMap);
                             $parts = [];
@@ -164,14 +168,14 @@ layout_header(__t('vlans.title'), $user, 'vlans', 'packages', 'help-vlans');
                                     <button class="button button-danger" type="submit" data-confirm="<?php echo h(__t('vlans.confirm_delete', ['name' => (string) ($row['vlan_name'] ?? '')])); ?>"><?php echo h(__t('common.delete')); ?></button>
                                 </form>
                             <?php } else { ?>
-                                <span class="muted">&mdash;</span>
+                                <?php echo portal_empty_value(); ?>
                             <?php } ?>
                         </td>
                     <?php } ?>
                 </tr>
-                <?php if ($usageEvidence !== null && (int) $row['id'] === $usageId) { echo usage_evidence_expansion_row(usage_evidence_anchor($usageId), $canWrite ? 5 : 4, usage_evidence_section_html($usageEvidence, can('deploy.run', $user), true)); } ?>
+                <?php if ($usageEvidence !== null && (int) $row['id'] === $usageId) { echo usage_evidence_expansion_row(usage_evidence_anchor($usageId), $canWrite ? 6 : 5, usage_evidence_section_html($usageEvidence, can('deploy.run', $user), true)); } ?>
             <?php } ?>
-            <?php if ($rows === []) { ?><tr><td class="table-empty" colspan="<?php echo $canWrite ? 5 : 4; ?>"><?php echo portal_catalog_empty_state('vlans.php', $statusFilter, $allRows !== [], [
+            <?php if ($rows === []) { ?><tr><td class="table-empty" colspan="<?php echo $canWrite ? 6 : 5; ?>"><?php echo portal_catalog_empty_state('vlans.php', $statusFilter, $allRows !== [], [
                 'empty' => __t('vlans.empty_catalog'),
                 'empty_filtered' => __t('vlans.empty_filtered'),
                 'show_all' => __t('vlans.show_all'),

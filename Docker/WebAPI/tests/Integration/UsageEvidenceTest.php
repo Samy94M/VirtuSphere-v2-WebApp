@@ -90,6 +90,23 @@ final class UsageEvidenceTest extends TestCase
         self::assertEqualsCanonicalizing($counts, repo_os_vm_counts($this->db));
     }
 
+    /** R5/G26: the count column of the package and VLAN pages answers the number the section lists. */
+    public function testThePackageAndVlanCountersAnswerTheSameNumbersAsTheirDetails(): void
+    {
+        $f = $this->fixture();
+        $packageCounts = usage_evidence_package_vm_counts($this->db);
+        self::assertSame(usage_evidence_package($this->db, $f['pkg'])['groups']['direct']['total'], $packageCounts[$f['pkg']] ?? 0);
+        self::assertSame(2, $packageCounts[$f['pkg']] ?? null);
+        self::assertArrayNotHasKey($f['pkg_unused'], $packageCounts);
+
+        $vlanCounts = usage_evidence_vlan_use_counts($this->db);
+        $detail = usage_evidence_vlan($this->db, self::PREFIX . 'vlan');
+        // vm1 once (two adapters) plus mission_a's WDS port group; vm2's upper-case spelling is another name.
+        self::assertSame($detail['groups']['direct']['total'] + $detail['groups']['mission']['total'], $vlanCounts[self::PREFIX . 'vlan'] ?? 0);
+        self::assertSame(2, $vlanCounts[self::PREFIX . 'vlan'] ?? null);
+        self::assertSame(1, $vlanCounts[strtoupper(self::PREFIX . 'vlan')] ?? null);
+    }
+
     public function testAVlanCountsTheStoredValueOncePerVmAndTheWdsPortGroupSeparately(): void
     {
         $f = $this->fixture();

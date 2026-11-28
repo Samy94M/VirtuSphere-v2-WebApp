@@ -102,7 +102,7 @@ layout_header(__t('os.title'), $user, 'os', 'packages');
                 <tr>
                     <td><?php echo h($osName); ?></td>
                     <td><?php echo catalog_status_badge((string) ($row['os_status'] ?? '')); ?></td>
-                    <td><?php echo h((string) $usage); ?> <span class="muted" aria-hidden="true">&middot;</span> <?php echo usage_evidence_toggle_html(usage_evidence_toggle_href('os.php', ['status' => $statusFilter], (int) $row['id']), $osName); ?></td>
+                    <td><?php echo usage_evidence_count_html($usage, usage_evidence_toggle_href('os.php', ['status' => $statusFilter], (int) $row['id']), $osName); ?></td>
                     <td><?php echo h(portal_format_timestamp((string) ($row['retired_at'] ?? ''))); ?></td>
                     <?php if ($canWrite) { ?>
                         <td class="actions">

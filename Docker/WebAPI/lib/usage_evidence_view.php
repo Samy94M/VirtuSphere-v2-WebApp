@@ -66,7 +66,7 @@ function usage_evidence_expansion_row(string $anchorId, int $colspan, string $se
 function usage_evidence_disclosure_row(string $anchorId, int $colspan, string $name, string $sectionHtml): string
 {
     return '<tr class="row-usage" id="' . h($anchorId) . '"><td colspan="' . $colspan . '"><details>'
-        . '<summary class="button button-secondary" aria-label="' . h(__t('usage_evidence.link_label', ['name' => $name])) . '">'
+        . '<summary aria-label="' . h(__t('usage_evidence.link_label', ['name' => $name])) . '">'
         . h(__t('usage_evidence.link')) . '</summary>'
         . $sectionHtml . '</details></td></tr>';
 }
@@ -86,13 +86,21 @@ function usage_evidence_toggle_href(string $script, array $query, int $id): stri
 }
 
 /**
- * The link into the section. Its accessible name starts with the visible text,
- * so a screen reader hears the same words a sighted reader sees.
+ * The count cell of a catalog row (R5/G26): the number of uses is the link into
+ * the "Verwendet in" section, and a record nothing uses shows a plain 0. Each
+ * catalog used to put the link somewhere else (behind the count, in the name
+ * column, after the diagnostics link) and showed it at zero too, where the
+ * section could only say that it is empty. The accessible name contains the
+ * visible number (WCAG 2.5.3) and says which record it counts.
  */
-function usage_evidence_toggle_html(string $href, string $name): string
+function usage_evidence_count_html(int $count, string $href, string $name): string
 {
-    return '<a href="' . h($href) . '" aria-label="' . h(__t('usage_evidence.link_label', ['name' => $name])) . '">'
-        . h(__t('usage_evidence.link')) . '</a>';
+    if ($count <= 0) {
+        return '<span class="muted">0</span>';
+    }
+
+    return '<a href="' . h($href) . '" aria-label="' . h(__t('usage_evidence.count_label', ['name' => $name, 'count' => (string) $count])) . '">'
+        . h((string) $count) . '</a>';
 }
 
 /** @param array<string, mixed> $group */

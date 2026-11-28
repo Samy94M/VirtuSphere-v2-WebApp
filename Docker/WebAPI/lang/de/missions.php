@@ -39,7 +39,7 @@ return [
     'confirm_delete_template' => 'Vorlage :name löschen? Bereits daraus angelegte Missionen bleiben bestehen.',
     'empty_mission' => 'Noch keine Mission angelegt.',
     'empty_template' => 'Noch keine Vorlage angelegt.',
-    'empty_create_link' => 'Oben anlegen.',
+    'empty_create_link' => 'Zum Formular „Anlegen“.',
     'import_heading' => 'Mission importieren',
     'import_hint' => 'Stellt eine Mission aus einer JSON-Datei wieder her, die auf der Detailseite einer Mission über „Als JSON exportieren“ erstellt wurde. Der Import legt eine neue Mission mit allen enthaltenen VMs an; MAC-Adressen und MECM-IDs dieser VMs werden nie übernommen. Höchstgröße der Datei: :max.',
     'import_file_label' => 'Missions-Datei (JSON)',

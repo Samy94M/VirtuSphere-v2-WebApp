@@ -138,14 +138,23 @@
     // pointer, and the "checking" line moved it by 2 px. The block keeps the
     // largest height it has shown on this page, reserved before anything in it
     // changes; only a verdict longer than every earlier one moves the form, and
-    // then down, once. A resize starts over, because the height belongs to a
-    // layout width. Display only: the decision stays with the endpoint.
+    // then down, once. Only a new layout width starts over, because the height
+    // belongs to a width (VB3 V3): mobile browsers fire `resize` for the address
+    // bar while the page scrolls, with the width unchanged, and a reset there
+    // let the form jump again. Display only: the decision stays with the endpoint.
+    var reservedWidth = root.getBoundingClientRect().width;
+
     function holdPlace() {
         reservedHeight = Math.max(reservedHeight, Math.ceil(root.getBoundingClientRect().height));
         root.style.minHeight = reservedHeight + 'px';
     }
 
     window.addEventListener('resize', function () {
+        var width = root.getBoundingClientRect().width;
+        if (width === reservedWidth) {
+            return;
+        }
+        reservedWidth = width;
         reservedHeight = 0;
         root.style.minHeight = '';
     });

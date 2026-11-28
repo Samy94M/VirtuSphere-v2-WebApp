@@ -6,6 +6,7 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 2) . '/lib/vm_edit_modules.php';
+require_once dirname(__DIR__, 2) . '/lib/vm_edit_mode.php';
 
 /** Pins the VM editor's Etappe-14 request/render/helper split. */
 final class VmEditModuleContractTest extends TestCase
@@ -52,6 +53,8 @@ final class VmEditModuleContractTest extends TestCase
         'vm_edit_cpu_from_post',
         'vm_edit_submitted_values',
         'vm_edit_sticky_vm',
+        // R5/G32: every field error of the summary links its control.
+        'vm_edit_error_target_id',
         'vm_edit_location_inherit_label',
         'vm_edit_conflict_fields',
         'vm_edit_conflict_guest_label',
@@ -60,6 +63,11 @@ final class VmEditModuleContractTest extends TestCase
         'vm_edit_conflict_package_rows',
         'vm_edit_conflict_rows',
         'vm_edit_conflict',
+        // N1e: the editor mode, named once (lib/vm_edit_mode.php).
+        'vm_edit_mode',
+        'vm_edit_mode_has_record',
+        'vm_edit_shows',
+        'vm_edit_mode_known',
     ];
 
     public function testRegistryMatchesFilesystemInBothDirections(): void
@@ -118,9 +126,34 @@ final class VmEditModuleContractTest extends TestCase
     }
 
     /**
+     * N1e: the editor modules ask the named mode (lib/vm_edit_mode.php), never the
+     * raw id or the template flag. A new panel that writes `$vmId > 0` or
+     * `!$isTemplate` again would decide the mode a second time; derived over the
+     * module registry, so a new module is covered without editing this test.
+     */
+    public function testNoEditorModuleDecidesTheModeAgain(): void
+    {
+        $found = [];
+        foreach (VIRTUSPHERE_VM_EDIT_MODULES as $module) {
+            if ($module === 'lib/vm_edit_mode.php') {
+                continue;
+            }
+            foreach (file(dirname(__DIR__, 2) . '/' . $module) ?: [] as $number => $line) {
+                $code = preg_replace('~//.*$|^\s*\*.*$~', '', $line) ?? $line;
+                if (preg_match('/\$vmId\s*(>|<=|>=|===|!==)\s*0|!\s*\$isTemplate\b/', $code) === 1) {
+                    $found[] = $module . ':' . ($number + 1) . ': ' . trim($line);
+                }
+            }
+        }
+
+        self::assertSame([], $found, 'Ask vm_edit_shows() or $hasRecord instead.');
+    }
+
+    /**
      * VE1: the timeline links the chronicle, and vm_history_url() refuses an
      * unsaved VM (id 0). Unguarded, "VM hinzufügen" ended in the error renderer
-     * below the form. Every render call in lib/ must carry the saved-VM guard.
+     * below the form. Every render call in lib/ must carry the saved-VM guard:
+     * the editor part `history` (N1e), which exists only in modes with a record.
      */
     public function testTimelineRendersOnlyForASavedVm(): void
     {
@@ -135,8 +168,9 @@ final class VmEditModuleContractTest extends TestCase
 
         self::assertNotSame([], $calls);
         foreach ($calls as $where => $line) {
-            self::assertStringContainsString('if ($vmId > 0)', $line, $where);
+            self::assertStringContainsString("if (vm_edit_shows(\$editMode, 'history'))", $line, $where);
         }
+        self::assertFalse(vm_edit_shows(VIRTUSPHERE_VM_EDIT_MODE_NEW, 'history'));
     }
 
     /** @param list<string> $values @return list<string> */

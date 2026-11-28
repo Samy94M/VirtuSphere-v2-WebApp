@@ -39,7 +39,7 @@ return [
     'confirm_delete_template' => 'Delete template :name? Missions already created from it are kept.',
     'empty_mission' => 'No mission created yet.',
     'empty_template' => 'No template created yet.',
-    'empty_create_link' => 'Create one above.',
+    'empty_create_link' => 'Go to the create form.',
     'import_heading' => 'Import mission',
     'import_hint' => 'Restores a mission from a JSON file created on a mission\'s details page via "Export as JSON". The import creates a new mission with all contained VMs; MAC addresses and MECM IDs of those VMs are never carried over. Maximum file size: :max.',
     'import_file_label' => 'Mission file (JSON)',

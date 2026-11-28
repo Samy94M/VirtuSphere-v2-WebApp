@@ -102,9 +102,8 @@ layout_header(__t('package_report.list_heading'), $user, 'packages', 'packages')
                     <?php echo form_error_html('package_report_filter', $key, null, $error); ?>
                 </div>
             <?php } ?>
-            <div class="actions"><button class="button" type="submit"><?php echo h(__t('package_report.apply')); ?></button>
-                <a href="<?php echo h($todayUrl); ?>"><?php echo h(__t('package_report.today')); ?></a>
-                <a href="<?php echo h($resetUrl); ?>"><?php echo h(__t('package_report.reset')); ?></a></div>
+            <div class="actions"><?php echo portal_filter_buttons(__t('package_report.apply'), $resetUrl, __t('package_report.reset')); ?>
+                <a href="<?php echo h($todayUrl); ?>"><?php echo h(__t('package_report.today')); ?></a></div>
         </form>
         <?php if ($filter['scope'] !== 'package') { ?>
             <form method="get" action="package_reports.php" class="inline-form">

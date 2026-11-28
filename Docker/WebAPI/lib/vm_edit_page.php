@@ -21,30 +21,35 @@ if ($mission === null) {
     redirect_to($overviewReturnUrl ?? portal_work_context_mission_list_url($workContext));
 }
 $isTemplate = mission_name_is_template((string) $mission['mission_name']);
+// N1e: the editor's mode, named once (lib/vm_edit_mode.php). Every part below asks
+// $hasRecord or vm_edit_shows() instead of repeating $vmId > 0 [&& !$isTemplate].
+$editMode = vm_edit_mode($vmId, $isTemplate);
+$hasRecord = vm_edit_mode_has_record($editMode);
 if (!isset($workContext['work_list_type'])) {
     $workContext = portal_work_context(array_merge($workContext, [
         'work_list_type' => $isTemplate ? 'templates' : 'missions',
     ]));
 }
 
-$vm = $vmId > 0 ? repo_get_vm_bundle($connection, $vmId) : null;
-if ($vmId > 0 && ($vm === null || (int) $vm['mission_id'] !== $missionId)) {
+$vm = $hasRecord ? repo_get_vm_bundle($connection, $vmId) : null;
+if ($hasRecord && ($vm === null || (int) $vm['mission_id'] !== $missionId)) {
     flash_set('error', __t('portal.vm_not_found'));
     redirect_to($overviewReturnUrl ?? portal_work_context_vm_list_url($missionId, $workContext));
 }
-$vmListUrl = portal_work_context_vm_list_url($missionId, $workContext, $vmId > 0 ? $vmId : null);
-$backUrl = vm_overview_return_url($workContext, $vmId > 0 ? $vmId : null) ?? $vmListUrl;
+$vmListUrl = portal_work_context_vm_list_url($missionId, $workContext, $hasRecord ? $vmId : null);
+$backUrl = vm_overview_return_url($workContext, $hasRecord ? $vmId : null) ?? $vmListUrl;
 $backLabel = $overviewReturnUrl !== null
     ? vm_overview_back_label($workContext['work_ov_filter'] ?? '')
     : __t('vm_edit.back_to_vms');
 $missionDetailsUrl = mission_details_url($missionId, $workContext);
-$vmEditorUrl = $vmId > 0
+$vmEditorUrl = $hasRecord
     ? vm_edit_url($missionId, $vmId, null, $workContext)
     : portal_work_context_append_url('vm_edit.php?mission_id=' . $missionId, $workContext);
 
 $clientEvents = [];
 $packageRuns = [];
-if ($vmId > 0 && !$isTemplate) {
+// Client events and package runs exist only for a machine of a real mission.
+if (vm_edit_shows($editMode, 'package_reports')) {
     $clientEvents = repo_client_events_for_vm($connection, $vmId, 20);
     $packageRuns = repo_package_runs_for_vm($connection, $vmId);
 }
@@ -53,7 +58,7 @@ if ($vmId > 0 && !$isTemplate) {
 // the page explains. The live poll reads the same view (lib/vm_edit_live.php).
 $statusView = null;
 $timelineJobs = [];
-if ($vmId > 0 && !$isTemplate) {
+if (vm_edit_shows($editMode, 'status')) {
     $statusView = vm_edit_status_view($connection, (array) $vm);
     $timelineJobs = repo_vm_timeline_jobs($connection, $vmId);
 }
@@ -70,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // F5: "continue with my input" adopts the version the comparison showed and
     // saves nothing; only the next ordinary save writes. Never a save fallback.
-    $continueVersion = $vmId > 0 ? edit_conflict_continue_version($_POST) : null;
+    $continueVersion = $hasRecord ? edit_conflict_continue_version($_POST) : null;
     if ($continueVersion !== null) {
         $vm = vm_edit_sticky_vm($vm ?? [], $_POST, $mission);
         if ($continueVersion !== '') {
@@ -85,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $connection,
                 $missionId,
                 $vmId,
-                $vmId > 0 ? (array) $vm : [],
+                $hasRecord ? (array) $vm : [],
                 $isTemplate,
                 $vmData,
                 vm_parse_interfaces(is_array($_POST['interfaces'] ?? null) ? $_POST['interfaces'] : [], $mission),
@@ -123,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $vm = vm_edit_sticky_vm($vm ?? [], $_POST, $mission);
         }
     }
-    if ($vmId > 0) {
+    if ($hasRecord) {
         $editConflict = vm_edit_conflict($connection, $vmId, $mission, $_POST, (string) ($vm['edit_version'] ?? ''), $continueVersion !== null);
         if ($editConflict !== null && $editConflict['mode'] === VIRTUSPHERE_EDIT_CONFLICT_MODE_CONFLICT && $error === '') {
             // A continue whose shown version went stale meanwhile: say so like a refused save.
@@ -144,9 +149,9 @@ $oses = repo_os_for_picker($connection, (string) ($vm['vm_os'] ?? ''));
 // already stores stays selectable via the per-row unknown option (E4b).
 $vlans = repo_active_vlans($connection);
 $packages = repo_packages_for_picker($connection, $selectedPackages);
-$packageUpgradeHints = $vmId > 0 ? repo_vm_package_upgrade_hints($connection, $vmId) : [];
+$packageUpgradeHints = $hasRecord ? repo_vm_package_upgrade_hints($connection, $vmId) : [];
 // The transition history (B11 rest): nine writers had no reader until Etappe 8.
-$statusEvents = $vmId > 0 ? repo_vm_status_events($connection, $vmId) : [];
+$statusEvents = $hasRecord ? repo_vm_status_events($connection, $vmId) : [];
 $timeline = virtusphere_vm_timeline($statusEvents, $timelineJobs, $packageRuns, $clientEvents);
 // Location overrides: empty means "inherit from the mission" (ansible_effective_*).
 // The mission value is only shown, never prefilled: a prefill would be saved back
@@ -193,6 +198,6 @@ $liveUrl = $liveRegions !== null
 // of browser tabs said nothing about which machine each one held. Adding has no
 // name yet and stays generic.
 $editedVmName = trim((string) ($vm['vm_name'] ?? ''));
-$title = $vmId > 0 && $editedVmName !== ''
+$title = $hasRecord && $editedVmName !== ''
     ? __t('vm_edit.title_edit') . ': ' . $editedVmName
-    : ($vmId > 0 ? __t('vm_edit.title_edit') : __t('vm_edit.title_add'));
+    : ($hasRecord ? __t('vm_edit.title_edit') : __t('vm_edit.title_add'));

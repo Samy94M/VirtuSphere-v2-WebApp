@@ -25,7 +25,7 @@ require_once __DIR__ . '/deploy_late_start.php';
                     <?php } ?>
                 </select>
             </label>
-            <button class="button button-secondary" type="submit"><?php echo h(__t('deploy.apply')); ?></button>
+            <?php echo portal_filter_buttons(__t('deploy.apply')); ?>
         </form>
     </div>
     <div class="table-wrap" tabindex="0"><table>

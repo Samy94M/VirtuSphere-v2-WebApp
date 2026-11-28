@@ -245,6 +245,14 @@
     background: var(--surface-muted);
 }
 
+/* R5/G31: inside a row every line runs to the row's width. The reading measure
+   of panels.css (78ch) caught only the muted introductions, such as the one
+   under the autoimporter's distribution heading, so that one paragraph wrapped
+   at about 650px while the notes and facts around it ran on. */
+.panel .status-row p.muted {
+    max-width: none;
+}
+
 /* The row's identity line: name, traffic light, and whatever short note belongs
    to the state itself. No justify-content, because with space-between the head
    pushed a two-item line apart and a three-item line into thirds, so the same

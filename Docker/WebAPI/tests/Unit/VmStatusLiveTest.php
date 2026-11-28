@@ -225,7 +225,7 @@ final class VmStatusLiveTest extends TestCase
         self::assertSame(['phase', 'finding', 'since', 'mecm'], array_keys($cells));
         self::assertSame(vm_phase_cell($vm, $phase), $cells['phase']);
         self::assertSame('&mdash;', $cells['finding']);
-        self::assertSame('&mdash;', $cells['since'], 'no finding with a clock, no time');
+        self::assertSame(portal_empty_value(), $cells['since'], 'no finding with a clock, no time');
         self::assertSame(
             mecm_sync_badge(VIRTUSPHERE_MECM_SYNC_PENDING) . ' <span class="muted">' . h(mecm_updated_display(1)) . '</span>',
             $cells['mecm'],
