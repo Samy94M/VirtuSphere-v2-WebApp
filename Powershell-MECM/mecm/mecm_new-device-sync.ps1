@@ -52,7 +52,9 @@ try {
 }
 
 # Skript-Version fuer den Run-Report (script_version, <=32 Zeichen).
-$SCRIPT_VERSION = 'device-sync/2.1'
+# 2.2 (TS1-K8): sendet reportUnownedMemberships und klaert Eintraege geloeschter
+# VMs ohne bestaetigtes Add aus der gelesenen MECM-Mitgliedschaft.
+$SCRIPT_VERSION = 'device-sync/2.2'
 # Build und Dateisatz aus manifest.json des Installers an die Kennung haengen
 # ("+<Commit>", "-abw" bei abweichender Datei); schreibt eine Logzeile.
 $SCRIPT_VERSION = Resolve-VsReportedScriptVersion -BaseVersion $SCRIPT_VERSION -InstallDir $PSScriptRoot
@@ -183,7 +185,13 @@ function Clear-VsUncertainJournalEntries {
 
         if ($decision.Action -eq 'clear') {
             $clearedIds.Add([string]$entry.operation_id)
-            $clearanceLines.Add([pscustomobject]@{ Level = [string]$decision.Level; Message = ('Journaleintrag aus gelesener Mitgliedschaft geklaert: ' + $fields) })
+            $clearedMessage = 'Journaleintrag aus gelesener Mitgliedschaft geklaert: ' + $fields
+            # TS1-K8: the rule stays without provenance (preserve_manual); this
+            # run reports it with reportUnownedMemberships, the editor shows it.
+            if ([string]$decision.Outcome -eq 'add_present_unowned') {
+                $clearedMessage += ' - Regel bleibt ohne Provenienz; das Portal zeigt sie im VM-Editor unter "Nicht verwaltete Mitgliedschaften", dort laesst sie sich uebernehmen.'
+            }
+            $clearanceLines.Add([pscustomobject]@{ Level = [string]$decision.Level; Message = $clearedMessage })
             continue
         }
         # keep_blocked: the entry stays; the replay loop marks it uncertain.
@@ -235,6 +243,84 @@ function Remove-VsUnknownVmJournalEntries {
     return $entries.Count
 }
 
+# TS1-K8: one membership read of the orphan pass through the reader the caller
+# hands in (the device sync opens the MECM site lazily there, because an idle
+# run has not opened it). Anything but present or absent, a throw included, is
+# unknown: an unreadable state never clears anything.
+function Read-VsOrphanMembershipState {
+    param(
+        [Parameter(Mandatory)][scriptblock]$Reader,
+        [Parameter(Mandatory)][string]$CollectionId,
+        [Parameter(Mandatory)][string]$ResourceId
+    )
+    $state = 'unknown'
+    try {
+        $state = [string](& $Reader $CollectionId $ResourceId)
+    } catch {
+        $state = 'unknown'
+        Write-Debug $_
+    }
+    if ($state -notin @('present', 'absent')) { $state = 'unknown' }
+    return $state
+}
+
+# TS1-K8 (ADR-0034 Amendment 11, user decision 28.11.2026 "Aus MECM lesen"):
+# clears the journal entries of a VM outside getDeviceList from the membership
+# actually read in MECM, for the entry's own CollectionID and ResourceID.
+#  - absent: nothing in MECM carries the entry any more; it is cleared.
+#  - present: the rule exists. It stays, the WARN line names the manual step;
+#    VirtuSphere never removes a rule on its own, and presence claims nothing.
+#  - unknown: the entry and every later one of the VM stay; the next pass reads
+#    again.
+# All cleared entries leave the journal in ONE replacement; the lines are
+# written after it succeeded. Never reports to the portal, never writes MECM.
+function Clear-VsOrphanJournalEntriesFromMecm {
+    param(
+        [Parameter(Mandatory)][int]$VmId,
+        [array]$Entries = @(),
+        [Parameter(Mandatory)][string]$JournalPath,
+        [Parameter(Mandatory)][scriptblock]$ReadMembership,
+        [string]$Context = '-',
+        [Parameter(Mandatory)][ValidateSet('no_confirmed_add', 'resource_check', 'portal_409')][string]$Trigger
+    )
+    $clearedIds = New-Object System.Collections.Generic.List[string]
+    $lines = New-Object System.Collections.Generic.List[object]
+    $kept = 0
+    $unreadable = $false
+    foreach ($entry in @($Entries)) {
+        if ($null -eq $entry) { continue }
+        $operationText = [string]$entry.operation_id
+        if ($operationText.Length -gt 12) { $operationText = $operationText.Substring(0, 12) }
+        $reasonText = if ([string]::IsNullOrWhiteSpace([string]$entry.reason)) { '-' } else { [string]$entry.reason }
+        $fields = 'vm={0} operation={1} aktion={2} collection={3} ({4}) zustand={5} grund={6} revision={7} resource={8} anlass={9}' -f `
+            $VmId, $operationText, [string]$entry.change, [string]$entry.collection_name, [string]$entry.collection_id, [string]$entry.state, $reasonText, [string]$entry.rollout_revision, [string]$entry.resource_id, $Trigger
+        if ($unreadable) {
+            $kept++
+            continue
+        }
+        $state = Read-VsOrphanMembershipState -Reader $ReadMembership -CollectionId ([string]$entry.collection_id) -ResourceId ([string]$entry.resource_id)
+        if ($state -eq 'absent') {
+            $clearedIds.Add([string]$entry.operation_id)
+            $lines.Add([pscustomobject]@{ Level = 'INFO'; Message = ('Journaleintrag einer VM ausserhalb der Geraeteliste aus MECM geklaert, keine Regel vorhanden: ' + $fields) })
+            continue
+        }
+        $kept++
+        if ($state -eq 'present') {
+            $lines.Add([pscustomobject]@{ Level = 'WARN'; Message = ('Journaleintrag einer VM ausserhalb der Geraeteliste bleibt, Regel in MECM vorhanden: {0} journal={1} - VirtuSphere entfernt die Regel nie selbst. Handgriff: Zuordnung in der MECM-Konsole pruefen und, wenn sie nicht mehr gebraucht wird, dort entfernen; der naechste Durchgang klaert den Eintrag dann.' -f $fields, $JournalPath) })
+            continue
+        }
+        $unreadable = $true
+        $lines.Add([pscustomobject]@{ Level = 'WARN'; Message = ('Mitgliedschaft fuer einen Journaleintrag einer VM ausserhalb der Geraeteliste nicht lesbar; Eintraege bleiben, der naechste Durchgang liest erneut: ' + $fields) })
+    }
+    if ($clearedIds.Count -gt 0) {
+        Remove-VsMembershipJournalEntries -Path $JournalPath -OperationIds $clearedIds.ToArray()
+    }
+    foreach ($line in $lines) {
+        Write-VsLog -Level $line.Level -Context $Context -Message $line.Message
+    }
+    return [pscustomobject]@{ Cleared = $clearedIds.Count; Kept = $kept; Unreadable = $unreadable }
+}
+
 # TS1-K7: journal entries of VMs that getDeviceList no longer lists. Without
 # this pass nothing reads them again (the replay runs per listed VM), and a
 # deleted VM's entries would fill the journal up to its bounds (1000 entries,
@@ -257,15 +343,29 @@ function Remove-VsUnknownVmJournalEntries {
 # Bounded: at most MaxVms VMs per pass, continuing after AfterVmId, so a VM that
 # always answers 409 cannot starve the others. The caller throttles the pass and
 # counts a pass that failed on the journal as a data warning of the run.
+#
+# TS1-K8 (ADR-0034 Amendment 11), only with -ReadMembership (MECM reader):
+#  - a VM without a confirmed add is cleared from MECM
+#    (Clear-VsOrphanJournalEntriesFromMecm, `no_confirmed_add`) instead of only
+#    being named;
+#  - before a confirmed add is reported, the rule is read for the entry's exact
+#    CollectionID and ResourceID. For a VM off the device list the pass knows no
+#    current ResourceID, so this read is the ResourceID check: present reports as
+#    before, absent reports nothing and clears from MECM (`resource_check`),
+#    unknown keeps everything and ends the pass;
+#  - a 409 (the entry's revision is no longer the VM's, a lasting state) clears
+#    the VM's entries from MECM (`portal_409`) instead of asking again forever.
+# Without the reader the pass behaves exactly as in TS1-K7.
 function Invoke-VsOrphanJournalReplay {
     param(
         [Parameter(Mandatory)]$Config,
         [Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$QueuedVmIds,
         [Parameter(Mandatory)][string]$JournalPath,
         [ValidateRange(1, 100)][int]$MaxVms = 5,
-        [int]$AfterVmId = 0
+        [int]$AfterVmId = 0,
+        [scriptblock]$ReadMembership = $null
     )
-    $result = [pscustomobject]@{ Probed = 0; Acknowledged = 0; Removed = 0; Kept = 0; LastVmId = $AfterVmId }
+    $result = [pscustomobject]@{ Probed = 0; Acknowledged = 0; Removed = 0; Kept = 0; Cleared = 0; LastVmId = $AfterVmId }
     $journal = Read-VsMembershipJournal -Path $JournalPath
     $byVm = @{}
     foreach ($entry in @($journal.entries)) {
@@ -284,9 +384,34 @@ function Invoke-VsOrphanJournalReplay {
         $context = 'VM {0}' -f $vmId
         $probe = @($entries | Where-Object { [string]$_.state -eq 'remote_confirmed' -and [string]$_.change -eq 'added' })[0]
         if ($null -eq $probe) {
+            if ($null -ne $ReadMembership) {
+                $clearance = Clear-VsOrphanJournalEntriesFromMecm -VmId $vmId -Entries $entries -JournalPath $JournalPath -ReadMembership $ReadMembership -Context $context -Trigger 'no_confirmed_add'
+                $result.Cleared += $clearance.Cleared
+                if ($clearance.Kept -gt 0) { $result.Kept++ }
+                if ($clearance.Unreadable) { break }
+                continue
+            }
             $result.Kept++
             Write-VsLog -Level WARN -Context $context -Message ("Journal haelt {0} Eintrag/Eintraege einer VM ausserhalb der Geraeteliste ohne bestaetigtes Add; kein Replay moeglich, Eintraege bleiben (Zustaende: {1})." -f $entries.Count, ((@($entries | ForEach-Object { [string]$_.state + '/' + [string]$_.change }) | Sort-Object -Unique) -join ','))
             continue
+        }
+        if ($null -ne $ReadMembership) {
+            $probeState = Read-VsOrphanMembershipState -Reader $ReadMembership -CollectionId ([string]$probe.collection_id) -ResourceId ([string]$probe.resource_id)
+            if ($probeState -eq 'unknown') {
+                $result.Kept++
+                Write-VsLog -Level WARN -Context $context -Message ("Bestaetigtes Add einer VM ausserhalb der Geraeteliste nicht gemeldet: Mitgliedschaft in MECM nicht lesbar (collection={0} ({1}) resource={2}); Eintraege bleiben, der naechste Durchgang liest erneut." -f [string]$probe.collection_name, [string]$probe.collection_id, [string]$probe.resource_id)
+                break
+            }
+            if ($probeState -eq 'absent') {
+                # The confirmed add no longer holds on that exact device: no
+                # report, which would give the portal provenance for a rule
+                # that is gone. The entries are cleared from what MECM holds.
+                $clearance = Clear-VsOrphanJournalEntriesFromMecm -VmId $vmId -Entries $entries -JournalPath $JournalPath -ReadMembership $ReadMembership -Context $context -Trigger 'resource_check'
+                $result.Cleared += $clearance.Cleared
+                if ($clearance.Kept -gt 0) { $result.Kept++ }
+                if ($clearance.Unreadable) { break }
+                continue
+            }
         }
         $result.Probed++
         try {
@@ -315,6 +440,18 @@ function Invoke-VsOrphanJournalReplay {
             $replayError = $_
             if (Test-VsPortalUnknownVm -ErrorRecord $replayError) {
                 $result.Removed += (Remove-VsUnknownVmJournalEntries -VmId $vmId -JournalPath $JournalPath -Context $context -Trigger 'replay_unlisted_vm')
+                continue
+            }
+            if ($null -ne $ReadMembership -and (Get-VsErrorStatusCode -ErrorRecord $replayError) -eq 409) {
+                # A lasting 409: the entries belong to an older revision of this
+                # VM and would be refused on every pass. They are cleared from
+                # what MECM holds; a rule that exists keeps its entry and names
+                # the manual step.
+                Write-VsLog -Level WARN -Context $context -Message ("Journaleintrag einer VM ausserhalb der Geraeteliste vom Portal mit 409 abgelehnt (Revision {0} nicht mehr aktuell); Eintraege werden aus MECM geklaert: {1}" -f [string]$probe.rollout_revision, (Get-VsErrorDetail -ErrorRecord $replayError))
+                $clearance = Clear-VsOrphanJournalEntriesFromMecm -VmId $vmId -Entries $entries -JournalPath $JournalPath -ReadMembership $ReadMembership -Context $context -Trigger 'portal_409'
+                $result.Cleared += $clearance.Cleared
+                if ($clearance.Kept -gt 0) { $result.Kept++ }
+                if ($clearance.Unreadable) { break }
                 continue
             }
             $result.Kept++
@@ -596,6 +733,15 @@ $script:VsOrphanJournalSweepSeconds = 3600
 $script:VsOrphanJournalSweepMaxVms = 5
 $script:VsOrphanJournalSweepDue = [datetime]::MinValue
 $script:VsOrphanJournalSweepCursor = 0
+# TS1-K8: the pass reads MECM only when it has an entry to clear. An idle run has
+# not opened the MECM site yet, so the reader opens it here like the scan does;
+# without a site every read is unknown and nothing is cleared.
+$script:VsOrphanMembershipReader = {
+    param([string]$CollectionId, [string]$ResourceId)
+    if (-not $script:siteCode) { $script:siteCode = Initialize-VsCmSite -Config $script:config }
+    if (-not $script:siteCode) { return 'unknown' }
+    return [string](Get-VsDirectMembershipState -CollectionId $CollectionId -ResourceId $ResourceId).State
+}
 
 while ($true) {
     $loop++
@@ -627,6 +773,9 @@ while ($true) {
     # am Ende eines Durchgangs ohne Ausnahme wahr.
     $deviceCauses = New-VsDeviceCauseSet
     $deviceCausesComplete = $false
+    # TS1-K8: per VM whose membership this run read completely, the probed
+    # collections and the rules without provenance among them (display only).
+    $unownedObservations = New-Object System.Collections.Generic.List[object]
 
     try {
         # --- VirtuSphere-Geraeteliste laden --------------------------------
@@ -666,7 +815,7 @@ while ($true) {
             $script:VsOrphanJournalSweepDue = $scanStart.AddSeconds($script:VsOrphanJournalSweepSeconds)
             try {
                 $orphanSweep = Invoke-VsOrphanJournalReplay -Config $config -QueuedVmIds $queuedDeviceIds -JournalPath $membershipJournalPath `
-                    -MaxVms $script:VsOrphanJournalSweepMaxVms -AfterVmId $script:VsOrphanJournalSweepCursor
+                    -MaxVms $script:VsOrphanJournalSweepMaxVms -AfterVmId $script:VsOrphanJournalSweepCursor -ReadMembership $script:VsOrphanMembershipReader
                 $script:VsOrphanJournalSweepCursor = [int]$orphanSweep.LastVmId
             } catch {
                 $dataWarnings++
@@ -1156,6 +1305,7 @@ while ($true) {
                 $targetsSkipped = 0
 
                 $present = @()
+                $probedCollectionIds = New-Object System.Collections.Generic.List[string]
                 $membershipReadUnknown = $false
                 $membershipReadCause = 'membership_query_failed'
                 foreach ($target in $desired) {
@@ -1179,6 +1329,7 @@ while ($true) {
                         Write-VsDeviceLog -Level ERROR -Context $deviceName -Message ("Mitgliedschaft in Collection '{0}' ist wegen Providerfehler unbekannt; keine Aenderung ausgefuehrt." -f $target.name)
                         break
                     }
+                    $probedCollectionIds.Add($collectionId)
                     if ($membership.State -eq 'present') { $present += @{ collection_id = $collectionId; collection_name = [string]$target.name } }
                 }
                 if (-not $membershipReadUnknown) { foreach ($ownedRule in $ownedRules) {
@@ -1189,6 +1340,7 @@ while ($true) {
                         Write-VsDeviceLog -Level ERROR -Context $deviceName -Message ("Eigene Mitgliedschaft in Collection '{0}' ist wegen Providerfehler unbekannt; keine Aenderung und kein Provenienzrueckzug ausgefuehrt." -f $ownedRule.collection_name)
                         break
                     }
+                    $probedCollectionIds.Add([string]$ownedRule.collection_id)
                     if ($membership.State -eq 'present') { $present += @{ collection_id = [string]$ownedRule.collection_id; collection_name = [string]$ownedRule.collection_name } }
                 } }
                 if ($membershipReadUnknown) {
@@ -1198,6 +1350,12 @@ while ($true) {
                 }
 
                 $plan = Get-VsMembershipPlan -Desired $desired -Owned $ownedRules -Present $present
+                # TS1-K8 (ADR-0034 Amendment 11): the complete read of this VM
+                # goes to the portal's display, sent once at the end of the run.
+                # Present without provenance stays preserve_manual; nothing here
+                # claims or changes ownership.
+                $unownedObservation = New-VsUnownedObservation -VmId $device.id -RolloutRevision $rolloutRevision -Plan $plan -ProbedIds $probedCollectionIds.ToArray() -Desired $desired.ToArray()
+                if ($null -ne $unownedObservation) { $unownedObservations.Add($unownedObservation) }
                 # Validate the complete known operation shape before the first
                 # remote membership write. The PHP endpoint stays strict; a
                 # malformed removal must not discard otherwise valid additions
@@ -1473,6 +1631,9 @@ while ($true) {
     # Die Funktion wirft nie und aendert weder outcome noch Zaehler; ein altes
     # Portal (400/404/413) laesst den Versand 15 Minuten ruhen.
     [void](Send-VsDeviceCauseReport -Config $config -RunId $runId -Complete $deviceCausesComplete -DeviceCauses $deviceCauses)
+    # Rules without provenance (TS1-K8): same place and the same promise, it
+    # never throws and changes neither outcome, counters, causes nor journal.
+    [void](Send-VsUnownedReport -Config $config -RunId $runId -Entries $unownedObservations.ToArray())
 
     if ($loop % 100 -eq 0) { [System.GC]::Collect() }
     Start-Sleep -Seconds $sleepSeconds

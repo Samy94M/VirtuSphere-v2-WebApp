@@ -24,7 +24,9 @@ BeforeAll {
     }
     $script:UnknownVmRemoveFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Remove-VsUnknownVmJournalEntries'
     $script:OrphanReplayFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Invoke-VsOrphanJournalReplay'
-    foreach ($function in @($script:UnknownVmRemoveFunction, $script:OrphanReplayFunction)) {
+    $script:OrphanReadFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Read-VsOrphanMembershipState'
+    $script:OrphanClearFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Clear-VsOrphanJournalEntriesFromMecm'
+    foreach ($function in @($script:UnknownVmRemoveFunction, $script:OrphanReplayFunction, $script:OrphanReadFunction, $script:OrphanClearFunction)) {
         if ($function) { . ([scriptblock]::Create($function.Extent.Text)) }
     }
 
@@ -55,10 +57,26 @@ BeforeAll {
     # Runs the production orphan pass against a real journal on TestDrive.
     # Answers: VM id -> object (returned) or ErrorRecord (thrown). Every API call
     # is recorded with its body; every log line with its level.
+    # Membership: $null runs the pass without a MECM reader (TS1-K7 behaviour);
+    # a hashtable '<collection>|<resource>' -> present|absent|unknown|throw runs
+    # it with one (TS1-K8). Every read is recorded.
     function Invoke-K7OrphanPass {
-        param([string]$Path, [hashtable]$Answers = @{}, [string[]]$Queued = @(), [int]$MaxVms = 5, [int]$AfterVmId = 0)
+        param([string]$Path, [hashtable]$Answers = @{}, [string[]]$Queued = @(), [int]$MaxVms = 5, [int]$AfterVmId = 0, [hashtable]$Membership = $null)
         & {
-            param($k7Path, $k7Answers, $k7Queued, $k7Max, $k7After)
+            param($k7Path, $k7Answers, $k7Queued, $k7Max, $k7After, $k7Membership)
+            $k7Reads = New-Object System.Collections.Generic.List[string]
+            $k7Reader = $null
+            if ($null -ne $k7Membership) {
+                $k7Reader = {
+                    param([string]$CollectionId, [string]$ResourceId)
+                    $key = '{0}|{1}' -f $CollectionId, $ResourceId
+                    [void]$k7Reads.Add($key)
+                    $state = $k7Membership[$key]
+                    if ($state -eq 'throw') { throw 'provider down' }
+                    if ($null -eq $state) { return 'absent' }
+                    return $state
+                }.GetNewClosure()
+            }
             $k7Calls = New-Object System.Collections.Generic.List[object]
             $k7Logs = New-Object System.Collections.Generic.List[object]
             function Invoke-VsApi {
@@ -72,9 +90,9 @@ BeforeAll {
             function Write-VsLog { param($Level = 'INFO', $Context, $Message) [void]$k7Logs.Add([pscustomobject]@{ Level = $Level; Context = $Context; Message = $Message }) }
             $queuedIds = @{}
             foreach ($id in @($k7Queued)) { $queuedIds[[string]$id] = $true }
-            $k7Result = Invoke-VsOrphanJournalReplay -Config @{} -QueuedVmIds $queuedIds -JournalPath $k7Path -MaxVms $k7Max -AfterVmId $k7After
-            [pscustomobject]@{ result = $k7Result; calls = $k7Calls.ToArray(); logs = $k7Logs.ToArray() }
-        } $Path $Answers $Queued $MaxVms $AfterVmId
+            $k7Result = Invoke-VsOrphanJournalReplay -Config @{} -QueuedVmIds $queuedIds -JournalPath $k7Path -MaxVms $k7Max -AfterVmId $k7After -ReadMembership $k7Reader
+            [pscustomobject]@{ result = $k7Result; calls = $k7Calls.ToArray(); logs = $k7Logs.ToArray(); reads = $k7Reads.ToArray() }
+        } $Path $Answers $Queued $MaxVms $AfterVmId $Membership
     }
 }
 
@@ -389,5 +407,136 @@ Describe 'Journal entries of VMs outside getDeviceList (Invoke-VsOrphanJournalRe
         $throttle.Clauses[0].Item2.Extent.Text | Should -Match '\$script:VsOrphanJournalSweepDue = \$scanStart\.AddSeconds\(\$script:VsOrphanJournalSweepSeconds\)[\s\S]*try'
         $script:DeviceSyncSource | Should -Match '\$script:VsOrphanJournalSweepSeconds = 3600'
         $script:DeviceSyncSource | Should -Match '\$script:VsOrphanJournalSweepMaxVms = 5'
+    }
+}
+
+# TS1-K8 (ADR-0034 Amendment 11, user decision 28.11.2026 "Aus MECM lesen"): the
+# orphan pass with a MECM reader clears from the membership actually read and
+# never removes a rule. Same production functions, same real journal.
+Describe 'Orphan pass reads MECM (TS1-K8)' {
+    BeforeEach {
+        $script:Path = New-K7JournalPath
+    }
+
+    It 'clears every entry without a rule of a VM without a confirmed add, in ONE replacement, and asks the portal nothing' {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001' -State 'uncertain' -Reason 'remote_add_not_confirmed')
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100002' -State 'intent')
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100003' -Change 'removed')
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Membership @{}
+
+        @($pass.calls).Count | Should -Be 0
+        @($pass.reads) | Should -Be @('VS100001|9001', 'VS100002|9001', 'VS100003|9001') -Because 'the entry''s own CollectionID and ResourceID are read'
+        $pass.result.Cleared | Should -Be 3
+        $pass.result.Kept | Should -Be 0
+        @(Get-VsMembershipJournalEntriesForVm -Path $script:Path -VmId 21).Count | Should -Be 0
+        @($pass.logs | Where-Object { $_.Level -eq 'INFO' -and $_.Message -match '^Journaleintrag einer VM ausserhalb der Geraeteliste aus MECM geklaert, keine Regel vorhanden: vm=21 .* anlass=no_confirmed_add$' }).Count | Should -Be 3
+    }
+
+    It 'keeps an entry whose rule exists, names the manual step, and never removes the rule' {
+        $kept = Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001' -State 'uncertain'
+        $gone = Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100002' -State 'intent'
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Membership @{ 'VS100001|9001' = 'present' }
+
+        $left = @(Get-VsMembershipJournalEntriesForVm -Path $script:Path -VmId 21 | ForEach-Object { $_.operation_id })
+        $left | Should -Contain $kept.operation_id
+        $left | Should -Not -Contain $gone.operation_id
+        $pass.result.Kept | Should -Be 1
+        $warn = @($pass.logs | Where-Object { $_.Level -eq 'WARN' -and $_.Message -match 'bleibt, Regel in MECM vorhanden' })
+        $warn.Count | Should -Be 1
+        $warn[0].Message | Should -Match 'VirtuSphere entfernt die Regel nie selbst\. Handgriff: '
+    }
+
+    It 'changes nothing and ends the pass when the membership cannot be read (<Name>)' -ForEach @(
+        @{ Name = 'unknown'; State = 'unknown' }
+        @{ Name = 'reader throws'; State = 'throw' }
+    ) {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001' -State 'uncertain')
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100002' -State 'intent')
+        [void](Add-K7Entry -Path $script:Path -VmId 22 -CollectionId 'VS100001' -State 'intent')
+        $before = [IO.File]::ReadAllBytes($script:Path)
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Membership @{ 'VS100001|9001' = $State }
+
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($script:Path)) | Should -BeExactly ([Convert]::ToBase64String($before))
+        @($pass.reads) | Should -Be @('VS100001|9001') -Because 'nothing after an unreadable state is read, VM 22 waits for the next pass'
+        $pass.result.Cleared | Should -Be 0
+    }
+
+    It 'reports a confirmed add only after its rule was read present on the entry''s ResourceID' {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001' -ResourceId '9001')
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Membership @{ 'VS100001|9001' = 'present' }
+        @($pass.reads) | Should -Be @('VS100001|9001')
+        @($pass.calls).Count | Should -Be 1
+        $pass.result.Acknowledged | Should -Be 1
+    }
+
+    It 'never reports a confirmed add whose rule is gone, and clears it from MECM (ResourceID check)' {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001')
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100002' -State 'uncertain')
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Membership @{ 'VS100002|9001' = 'present' }
+
+        @($pass.calls).Count | Should -Be 0
+        $pass.result.Cleared | Should -Be 1
+        $pass.result.Kept | Should -Be 1
+        @(Get-VsMembershipJournalEntriesForVm -Path $script:Path -VmId 21 | ForEach-Object { $_.collection_id }) | Should -Be @('VS100002')
+        @($pass.logs | Where-Object { $_.Message -match 'anlass=resource_check' }).Count | Should -Be 2
+    }
+
+    It 'does not report and ends the pass when the confirmed add cannot be read' {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001')
+        [void](Add-K7Entry -Path $script:Path -VmId 22 -CollectionId 'VS100001' -ResourceId '9002')
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Membership @{ 'VS100001|9001' = 'unknown' }
+        @($pass.calls).Count | Should -Be 0
+        @($pass.reads) | Should -Be @('VS100001|9001')
+        @(Get-VsMembershipJournalEntriesForVm -Path $script:Path -VmId 21).Count | Should -Be 1
+    }
+
+    It 'clears from MECM after a lasting 409 instead of asking again forever' {
+        $add = Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001' -Revision 2
+        $stale = Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100002' -Revision 2 -State 'uncertain'
+        $answers = @{ '21' = (New-K7PortalError -Status 409 -Body '{"error":"Veraltete Rolloutrevision"}') }
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Answers $answers -Membership @{ 'VS100001|9001' = 'present' }
+
+        @($pass.calls).Count | Should -Be 1
+        $left = @(Get-VsMembershipJournalEntriesForVm -Path $script:Path -VmId 21 | ForEach-Object { $_.operation_id })
+        $left | Should -Contain $add.operation_id -Because 'its rule exists; VirtuSphere never removes it'
+        $left | Should -Not -Contain $stale.operation_id
+        @($pass.logs | Where-Object { $_.Message -match 'mit 409 abgelehnt' }).Count | Should -Be 1
+        @($pass.logs | Where-Object { $_.Message -match 'anlass=portal_409' }).Count | Should -Be 2
+    }
+
+    It 'still removes every entry after an unambiguous 404, without reading the other entries' {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001')
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100002' -State 'uncertain')
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Answers @{ '21' = (New-K7PortalError -Status 404 -Body '{"error":"Unknown VM id"}') } -Membership @{ 'VS100001|9001' = 'present' }
+        $pass.result.Removed | Should -Be 2
+        @($pass.reads) | Should -Be @('VS100001|9001')
+    }
+
+    It 'keeps every entry for a non-409 refusal with a reader as without one' {
+        [void](Add-K7Entry -Path $script:Path -VmId 21 -CollectionId 'VS100001')
+        $before = [IO.File]::ReadAllBytes($script:Path)
+        $pass = Invoke-K7OrphanPass -Path $script:Path -Answers @{ '21' = (New-K7PortalError -Status 500 -Body '{}') } -Membership @{ 'VS100001|9001' = 'present' }
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($script:Path)) | Should -BeExactly ([Convert]::ToBase64String($before))
+        $pass.result.Kept | Should -Be 1
+    }
+
+    It 'only reads and removes journal entries: no report, no MECM write (AST)' {
+        foreach ($function in @($script:OrphanClearFunction, $script:OrphanReadFunction)) {
+            $function | Should -Not -BeNullOrEmpty
+            $names = @($function.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+            foreach ($forbidden in @('Invoke-VsApi', 'Add-CMDeviceCollectionDirectMembershipRule', 'Remove-CMDeviceCollectionDirectMembershipRule', 'Get-CMDeviceCollectionDirectMembershipRule', 'Set-VsMembershipJournalEntry', 'Set-VsMembershipJournalState')) {
+                $names | Should -Not -Contain $forbidden
+            }
+        }
+        @($script:OrphanClearFunction.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Remove-VsMembershipJournalEntries' }, $true)).Count | Should -Be 1
+    }
+
+    It 'is wired with the lazy MECM reader of the device sync' {
+        $script:DeviceSyncSource | Should -Match ([regex]::Escape('-AfterVmId $script:VsOrphanJournalSweepCursor -ReadMembership $script:VsOrphanMembershipReader'))
+        $reader = [regex]::Match($script:DeviceSyncSource, '(?s)\$script:VsOrphanMembershipReader = \{(.*?)\n\}')
+        $reader.Success | Should -BeTrue
+        $reader.Groups[1].Value | Should -Match 'Initialize-VsCmSite -Config \$script:config'
+        $reader.Groups[1].Value | Should -Match "return 'unknown'"
+        $reader.Groups[1].Value | Should -Match 'Get-VsDirectMembershipState -CollectionId \$CollectionId -ResourceId \$ResourceId'
     }
 }

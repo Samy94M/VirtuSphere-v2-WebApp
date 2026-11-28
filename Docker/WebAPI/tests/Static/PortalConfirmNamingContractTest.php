@@ -76,6 +76,10 @@ final class PortalConfirmNamingContractTest extends TestCase
         'users.confirm_role',
         'vlans.confirm_delete',
         'vms.confirm_delete',
+        // TS1-K8: the adoption of one MECM membership without provenance names
+        // its collection, rendered from the stored observation, not a field.
+        'vm_mecm_rules.confirm_adopt',
+        'vm_mecm_rules.confirm_adopt_remove',
     ];
 
     /** Confirms with no single target, and why naming one would be wrong. */

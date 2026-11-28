@@ -93,6 +93,8 @@ const NON_PAGE_ENDPOINTS = [
   'deploy_blockers.php',
   // JSON answer for the live VM status of four pages (VB2), not a page.
   'vm_status_live.php',
+  // POST-only adoption of one MECM membership (TS1-K8); a GET redirects to the editor.
+  'vm_mecm_rule_adopt.php',
 ];
 
 // Full HTML pages the matrix does not scan yet, each with the reason. Every

@@ -2961,6 +2961,213 @@ function Send-VsDeviceCauseReport {
     }
 }
 
+# ===========================================================================
+# Regeln ohne Provenienz (TS1-K8, ADR-0034 Amendment 11): reportUnownedMemberships
+# ----------------------------------------------------------------------------
+# Anzeigekanal wie reportDeviceCauses. Der Device-Sync meldet je VM, deren
+# Mitgliedschaft er vollstaendig gelesen hat, die geprobten CollectionIDs und
+# darunter die gewuenschten, vorhandenen Regeln ohne Provenienz (Plan-Topf
+# preserve_manual). Das begruendet kein Eigentum: uebernehmen kann eine Regel nur
+# ein Mensch im Portal. Das Portal (lib/mecm_unowned_report.php) ist die SSoT der
+# Zahlen unten, Pester haelt den Spiegel. Jeder Eintrag gilt fuer sich, also teilt
+# der Versand grosse Berichte in mehrere Anfragen. Ein altes Portal antwortet 400
+# (unbekannte Aktion); dann ruht der Versand 15 Minuten. Ein Zustellfehler ist
+# nie ein Lauffehler und aendert weder Ursachen noch Zaehler noch Journal.
+# ===========================================================================
+$script:VsUnownedReportSchemaVersion = 1        # VIRTUSPHERE_MECM_UNOWNED_REPORT_SCHEMA_VERSION
+$script:VsUnownedReportMaxEntries = 500         # VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_ENTRIES
+$script:VsUnownedReportMaxProbed = 200          # VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_PROBED
+$script:VsUnownedReportMaxBodyBytes = 262144    # VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_BODY_BYTES
+$script:VsUnownedReportPauseSeconds = 900
+$script:VsUnownedReportPauseStatusCodes = @(400, 404, 413)
+$script:VsUnownedReportPausedUntil = $null
+$script:VsUnownedReportLastNoticeLog = $null
+
+# Gleiche Form wie im Portal (mecm_unowned_report_collection_id_valid und
+# mecm_unowned_report_rule): ein Wert, den das Portal ablehnen wuerde, geht nie
+# auf die Leitung, weil eine 400 den ganzen Bericht verwirft.
+function Test-VsUnownedCollectionId {
+    param($Value)
+    return ($Value -is [string] -and $Value -cmatch '\A[\x21-\x7E]{1,16}\z')
+}
+
+function Test-VsUnownedCollectionName {
+    param($Value)
+    if (-not ($Value -is [string]) -or $Value.Length -eq 0 -or $Value -cne $Value.Trim()) { return $false }
+    if ($Value -match '[\x00-\x1F\x7F]') { return $false }
+    # mb_strlen im Portal zaehlt Codepunkte; ein Ersatzpaar ist ein Codepunkt.
+    $codePoints = 0
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        if (-not [char]::IsLowSurrogate($Value[$i])) { $codePoints++ }
+    }
+    return ($codePoints -le 255)
+}
+
+# Ein Berichtseintrag einer VM aus ihrem Plan, oder $null. ProbedIds sind die
+# CollectionIDs, deren Mitgliedschaft dieser Lauf erfolgreich gelesen hat;
+# Desired liefert den Typ je Name. Mehr geprobte IDs als die Portalgrenze ergeben
+# keinen Eintrag (nichts wird abgeschnitten, das Portal behaelt den alten Stand).
+function New-VsUnownedObservation {
+    param(
+        $VmId,
+        $RolloutRevision,
+        [Parameter(Mandatory)]$Plan,
+        [object[]]$ProbedIds = @(),
+        [object[]]$Desired = @()
+    )
+    $vm = ConvertTo-VsDeviceCauseNumber -Value $VmId
+    $revision = ConvertTo-VsDeviceCauseNumber -Value $RolloutRevision
+    if ($null -eq $vm -or $null -eq $revision) { return $null }
+
+    $probed = New-Object System.Collections.Generic.List[string]
+    $probedSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($id in @($ProbedIds)) {
+        if (-not (Test-VsUnownedCollectionId -Value $id)) { continue }
+        if ($probedSet.Add([string]$id)) { $probed.Add([string]$id) }
+    }
+    if ($probed.Count -gt $script:VsUnownedReportMaxProbed) { return $null }
+
+    $typeByName = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
+    foreach ($target in @($Desired)) {
+        if ($null -ne $target -and -not $typeByName.ContainsKey([string]$target.name)) { $typeByName[[string]$target.name] = [string]$target.type }
+    }
+    $unowned = New-Object System.Collections.Generic.List[object]
+    $unownedSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($rule in @($Plan.preserve_manual)) {
+        if ($null -eq $rule) { continue }
+        $id = [string]$rule.collection_id
+        $name = [string]$rule.collection_name
+        if (-not $probedSet.Contains($id) -or -not (Test-VsUnownedCollectionName -Value $name)) { continue }
+        if (-not $typeByName.ContainsKey($name) -or $typeByName[$name] -notin @('os', 'package', 'mission')) { continue }
+        if (-not $unownedSet.Add($id)) { continue }
+        $unowned.Add([ordered]@{ collection_id = $id; collection_name = $name; type = $typeByName[$name] })
+    }
+    return [ordered]@{
+        vm_id            = $vm
+        rollout_revision = $revision
+        probed           = [object[]]$probed.ToArray()
+        unowned          = [object[]]$unowned.ToArray()
+    }
+}
+
+# Body als kompaktes UTF-8 (ohne BOM), aus den einzeln serialisierten Eintraegen
+# zusammengesetzt, damit die Teilung nach Bytes nicht jeden Teil neu serialisiert.
+function ConvertTo-VsUnownedReportBodyBytes {
+    param([Parameter(Mandatory)][string]$RunId, [string[]]$EntryJson = @())
+    $head = ConvertTo-Json -InputObject ([ordered]@{ schema_version = $script:VsUnownedReportSchemaVersion; run_id = $RunId }) -Compress
+    $json = $head.Substring(0, $head.Length - 1) + ',"entries":[' + (@($EntryJson) -join ',') + ']}'
+    return , ([Text.Encoding]::UTF8.GetBytes($json))
+}
+
+function ConvertTo-VsUnownedEntryJson {
+    param([Parameter(Mandatory)]$Entry)
+    return (ConvertTo-Json -InputObject $Entry -Depth 6 -Compress)
+}
+
+# Teilt die Eintraege in Anfragen von hoechstens MaxEntries Eintraegen und
+# MaxBodyBytes Bytes. Ein Eintrag, der allein zu gross ist, entfaellt (das Portal
+# behaelt fuer diese VM den alten Stand). Rueckgabe: Liste von string[]-Teilen.
+function Split-VsUnownedReport {
+    param([Parameter(Mandatory)][string]$RunId, [object[]]$Entries = @())
+    $chunks = New-Object System.Collections.Generic.List[object]
+    $current = New-Object System.Collections.Generic.List[string]
+    $baseBytes = (ConvertTo-VsUnownedReportBodyBytes -RunId $RunId).Length
+    $currentBytes = $baseBytes
+    $dropped = 0
+    foreach ($entry in @($Entries)) {
+        if ($null -eq $entry) { continue }
+        $json = ConvertTo-VsUnownedEntryJson -Entry $entry
+        $size = [Text.Encoding]::UTF8.GetByteCount($json)
+        if ($baseBytes + $size -gt $script:VsUnownedReportMaxBodyBytes) { $dropped++; continue }
+        $separator = if ($current.Count -gt 0) { 1 } else { 0 }
+        if ($current.Count -ge $script:VsUnownedReportMaxEntries -or $currentBytes + $separator + $size -gt $script:VsUnownedReportMaxBodyBytes) {
+            $chunks.Add([string[]]$current.ToArray())
+            $current = New-Object System.Collections.Generic.List[string]
+            $currentBytes = $baseBytes
+            $separator = 0
+        }
+        $current.Add($json)
+        $currentBytes += $separator + $size
+    }
+    if ($current.Count -gt 0) { $chunks.Add([string[]]$current.ToArray()) }
+    return [pscustomobject]@{ Chunks = $chunks.ToArray(); Dropped = $dropped }
+}
+
+# Quittung nur mit success und dem Echo dieser run_id (wie reportDeviceCauses).
+function Test-VsUnownedReportAcknowledgement {
+    param($Response, [Parameter(Mandatory)][string]$RunId)
+    try { Assert-VsPortalSuccess -Response $Response -Operation 'reportUnownedMemberships' } catch { return $false }
+    $echo = $null
+    if ($Response -is [System.Collections.IDictionary]) {
+        $echo = $Response['run_id']
+    } else {
+        $property = $Response.PSObject.Properties['run_id']
+        if ($null -ne $property) { $echo = $property.Value }
+    }
+    return ([string]$echo -ceq $RunId)
+}
+
+# Gedrosseltes Log dieses Kanals (eigenes Fenster).
+function Write-VsUnownedReportNotice {
+    param([Parameter(Mandatory)][string]$Message, [Parameter(Mandatory)][datetime]$Now)
+    $last = $script:VsUnownedReportLastNoticeLog
+    if ($null -ne $last) {
+        $elapsed = ($Now - $last).TotalSeconds
+        if ($elapsed -ge 0 -and $elapsed -lt $script:VsReportThrottleSeconds) {
+            Write-Debug $Message
+            return
+        }
+    }
+    Write-VsLog -Level WARN -Message $Message
+    $script:VsUnownedReportLastNoticeLog = $Now
+}
+
+# Sendet die Beobachtungen eines Laufs. Wirft nie und aendert keinen Laufzustand.
+# Rueckgabe fuer Tests und Diagnose: skipped, paused, sent, unconfirmed oder failed.
+function Send-VsUnownedReport {
+    param(
+        [Parameter(Mandatory)]$Config,
+        [Parameter(Mandatory)][string]$RunId,
+        [object[]]$Entries = @(),
+        [datetime]$Now = (Get-Date)
+    )
+    try {
+        $sendEntries = @($Entries | Where-Object { $null -ne $_ })
+        if ($sendEntries.Count -eq 0) { return 'skipped' }
+        $paused = $script:VsUnownedReportPausedUntil
+        if ($null -ne $paused -and $Now -lt $paused -and ($paused - $Now).TotalSeconds -le $script:VsUnownedReportPauseSeconds) { return 'paused' }
+
+        $split = Split-VsUnownedReport -RunId $RunId -Entries $sendEntries
+        if ($split.Dropped -gt 0) {
+            Write-VsUnownedReportNotice -Now $Now -Message ('Bericht nicht verwalteter Mitgliedschaften: {0} VM-Eintrag/Eintraege allein groesser als {1} Bytes, nicht gesendet.' -f $split.Dropped, $script:VsUnownedReportMaxBodyBytes)
+        }
+        foreach ($chunk in @($split.Chunks)) {
+            $bytes = ConvertTo-VsUnownedReportBodyBytes -RunId $RunId -EntryJson $chunk
+            try {
+                $response = Invoke-VsApi -Config $Config -Path '/mecm_report.php?action=reportUnownedMemberships' -Method POST -Body $bytes -TimeoutSec 5
+            } catch {
+                $status = Get-VsErrorStatusCode -ErrorRecord $_
+                if ($null -ne $status -and $script:VsUnownedReportPauseStatusCodes -contains [int]$status) {
+                    $script:VsUnownedReportPausedUntil = $Now.AddSeconds($script:VsUnownedReportPauseSeconds)
+                    Write-VsUnownedReportNotice -Now $Now -Message ('Bericht nicht verwalteter Mitgliedschaften abgelehnt (HTTP {0}), Versand ruht {1} Minuten; kennt das Portal reportUnownedMemberships noch nicht? {2}' -f $status, [int]($script:VsUnownedReportPauseSeconds / 60), (Get-VsErrorDetail -ErrorRecord $_))
+                } else {
+                    Write-VsUnownedReportNotice -Now $Now -Message ('Bericht nicht verwalteter Mitgliedschaften nicht zugestellt: {0}' -f (Get-VsErrorDetail -ErrorRecord $_))
+                }
+                return 'failed'
+            }
+            if (-not (Test-VsUnownedReportAcknowledgement -Response $response -RunId $RunId)) {
+                Write-VsUnownedReportNotice -Now $Now -Message 'Bericht nicht verwalteter Mitgliedschaften ohne Quittung (success oder run_id fehlt); der naechste Lauf sendet erneut.'
+                return 'unconfirmed'
+            }
+        }
+        return 'sent'
+    } catch {
+        # Letzte Sicherung: auch ein Programmierfehler hier darf den Sync nicht stoppen.
+        try { Write-VsUnownedReportNotice -Now (Get-Date) -Message ('Bericht nicht verwalteter Mitgliedschaften nicht gebaut: {0}' -f $_.Exception.Message) } catch { Write-Debug $_ }
+        return 'failed'
+    }
+}
+
 # ---------------------------------------------------------------------------
 # MECM Site-Health (Provider-Aufloesung + SMS_SummarizerSiteStatus)
 # ---------------------------------------------------------------------------

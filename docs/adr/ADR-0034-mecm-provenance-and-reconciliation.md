@@ -1,5 +1,86 @@
 # ADR-0034: MECM-Provenienz und sichere Reconciliation
 
+## Amendment 11 (28.11.2026): Regeln ohne Provenienz sichtbar machen und ausdrücklich übernehmen; Waisen aus MECM klären (TS1-K8)
+
+Anlass: Amendment 9 lässt eine Regel ohne Provenienz in MECM stehen
+(`preserve_manual`), etwa nach `add_present_unowned`. Fiel ihre Collection
+später aus dem Portalwunsch, war sie nur noch im Device-Sync-Log zu sehen, und
+VirtuSphere entfernte sie nie. Die Übernahme im Portal (Etappe 9 der
+Entscheidung) gab es nicht. Amendment 10 ließ außerdem Einträge einer
+gelöschten VM ohne bestätigtes Add für immer im Journal.
+
+Regel, Bericht: Der Device-Sync meldet je VM, deren Mitgliedschaft er
+vollständig gelesen hat, die geprobten CollectionIDs (gewünschte und eigene)
+und darunter die gewünschten, vorhandenen Regeln ohne Provenienz über
+`mecm_report.php?action=reportUnownedMemberships` (Schema 1, geschlossen,
+Grenzen in `lib/mecm_unowned_report.php`). Das sind Anzeigedaten: Zaun je
+Eintrag wie `reportDeviceCauses` (ADR-0043 Amendment 2), eine abgelehnte Zeile
+wird als `stale` oder `unknown_vm` gezählt, nie 409; kein Schreiben in
+`deploy_vms`, kein Audit je Bericht, kein Eigentum. Das Portal hält die
+Beobachtung je VM und CollectionID unter der aktuellen Rolloutrevision fest
+(`deploy_vm_mecm_unowned_rules`, Migration 0074), löscht sie nur für geprobte
+CollectionIDs, die nicht mehr ohne Provenienz vorhanden sind, und verwirft sie
+beim Revisionswechsel (Reset). Eine nicht mehr geprobte Beobachtung bleibt mit
+ihrem Datum stehen (Nutzer K8-4).
+
+Regel, Übernahme: Im VM-Editor, Abschnitt „Nicht verwaltete
+Mitgliedschaften“ (nur dort, K8-3), erklärt ein Mensch mit `vms.write` eine
+beobachtete Regel ausdrücklich zur eigenen. Das Portal schreibt sie unter
+Missions- und VM-Sperre mit Herkunft `explicitly_adopted` und Akteur
+`user:<id>` in die Provenienz, entfernt die Beobachtung und schreibt das
+Audit-Ereignis `vm.mecm_state_changed` (Aktion `adopted_mecm_rule`), alles in
+einer Transaktion. Abgelehnt wird mit festem Grund: nicht beobachtet (auch bei
+anderer Schreibweise der ID oder alter Revision), schon eigen, VM fehlt.
+Danach gilt die Regel für Plan und Sync wie eine eigene: weiterhin gewünscht
+heißt behalten; nicht mehr gewünscht heißt, der nächste Sync entfernt sie;
+fehlt sie in MECM, gilt Amendment 4. Wird der Portal-Plan dadurch nicht leer,
+reiht das Portal die VM sofort ein wie beim Speichern (AV-R12, Nutzer K8-2);
+eine nicht mehr gewünschte Regel wird nur nach der Frage „Übernehmen und aus
+<Collection> entfernen?“ übernommen.
+
+Regel, Waisen-Durchgang (Nutzer 28.11.2026, „Aus MECM lesen“): Der stündliche
+Durchgang aus Amendment 10 liest für eine VM außerhalb von `getDeviceList` die
+Mitgliedschaft in MECM, je Eintrag für dessen eigene CollectionID und
+ResourceID (`Clear-VsOrphanJournalEntriesFromMecm`, Device-Sync).
+
+| Lage | Ergebnis |
+|---|---|
+| kein bestätigtes Add, Regel fehlt | Eintrag entfernt, INFO-Zeile (`no_confirmed_add`) |
+| bestätigtes Add, Regel fehlt am Gerät des Eintrags (ResourceID-Prüfung) | nichts gemeldet, Einträge der VM aus MECM geklärt (`resource_check`) |
+| bestätigtes Add, Regel vorhanden | gemeldet wie in Amendment 10 |
+| Meldung mit 409 abgelehnt (dauerhaft, alte Revision) | Einträge der VM aus MECM geklärt (`portal_409`) |
+| bei einer dieser Klärungen: Regel vorhanden | Eintrag bleibt, WARN-Zeile mit Handgriff: Zuordnung in der MECM-Konsole prüfen und, wenn nicht mehr gebraucht, dort entfernen |
+| Mitgliedschaft nicht lesbar | Eintrag und die folgenden Einträge bleiben, der Durchgang endet, der nächste liest erneut |
+
+Alle geklärten Einträge einer VM verlassen das Journal in einer atomaren
+Ersetzung. Der Leser öffnet die MECM-Site erst, wenn er gebraucht wird; ohne
+Site ist jeder Zustand nicht lesbar.
+
+Kernsätze:
+
+- Präsenz begründet weiterhin kein Eigentum. Weder Sync noch Bericht noch
+  Waisen-Durchgang übernehmen etwas; die Übernahme ist nur die Portal-Aktion
+  eines Menschen.
+- Eine nicht übernommene Regel wird nie entfernt, auch nicht im
+  Waisen-Durchgang. Die Sicherheitsregel „remove nur owned ∧ present ∧
+  ¬desired“ bleibt wörtlich.
+- Der Bericht ist für den Sync folgenlos: Ein abgelehnter oder verlorener
+  Bericht ändert weder Outcome noch Ursachen noch Journal. Auf 400, 404 und 413
+  ruht der Sender 15 Minuten mit einer Hinweiszeile (altes Portal).
+- Sichtbar ist nur, was der Sync geprobt hat. Eine Regel, die nie gewünscht
+  war, bleibt unsichtbar und unberührt.
+- Der Waisen-Durchgang meldet nur, was Amendment 10 meldet, und schreibt nie
+  in MECM.
+
+Präzisierungen: Der Satz aus Amendment 9, die Übernahme im Portal gebe es
+nicht, ist damit erledigt. Der offene Rest aus Amendment 10 (Einträge einer
+gelöschten VM ohne bestätigtes Add) ist geklärt, soweit MECM keine Regel hält;
+hält MECM eine, bleibt der Eintrag bis zum Handgriff.
+Unverändert: `reportMembership`, `updateDevice`, `getDeviceList`,
+`reportDeviceCauses`, Ursachenvokabular, Journalschema 1, Zustände, Bounds,
+Quarantäne, Instanzsperre, Common-Vertragsnummer. Register:
+`docs/register/2026-11-28-TS1-K8.md`.
+
 ## Amendment 10 (28.11.2026): Einträge gelöschter VMs und eine Journalrevision (TS1-K7)
 
 Anlass: Folgepaket d) aus Amendment 9. Der Replay lief nur für VMs aus
