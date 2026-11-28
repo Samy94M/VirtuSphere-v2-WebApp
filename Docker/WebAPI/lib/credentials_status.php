@@ -66,6 +66,28 @@ function credential_cadence_esxi(int $intervalHours, ?array $esxiState, bool $an
 }
 
 /**
+ * What an operator has to know before retrying a paused ESXi credential (D1-INV,
+ * 28.11.2026): one more failed sign-in can lock the account on the host, and the
+ * host counts the sign-ins of every client of that account, so a service that
+ * still holds an old password locks it without any pull from here. Empty while
+ * the credential is not paused.
+ *
+ * @param array<string, mixed>|null $esxiState Inventory state row, or null when never pulled.
+ * @param bool $canRetry The viewer sees the single-pull button the first note warns about.
+ * @return list<string>
+ */
+function credential_esxi_lockout_notes(?array $esxiState, bool $canRetry): array
+{
+    if ($esxiState === null || (int) ($esxiState['paused_until_credential_change'] ?? 0) !== 1) {
+        return [];
+    }
+    $notes = $canRetry ? [__t('credentials.esxi_lockout_retry')] : [];
+    $notes[] = __t('credentials.esxi_lockout_shared');
+
+    return $notes;
+}
+
+/**
  * Ansible scheduling and evidence expiry remain independent. A stopped service
  * or disabled schedule does not prolong the validity of old evidence. The days
  * are the window the Ampel applies (ansible_preflight_evidence_valid_days()),

@@ -172,6 +172,33 @@ final class CredentialStatusCadenceTest extends TestCase
         );
     }
 
+    /**
+     * D1-INV: the retry warning belongs to the single-pull button, so only its
+     * viewers get it; that the host counts every client is true for everyone.
+     */
+    public function testOnlyAPausedCredentialCarriesTheLockoutNotes(): void
+    {
+        $paused = $this->esxiState(['paused_until_credential_change' => 1]);
+        self::assertSame(
+            [__t('credentials.esxi_lockout_retry'), __t('credentials.esxi_lockout_shared')],
+            credential_esxi_lockout_notes($paused, true)
+        );
+        self::assertSame([__t('credentials.esxi_lockout_shared')], credential_esxi_lockout_notes($paused, false));
+        self::assertSame([], credential_esxi_lockout_notes($this->esxiState(['last_status' => 'failed', 'failure_streak' => 5]), true));
+        self::assertSame([], credential_esxi_lockout_notes(null, true));
+    }
+
+    /** The warning quotes the button of both pages that start the single pull. */
+    public function testTheRetryWarningQuotesTheButtonOfBothPages(): void
+    {
+        foreach (['de', 'en'] as $locale) {
+            Lang::load($locale);
+            $warning = __t('credentials.esxi_lockout_retry');
+            self::assertStringContainsString(__t('credentials.btn_inventory'), $warning, $locale);
+            self::assertStringContainsString(__t('system_status.inv_refresh_one'), $warning, $locale);
+        }
+    }
+
     public function testAnsibleNamesTheDefaultScheduleAndExpiryWindow(): void
     {
         $text = credential_cadence_ansible();
@@ -194,6 +221,7 @@ final class CredentialStatusCadenceTest extends TestCase
                 credential_cadence_esxi(self::HOURS, $this->esxiState(['paused_until_credential_change' => 1]), true),
                 credential_cadence_ansible(),
                 credential_cadence_ansible(0),
+                ...credential_esxi_lockout_notes($this->esxiState(['paused_until_credential_change' => 1]), true),
             ];
             foreach ($texts as $text) {
                 // A missing key returns the key itself, and an unpassed

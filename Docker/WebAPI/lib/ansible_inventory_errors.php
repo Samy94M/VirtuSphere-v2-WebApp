@@ -148,18 +148,18 @@ function ansible_categorize_inventory_error(string $output, int $exitCode): stri
     if (str_contains($lower, 'permission') || str_contains($lower, 'not authorized') || str_contains($lower, 'privilege') || str_contains($lower, 'restricted')) {
         return VIRTUSPHERE_INVENTORY_ERROR_AUTHZ;
     }
-    // The bare `login` was too wide for a category that pauses the automation:
-    // it also matched a method name such as `makeUserLoginMethod` in a verbose
-    // traceback. These are the vSphere and community.vmware wordings of a
-    // rejected sign-in ("Cannot complete login due to an incorrect user name
-    // or password.", "Unable to log on to vCenter or ESXi API ...").
-    if (str_contains($lower, 'incorrect user name or password')
+    // A category that pauses the automation needs wordings with a source, so a
+    // bare `login` or `authentication` is not one: both occur in failures that
+    // say nothing about the password (a method name in a traceback, a proxy).
+    // The first needle is the prefix community.vmware and vmware.vmware put in
+    // front of every InvalidLogin, PasswordExpired included, whatever the
+    // server text says (D1-INV, measured: fixtures/ansible-inventory-2.19).
+    // Then the server text itself and the fault name, for an output without
+    // that prefix. "... required permission(s) to log on ..." is authz above.
+    if (str_contains($lower, 'unable to log on')
         || str_contains($lower, 'cannot complete login')
-        || str_contains($lower, 'unable to log on')
+        || str_contains($lower, 'incorrect user name or password')
         || str_contains($lower, 'invalidlogin')
-        || str_contains($lower, 'login failed')
-        || str_contains($lower, 'authentication')
-        || str_contains($lower, 'invalid credentials')
     ) {
         return VIRTUSPHERE_INVENTORY_ERROR_AUTH;
     }

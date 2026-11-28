@@ -397,6 +397,7 @@ echo 'FAILED';
   const jobLog = alert.locator(`a[href="deploy_log.php?id=${seed.job}"]`);
   await expect(repair, 'an ansible_* failure carries the way to the Ansible section').toBeVisible();
   await expect(jobLog, 'the job log stays its own separate link').toBeVisible();
+  await expect(page.locator(`#credential-${seed.esxi}`), 'an unpaused credential carries no lockout warning').not.toContainText(/ESXi-Konto sperren|lock the ESXi account/);
 
   // The defect this branch introduced was purely visual: side by side with one
   // space between them, two underlined links read as a single long link. The
@@ -410,6 +411,33 @@ echo 'FAILED';
   await repair.click();
   await expect(page).toHaveURL(/system_status\.php#ansible$/);
   await expect(page.locator('#ansible'), 'the anchor names a section this page really renders').toBeVisible();
+
+  // D1-INV: a rejected ESXi sign-in pauses the credential. The warning has to
+  // stand above the button it is about, and fit a phone.
+  runPhp(`
+$db = db();
+repo_esxi_inventory_record_failure($db, ${Number(seed.esxi)}, VIRTUSPHERE_INVENTORY_ERROR_AUTH, ${Number(seed.job)});
+echo 'PAUSED';
+`, ['lib/repo/esxi_inventory.php']);
+  // The page is already system_status.php#ansible, so this goto only moves the
+  // fragment and would keep the state rendered before the pause.
+  await page.goto(`system_status.php#credential-${seed.esxi}`);
+  await page.reload();
+  const pausedCard = page.locator(`#credential-${seed.esxi}`);
+  const warning = pausedCard.getByText(/ESXi-Konto sperren|lock the ESXi account/);
+  const shared = pausedCard.getByText(/auch die anderer Dienste|those of other services/);
+  const retry = pausedCard.locator('form:has(input[name="action"][value="refresh_inventory"]) button');
+  await expect(warning).toBeVisible();
+  await expect(shared).toBeVisible();
+  await expect(retry, 'the single pull stays a deliberate retry').toBeEnabled();
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const boxes = await Promise.all([warning, shared, retry].map((target) => target.boundingBox()));
+    expect(boxes[1].y, `${width}px: the two notes do not overlap`).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
+    expect(boxes[2].y, `${width}px: the notes stand above the button`).toBeGreaterThanOrEqual(boxes[1].y + boxes[1].height);
+    const overflow = await pausedCard.evaluate((node) => node.scrollWidth - node.clientWidth);
+    expect(overflow, `${width}px: the card does not overflow`).toBeLessThanOrEqual(1);
+  }
 });
 
 test('unknown Systemstatus POST action is rejected with HTTP 400', async ({ browser }) => {

@@ -476,6 +476,60 @@ final class AnsibleInventoryParseTest extends TestCase
     }
 
     /**
+     * D1-INV: what the pinned collections print for a refused sign-in. The
+     * prefix is theirs, so a server text no needle knows pauses as well; a
+     * missing permission (NotAuthenticated is one of its subtypes) does not.
+     */
+    public function testMeasuredSignInAnswersDecideByTheModulePrefix(): void
+    {
+        foreach (['invalid-login', 'invalid-login-unknown-text', 'password-expired'] as $name) {
+            $category = ansible_categorize_inventory_error(self::fixture($name), 2);
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_AUTH, $category, $name);
+            self::assertTrue(inventory_error_pauses_credential($category), $name);
+        }
+        $unknown = strtolower(implode("\n", ansible_inventory_failure_lines(self::fixture('invalid-login-unknown-text'))));
+        foreach (['cannot complete login', 'incorrect user name or password', 'invalidlogin'] as $needle) {
+            self::assertStringNotContainsString($needle, $unknown, 'this fixture proves the prefix alone');
+        }
+        foreach (['no-permission', 'not-authenticated'] as $name) {
+            $category = ansible_categorize_inventory_error(self::fixture($name), 2);
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_AUTHZ, $category, $name);
+            self::assertFalse(inventory_error_pauses_credential($category), $name);
+        }
+    }
+
+    /**
+     * D1-INV: a word that belongs to somebody else's failure pauses nothing.
+     * Each of the three removed needles gets a line it used to pause.
+     */
+    public function testAForeignSignInWordingNeverPausesTheCredential(): void
+    {
+        foreach ([
+            'Unable to connect to vCenter or ESXi API at esxi01 on TCP/443: 407 Proxy Authentication Required' => VIRTUSPHERE_INVENTORY_ERROR_UNREACHABLE,
+            'Unknown error while connecting to the vCenter or ESXi API at esxi01:443 : unsupported authentication scheme' => VIRTUSPHERE_INVENTORY_ERROR_PARSE,
+            'authentication service: 503 Service Unavailable' => VIRTUSPHERE_INVENTORY_ERROR_HOST_ERROR,
+            'invalid credentials for the module cache' => VIRTUSPHERE_INVENTORY_ERROR_PARSE,
+            'registry login failed' => VIRTUSPHERE_INVENTORY_ERROR_PARSE,
+        ] as $message => $expected) {
+            $category = ansible_categorize_inventory_error(self::failure($message), 2);
+            self::assertSame($expected, $category, $message);
+            self::assertFalse(inventory_error_pauses_credential($category), $message);
+        }
+    }
+
+    /** The server text and the fault name still decide without the prefix. */
+    public function testProvenServerWordingsStayARejectedSignIn(): void
+    {
+        foreach ([
+            'Cannot complete login due to an expired password.',
+            'The operation failed due to an incorrect user name or password.',
+            '(vim.fault.InvalidLogin) { msg = refused }',
+        ] as $message) {
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_AUTH, ansible_categorize_inventory_error(self::failure($message), 2), $message);
+        }
+    }
+
+    /**
      * A failure of our own deployment must never be dressed up as an answer
      * from the host. A production pull died on a playbook that was never
      * uploaded and was reported as "the host answered unexpectedly", which sent
