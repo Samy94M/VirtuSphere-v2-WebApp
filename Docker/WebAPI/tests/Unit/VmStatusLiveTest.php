@@ -216,14 +216,16 @@ final class VmStatusLiveTest extends TestCase
         vm_live_url('elsewhere');
     }
 
-    public function testTheStatusCellsAreTheThreeLiveCells(): void
+    public function testTheStatusCellsAreTheFourLiveCells(): void
     {
         $vm = ['id' => 5, 'vm_status' => VIRTUSPHERE_STATUS_REGISTERED, 'mecm_sync_state' => VIRTUSPHERE_MECM_SYNC_PENDING, 'updated' => 1];
         $phase = virtusphere_vm_phase($vm, []);
         $cells = vm_live_cells($vm, $phase, [], 3, []);
-        self::assertSame(['phase', 'finding', 'mecm'], array_keys($cells));
+        // VB3: the VM list's "Seit" joined the shared cells; the overview renders no cell for it.
+        self::assertSame(['phase', 'finding', 'since', 'mecm'], array_keys($cells));
         self::assertSame(vm_phase_cell($vm, $phase), $cells['phase']);
         self::assertSame('&mdash;', $cells['finding']);
+        self::assertSame('&mdash;', $cells['since'], 'no finding with a clock, no time');
         self::assertSame(
             mecm_sync_badge(VIRTUSPHERE_MECM_SYNC_PENDING) . ' <span class="muted">' . h(mecm_updated_display(1)) . '</span>',
             $cells['mecm'],

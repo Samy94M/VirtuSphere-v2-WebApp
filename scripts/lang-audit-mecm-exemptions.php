@@ -26,7 +26,6 @@ return [
         'collection_missing target=WEB01 collection=Firefox-115.0' => 'Verbatim example of a cause line of the device sync',
     ],
     'keys' => [
-        'de:vms.th_location' => 'Column of the VM list: where the VM runs on ESXi, not the MECM site; its name is a question for VB3',
         'de:help_missions.location_datacenter_optional' => 'Standort here is where the VM lives in ESXi (datacenter, datastore), not the MECM site',
         'de:help_stack.stack_a1_li1' => 'Describes the portal itself as a PHP application, not the MECM object',
         'en:help_stack.stack_a1_li1' => 'Describes the portal itself as a PHP application, not the MECM object',

@@ -370,7 +370,7 @@ test('the endpoint refuses what is not a poll and answers only with JSON', async
   const body = await good.json();
   expect(body.ok).toBe(true);
   expect(Object.keys(body.rows), 'an unknown id is left out without a word').toEqual([String(seed.vmIds[0])]);
-  expect(Object.keys(body.rows[String(seed.vmIds[0])]).sort()).toEqual(['finding', 'mecm', 'phase']);
+  expect(Object.keys(body.rows[String(seed.vmIds[0])]).sort(), 'the VM list cells, "since" included (VB3)').toEqual(['finding', 'mecm', 'phase', 'since']);
   expect(body.list_changed, 'a requested VM that is not in the mission is a changed list').toBe(true);
 
   for (const query of ['', 'view=nowhere', 'view=mission', `view=mission&mission_id=${seed.missionId}&ids=1,x`, `view=overview&ids=${Array.from({ length: 201 }, (_, i) => i + 1).join(',')}`]) {

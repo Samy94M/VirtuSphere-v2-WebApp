@@ -49,16 +49,21 @@ declare(strict_types=1);
         <div class="actions">
             <a class="button button-secondary" href="<?php echo h($backUrl); ?>"><?php echo h($backLabel); ?></a>
             <a class="button button-secondary" href="<?php echo h($missionDetailsUrl); ?>"><?php echo h(__t('vm_edit.mission_details')); ?></a>
-            <?php if ($canWrite && $vmId > 0 && !$isTemplate) { ?>
-                <form class="inline-form" method="post" action="<?php echo h(portal_work_context_vm_editor_action_url($missionId, $workContext)); ?>">
-                    <?php echo csrf_field(); ?>
-                    <input type="hidden" name="action" value="reset_mecm_id">
-                    <input type="hidden" name="vm_id" value="<?php echo h((string) $vmId); ?>">
-                    <input type="hidden" name="return_to" value="editor">
-                    <button class="button button-secondary" type="submit" data-confirm="<?php echo h(__t('portal.vm_mecm_reset_confirm_editing', ['name' => (string) ($vm['vm_name'] ?? '')])); ?>"><?php echo h(__t('portal.vm_mecm_reset_button')); ?></button>
-                </form>
-            <?php } ?>
         </div>
+        <?php // The MECM reset's form without a visible control; its button stands at
+              // the Windows hostname and names it (VB3, lib/vm_edit_names.php). Outside
+              // the editor form: forms cannot nest, and the reset must not submit the
+              // editor's fields. The handler in portal/vms.php decides everything
+              // again (template, active job, MAC, hostname, tombstone) under the
+              // mission lock; nothing here is a gate. ?>
+        <?php if (vm_edit_offers_mecm_reset($vmId, $isTemplate, $canWrite)) { ?>
+            <form id="vm-mecm-reset" class="inline-form" method="post" action="<?php echo h(portal_work_context_vm_editor_action_url($missionId, $workContext)); ?>" hidden>
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="reset_mecm_id">
+                <input type="hidden" name="vm_id" value="<?php echo h((string) $vmId); ?>">
+                <input type="hidden" name="return_to" value="editor">
+            </form>
+        <?php } ?>
         <p class="muted"><?php echo h(__t('vm_edit.context_mission', ['name' => (string) ($mission['mission_name'] ?? '')])); ?></p>
         <?php if ($liveUrl !== null) { echo vm_live_line_html(VIRTUSPHERE_VM_STATUS_LIVE_VIEW_EDITOR, $liveUrl, $vmEditorUrl); } ?>
     </section>

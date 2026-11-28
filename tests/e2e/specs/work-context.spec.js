@@ -74,12 +74,14 @@ test('two tabs keep independent mission and VM list context through edit and sav
   expect(new URL(templatePage.url()).searchParams.get('work_list_sort')).toBeNull();
   expect(new URL(templatePage.url()).searchParams.get('work_list_dir')).toBe('desc');
 
-  await templatePage.getByRole('link', { name: 'RAM' }).click();
-  expect(new URL(templatePage.url()).searchParams.get('sort')).toBe('ram');
+  // "Size" holds CPU and RAM since VB3 and sorts under the key `cpu`.
+  await templatePage.getByRole('link', { name: 'Size' }).click();
+  expect(new URL(templatePage.url()).searchParams.get('sort')).toBe('cpu');
   const vmRow = templatePage.locator(`#vm-${ids.template.vm}`);
-  await vmRow.getByRole('link', { name: 'Edit' }).click();
+  // The VM name is the way into the editor (VB3); the row has no "Edit" button.
+  await vmRow.getByRole('link', { name: ids.template.vm_name, exact: true }).click();
   await expect(templatePage.getByText(`Part of mission: ${ids.template.name}`)).toBeVisible();
-  expect(new URL(templatePage.url()).searchParams.get('work_vm_sort')).toBe('ram');
+  expect(new URL(templatePage.url()).searchParams.get('work_vm_sort')).toBe('cpu');
   expect(new URL(templatePage.url()).searchParams.get('work_list_type')).toBe('templates');
 
   await templatePage.locator('textarea[name="vm_notes"]').fill('context save');
@@ -93,7 +95,7 @@ test('two tabs keep independent mission and VM list context through edit and sav
     templatePage.waitForURL(new RegExp(`vms\\.php\\?[^#]*mission_id=${ids.template.id}[^#]*#vm-${ids.template.vm}$`)),
     templatePage.getByRole('button', { name: 'Save VM' }).click(),
   ]);
-  expect(new URL(templatePage.url()).searchParams.get('sort')).toBe('ram');
+  expect(new URL(templatePage.url()).searchParams.get('sort')).toBe('cpu');
   expect(new URL(templatePage.url()).searchParams.get('work_list_type')).toBe('templates');
   await expect(templatePage.locator(`#vm-${ids.template.vm}`)).toBeFocused();
 
@@ -257,7 +259,8 @@ echo 'JSON' . json_encode(['target' => $targetId]) . 'JSON';
   await page.locator('nav.tab-list').getByRole('link', { name: 'VMs', exact: true }).click();
   await expect(page).toHaveURL(/vms\.php/);
   expect(new URL(page.url()).search).not.toContain('work_ov_');
-  await page.locator(`#vm-${ids.mission.vm}`).getByRole('link', { name: 'Edit' }).click();
+  // The VM name opens the editor (VB3); this VM was renamed above, so take the name cell.
+  await page.locator(`#vm-${ids.mission.vm} td.vms-name a`).click();
   await expect(page).toHaveURL(/vm_edit\.php/);
   await expect(page.getByRole('link', { name: 'Back to VMs' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to "VMs in missions"' })).toHaveCount(0);

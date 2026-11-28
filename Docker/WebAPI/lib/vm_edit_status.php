@@ -64,6 +64,7 @@ function vm_edit_render_status_panel(array $vm, string $phase, array $findings, 
                 <h2><?php echo h(__t('vm_edit.heading_status')); ?></h2>
                 <?php echo vm_phase_badge($phase); ?>
             </div>
+            <?php echo vm_edit_phase_steps_html($phase); ?>
             <h3><?php echo h(__t('vm_edit.findings_heading')); ?></h3>
             <?php if ($findings === []) { ?>
                 <p class="muted"><?php echo h(__t('vm_edit.findings_none')); ?></p>
@@ -113,6 +114,37 @@ function vm_edit_render_status_panel(array $vm, string $phase, array $findings, 
             </dl>
         </section>
     <?php
+}
+
+/**
+ * The path of the VM as a step bar (VB3): one step per VIRTUSPHERE_VM_PHASES
+ * entry, the steps before the current phase reached, the current one marked.
+ * The phase comes from its one owner (lib/vm_phase.php), the order is its rank;
+ * nothing here derives a state.
+ *
+ * Shape and text carry the state, never the colour alone (R59): a reached step
+ * shows a check mark, the current one `aria-current="step"` and a filled index,
+ * an open one its number; each says its state in words to a screen reader. The
+ * bar names no finding: the editor lists every finding with its full sentence
+ * right below (VmFindingShortTextTest), and a short form above it would say the
+ * same thing twice. No step shows a time: the time of an earlier step would
+ * need a mapping from status events to phases that no owner has, and the
+ * current step's clock is already in the findings below.
+ */
+function vm_edit_phase_steps_html(string $phase): string
+{
+    $current = in_array($phase, VIRTUSPHERE_VM_PHASES, true) ? virtusphere_vm_phase_rank($phase) : 0;
+    $html = '<ol class="vm-phase-steps" aria-label="' . h(__t('vm_edit.phase_steps_label')) . '">';
+    foreach (VIRTUSPHERE_VM_PHASES as $index => $step) {
+        $rank = $index + 1;
+        $state = $rank < $current ? 'reached' : ($rank === $current ? 'current' : 'open');
+        $html .= '<li class="vm-phase-step vm-phase-step-' . $state . '"' . ($state === 'current' ? ' aria-current="step"' : '') . '>'
+            . '<span class="vm-phase-step-index" aria-hidden="true">' . ($state === 'reached' ? '&#10003;' : h((string) $rank)) . '</span>'
+            . '<span class="vm-phase-step-name">' . h(portal_vm_phase_label($step))
+            . '<span class="sr-only"> (' . h(__t('vm_edit.phase_step_' . $state)) . ')</span></span></li>';
+    }
+
+    return $html . '</ol>';
 }
 
 /**

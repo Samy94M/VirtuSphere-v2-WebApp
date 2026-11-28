@@ -332,6 +332,9 @@
 
 .deploy-preparation {
     display: grid;
+    /* The live script holds the block's height (FL1, deploy_blockers.js); the
+       reserved space stays empty at the bottom instead of stretching the boxes. */
+    align-content: start;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
 }
@@ -568,6 +571,75 @@ a.card:hover {
     margin: 0 0 14px;
     padding: 0;
 }
+
+/* The path of the VM in the editor's status panel (VB3): seven steps in one row
+   on a desktop, wrapping on a narrow screen. The state never rests on colour
+   alone (R59): a reached step shows a check mark, the current one a filled index
+   and a bold name, an open one its number in muted text; the words travel as
+   screen-reader text. The connecting top rule is the only decoration. */
+
+.vm-phase-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.vm-phase-step {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 3px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.vm-phase-step-index {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.vm-phase-step-name {
+    line-height: 1.35;
+}
+
+.vm-phase-step-reached {
+    border-top-color: var(--success);
+    color: var(--text);
+}
+
+.vm-phase-step-reached .vm-phase-step-index {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.vm-phase-step-current {
+    border-top-color: var(--accent);
+    color: var(--text);
+}
+
+.vm-phase-step-current .vm-phase-step-index {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--surface);
+}
+
+.vm-phase-step-current .vm-phase-step-name {
+    font-weight: 700;
+}
+
+/* An open step has no rule of its own beyond the muted base above: nothing has
+   happened there, so nothing is coloured (as .phase-step-none). */
 
 /* Client deploy phases as a numbered progress track: each step is its own tile
    with a state-colored left rail, so the four phases read at a glance instead of

@@ -101,7 +101,9 @@ test('RAM is normalized on the server with JavaScript disabled', async ({ browse
     await page.locator('[data-ram-unit]').selectOption('gb');
     await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/vm_edit.php') && response.request().method() === 'POST'),
-      page.locator('form:has([data-ram-value]) button[type="submit"]').click(),
+      // :not([form]): the MECM reset at the hostname stands inside the editor
+      // form's markup but submits its own form (VB3).
+      page.locator('form:has([data-ram-value]) button[type="submit"]:not([form])').click(),
     ]);
     await expect(page).toHaveURL(/vms\.php/);
     const saved = phpJson(`

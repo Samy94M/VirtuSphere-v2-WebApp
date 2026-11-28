@@ -102,6 +102,56 @@ test('VM list: the pinned header cell stays above the pinned body cells', async 
   expect(layers.head, 'the header cell covers the body cells scrolling under it').toBeGreaterThan(layers.body);
 });
 
+// VB3: name as the editor link, "Größe" and "Umfang" instead of five columns,
+// one action in one line. The rows carry the widest everyday state: waiting for
+// MECM with its time, a full-length Windows hostname and a long name.
+function seedWideMission(name) {
+  return phpJson(`
+$db = db();
+$id = repo_create_mission($db, ['mission_name' => '${name}', 'hypervisor_datastorage' => 'ds1', 'hypervisor_datacenter' => 'DC1', 'domain' => 'seed.example.local'], false, null);
+for ($i = 1; $i <= 3; $i++) {
+    $vmName = 'E2ENAV-FILESERVER-0' . $i;
+    $vmHost = substr('E2EN' . $id . 'FILESRV' . $i, 0, 15);
+    $stmt = $db->prepare("INSERT INTO deploy_vms (mission_id, vm_name, vm_hostname, vm_os, vm_cpu, vm_ram, lifecycle_state, mecm_sync_state, mecm_pending_since, updated) VALUES (?, ?, ?, 'Windows 11 24H2', 4, 8192, 'deployed', 'pending', UTC_TIMESTAMP() - INTERVAL 3 HOUR, 1)");
+    $stmt->bind_param('iss', $id, $vmName, $vmHost);
+    $stmt->execute();
+}
+echo 'JSON' . json_encode(['missionId' => $id]) . 'JSON';
+`, ['lib/repo/missions.php']);
+}
+
+test('VM list at 1440 px: the table fits its frame and the row action is one line', async ({ page }) => {
+  const seed = seedWideMission(PREFIX + 'fit');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`vms.php?mission_id=${seed.missionId}`);
+
+  const wrap = page.locator('.table-wrap').first();
+  const overflow = await wrap.evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(overflow, 'the VM list scrolls sideways at 1440 px').toBeLessThanOrEqual(0);
+
+  const cell = page.locator('td.table-action-cell').first();
+  await expect(cell.locator('button'), 'the row keeps one action').toHaveCount(1);
+  const box = await cell.boundingBox();
+  expect(box.width, 'the pinned column is about one button wide (193 px before VB3)').toBeLessThan(120);
+  await expect(page.locator('td[data-vm-live-cell="since"] time').first(), 'the wait shows its clock').toBeVisible();
+  await expect(page.locator('td.vms-name a').first()).toHaveAttribute('href', /vm_edit\.php\?mission_id=/);
+});
+
+test('VM list at 390 px: the name column keeps its width and the table scrolls instead', async ({ page }) => {
+  const seed = seedWideMission(PREFIX + 'narrow');
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`vms.php?mission_id=${seed.missionId}`);
+
+  // The lines of the name itself: the cell is as tall as the tallest cell of
+  // its row (a wrapped MECM note), so its height says nothing about the name.
+  const name = page.locator('td.vms-name a').first();
+  const lines = await name.evaluate((node) => new Set([...node.getClientRects()].map((rect) => Math.round(rect.top))).size);
+  // G20 (PR-R2): it broke into four lines before.
+  expect(lines, 'the name breaks into at most two lines').toBeLessThanOrEqual(2);
+});
+
 test('mission pages: exactly one current entry, and no tab widget semantics', async ({ page }) => {
   const seed = seedMission(PREFIX + 'pagenav', 1);
 

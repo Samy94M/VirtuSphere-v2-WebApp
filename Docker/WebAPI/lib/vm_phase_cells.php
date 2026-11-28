@@ -48,21 +48,26 @@ function vm_mecm_cell(array $vm): string
 }
 
 /**
- * The three status cells of one VM row, by their live key (VB2). The VM list,
+ * The status cells of one VM row, by their live key (VB2). The VM list,
  * the VM overview and the live poll (lib/vm_status_live.php) all take them from
  * here, so a cell that follows without a reload is the cell the page rendered.
- * No other file calls the three cell renderers (VmStatusLiveContractTest).
+ * No other file calls the cell renderers (VmStatusLiveContractTest). "since" is
+ * the VM list's "Seit" (VB3, renderer in lib/vm_list_cells.php); the overview
+ * has no such column and its script finds no cell for the key.
  *
  * @param array<string,mixed> $vm
  * @param list<array<string,mixed>> $findings in severity order
  * @param array<string,mixed> $workContext
- * @return array{phase:string,finding:string,mecm:string}
+ * @return array{phase:string,finding:string,since:string,mecm:string}
  */
 function vm_live_cells(array $vm, string $phase, array $findings, int $missionId, array $workContext): array
 {
+    require_once __DIR__ . '/vm_list_cells.php';
+
     return [
         'phase' => vm_phase_cell($vm, $phase),
         'finding' => vm_findings_cell($findings, $missionId, (int) ($vm['id'] ?? 0), $workContext),
+        'since' => vm_since_cell($vm, $findings),
         'mecm' => vm_mecm_cell($vm),
     ];
 }

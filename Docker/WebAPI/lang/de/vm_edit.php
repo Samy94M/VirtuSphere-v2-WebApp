@@ -23,6 +23,11 @@ return [
     'diagnostics_mecm_id' => 'MECM-ID',
     'findings_heading' => 'Befunde',
     'findings_none' => 'Kein Befund.',
+    // VB3: Schrittleiste über die Phasen; der Zustand je Schritt für Screenreader.
+    'phase_steps_label' => 'Weg der VM',
+    'phase_step_reached' => 'erreicht',
+    'phase_step_current' => 'aktueller Schritt',
+    'phase_step_open' => 'noch nicht erreicht',
     'technical_heading' => 'Technisch',
     'technical_stage' => 'Stufenwert (MECM-Schnittstelle)',
     'technical_resource_id' => 'MECM-ID',

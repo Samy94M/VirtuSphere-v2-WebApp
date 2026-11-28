@@ -130,27 +130,31 @@ td.actions .inline-form .button {
 }
 
 /* The pinned column covers whatever scrolls under it, so its width is the
-   price of the pin. Three buttons in one line took 378px of a 1100px wrap at
-   1440px, about twice what two rows need. The actions therefore sit in two rows:
-   edit and delete on the first, the MECM reset across the second. A grid, not
-   a wrapping row, so the split does not depend on how wide a language makes
-   the three labels; with one or two actions there is only the first row. */
+   price of the pin. Three buttons took 378px in one line and 193px in two rows
+   (PR-R1). Since VB3 the name opens the editor and the MECM reset of one VM sits
+   in the editor at the Windows hostname, so the cell holds "Löschen" alone, in
+   one line, as td.actions lays it out. */
 
-.row-actions {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
-    justify-content: start;
-    gap: 6px 8px;
+/* The VM name is the row's link into the editor and the column the eye returns
+   to after scrolling. At 390px the columns beside it squeezed it to four lines
+   (G20, PR-R2); a floor keeps it readable and the table scrolls instead, which
+   its frame already shows with the edge shade. A name longer than the floor
+   still breaks, at its hyphens or anywhere, rather than pushing the row actions
+   out.
+
+   At 1440px the list fits its 1100px frame (VB3). Measured on the QA stack in
+   German with three waiting VMs: 1222px of table with a 12em floor and 12px
+   cell padding; a 9em floor (two lines for a 20-character name) and 8px of
+   padding in this one table bring it to 1100px. Optional columns (an own
+   datastore, network findings) still widen it, and the frame scrolls then. */
+
+.table-sticky-actions .vms-name {
+    min-width: 9em;
+    overflow-wrap: anywhere;
 }
 
-.row-actions > .row-actions-wide {
-    grid-column: 1 / -1;
-}
-
-.row-actions > .inline-form,
-.row-actions > .inline-form > .button,
-.row-actions > .button {
-    width: 100%;
+.table-sticky-actions :is(th, td) {
+    padding-inline: 8px;
 }
 
 /* Stacking against the sticky header from base.css (th, z-index 1): the body's
