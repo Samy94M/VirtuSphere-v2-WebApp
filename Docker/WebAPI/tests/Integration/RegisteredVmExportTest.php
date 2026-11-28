@@ -13,10 +13,13 @@ require_once dirname(__DIR__, 2) . '/lib/repo/vm_network.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/vms_mecm_reset.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/deploy_job_retry.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/status_events.php';
+require_once __DIR__ . '/ClientIpAllowlist.php';
 
 /** K3: real worker transitions and HTTP callback, without SSH transport. */
 final class RegisteredVmExportTest extends TestCase
 {
+    use ClientIpAllowlist;
+
     private mysqli $db;
     private string $prefix;
     private ?int $temporaryAccessId = null;

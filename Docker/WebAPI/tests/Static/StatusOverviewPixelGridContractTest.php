@@ -25,6 +25,9 @@ final class StatusOverviewPixelGridContractTest extends TestCase
         yield 'generated line' => ['.status-generated'];
         yield 'headline' => ['.status-headline'];
         yield 'card label' => ['.status-overview-label'];
+        // SYS1 Nachtrag: a section notice that only some contexts show moved the
+        // autoimporter row by 65.5px onto another fraction.
+        yield 'section notice' => ['.status-section > .alert'];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('selectors')]

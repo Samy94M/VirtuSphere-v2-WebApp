@@ -7,9 +7,12 @@ use PHPUnit\Framework\TestCase;
 require_once dirname(__DIR__, 2) . '/lib/db.php';
 require_once dirname(__DIR__, 2) . '/lib/remote_execution_constants.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/helpers.php';
+require_once __DIR__ . '/ClientIpAllowlist.php';
 
 final class MacImportCallbackTest extends TestCase
 {
+    use ClientIpAllowlist;
+
     private mysqli $db;
     private string $prefix;
     private ?int $temporaryAccessId = null;

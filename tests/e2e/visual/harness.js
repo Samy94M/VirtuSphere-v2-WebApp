@@ -71,6 +71,14 @@ function requireCleanCaptureScope(conflicts) {
     problems.push(`missions the visual fixture does not own: ${conflicts.missions.join(', ')}`);
   }
   if (conflicts.jobs > 0) problems.push(`${conflicts.jobs} deploy job(s) in the QA database`);
+  const refusals = conflicts.machineApiRefusals;
+  if (refusals && refusals.total > 0) {
+    const sources = refusals.rows.map((row) => `${row.ip} (${row.hits}x, last ${row.last_at})`).join(', ');
+    problems.push(
+      `${refusals.total} source IP(s) with machine-API refusals in the System status window: ${sources}; `
+        + `endpoints ${refusals.endpoints.join(', ')} (deploy_logs, event machine_api.access_denied)`
+    );
+  }
   if (problems.length === 0) return true;
   throw new Error(
     'infrastructure_error: the QA database holds rows the captured pages render\n'
