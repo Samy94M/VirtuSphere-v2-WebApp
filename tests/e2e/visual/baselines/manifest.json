@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
-  "updatedAt": "2026-11-27T20:23:20.105Z",
-  "reason": "PR-R4A-CSS: links in muted hint text are underlined (WCAG 1.4.1), on the deploy page the help link of the verbose hint and VMs der Mission oeffnen; PR-R4B leaves every capture unchanged",
+  "updatedAt": "2026-11-28T10:07:31.471Z",
+  "reason": "SYS1: system status tiles, header and stand line on whole-pixel line heights (SY3-c, crops no longer shift by one pixel); new visual case for the autoimporter row on a synthetic report (SY3-b); VB3 leaves every capture unchanged",
   "runner": {
     "runnerId": "virtusphere-visual-linux-x64-chromium-1228-noble",
     "platform": "linux",
@@ -170,6 +170,11 @@
             }
           ]
         }
+      },
+      {
+        "name": "system-status-autoimporter",
+        "url": "system_status.php",
+        "captureSelector": "#mecm article.status-row:has(> h4)"
       }
     ],
     "masks": [
@@ -187,17 +192,23 @@
     "dark/missions-desktop.png": "f646e2a55ef41cfad164d64c7099481848a57ceaffacf73e4086f0df9cd0ab4a",
     "dark/missions-mobile.png": "f65dc2ce218ee9d34a62b31bef732ff6c20546e1471e589e8d74089350618388",
     "dark/missions-wrap.png": "ce290c46a793bff78534de0ad4579c7f8f1b99b68792f55df73b2852677fbb5f",
-    "dark/system-status-desktop.png": "652d0b3275c0fd2c9ed13db0f0064274d102ebf0287bc0ace1816b1a215c73c2",
-    "dark/system-status-mobile.png": "f97ce43d03173f1b26eae8fab0526b83f8d5ad30b6580ebbdd97cecaac8d9529",
-    "dark/system-status-wrap.png": "60267d965cd643cf8f70b0fd5243bf107714046715916a40532b94ab78daa2d8",
+    "dark/system-status-autoimporter-desktop.png": "6fa274981a80b2cd37041e29faea98721018f425404c41b4b8b218eb3f34d82c",
+    "dark/system-status-autoimporter-mobile.png": "9a4bb322de8fcccd01352c80b599de272023a55a712169adf9fc2e93486dc350",
+    "dark/system-status-autoimporter-wrap.png": "28f26e5382595e80152cd461cc0233fdfe51013627b2e6d1676ca22761f24137",
+    "dark/system-status-desktop.png": "27cabdc9815cddfb1fd1b7d81e7a7d552b0c489d456d6847c441b4e51fe0b2ef",
+    "dark/system-status-mobile.png": "de4d2354f036f2fd98076300fd8ec93d806f8acbf86db64495c0546fe71acbd7",
+    "dark/system-status-wrap.png": "0406b04efaf590218f47facb96d425916acaefd1c42014abd598e8b0fb4017cc",
     "light/deploy-desktop.png": "14d2737bc48f02019f9362b6369cbb78f26204093a5f0fb95a162fcfb6d640c8",
     "light/deploy-mobile.png": "2c697ae88edb86afafdfd14ae9ef10accc83e0b764541ed57cc063c30cda9804",
     "light/deploy-wrap.png": "bde86f0aebfc902907a1509a3eadb6e30067a10329d3f059877c87256cb3a63c",
     "light/missions-desktop.png": "fb8ad1a80b1d429f1c21abf0779912aa3b853d863939eb5929692e7e3b770c01",
     "light/missions-mobile.png": "e2f0d00b631322c55794e4759ac963ddc65043edbf4e19a7b109bd8ca6d45e2b",
     "light/missions-wrap.png": "7a3d4527f9f3a543efd54d8520f0ea18c2faeabd5d4b17497d376b59611ac59e",
-    "light/system-status-desktop.png": "334ee2f4462d265b4f4b55df32dc4ae732abd3943e60b167b2f220fea6b007d3",
-    "light/system-status-mobile.png": "6ecfea58d26c90576ebe627c1acd078bbe1e8d54ac9785fc3381ff7990aa8063",
-    "light/system-status-wrap.png": "90d2a7089ecb89b3491ef154556a41edea3342b692cf55861782040fc2c1b491"
+    "light/system-status-autoimporter-desktop.png": "7faac0d16ec5f9b96156f2695be363f7e77795ea6cdf88c68936074cae6bebe7",
+    "light/system-status-autoimporter-mobile.png": "e2b15fc865fd5d70ce8bd3b26648b4437533c20de15008d480c7031e43a16456",
+    "light/system-status-autoimporter-wrap.png": "3b8fefb80bc678a0b95eba280f1a30ffabf3d067f3909db581aaa5c381d4f796",
+    "light/system-status-desktop.png": "5274987f155a6ab4dce0a4ba17966cb9944393f526eb29607d7a8ac03fbe076a",
+    "light/system-status-mobile.png": "896f17f175fc1a52b0396dfbc2f86493fd3cc1978e27aa52217413332ff68746",
+    "light/system-status-wrap.png": "3387336907f293f151f1306f7a5c2345765323871bdaf8eba849a89b16bcf1d4"
   }
 }
