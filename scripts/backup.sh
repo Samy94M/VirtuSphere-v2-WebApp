@@ -57,6 +57,11 @@
 # bzw. Cron-Datei), nicht ein separat gepflegter Sollwert; die Anzeige kann
 # also nicht vom tatsaechlichen Zeitplan abweichen.
 #
+# Pruefsummen-Scrub (N2-A): nach jedem erfolgreichen Lauf prueft dieses Skript
+# reihum einen aelteren Satz gegen sein Manifest (scripts/backup-scrub.sh
+# --next), nur lesend und erst nach der Statuszeile. Dafuer braucht es keinen
+# eigenen Cron-Eintrag; ein gescheiterter Lauf startet keinen Scrub.
+#
 # Einrichten: sudo sh scripts/install-backup-schedule.sh (schreibt /etc/cron.d/virtusphere-backup).
 # Restore-Probe: sudo sh scripts/restore_test.sh (siehe docs/operations/backup.md).
 set -eu
@@ -322,7 +327,31 @@ finish_backup() {
     [ "$ec" -ne 0 ] || ec=1
   fi
   write_status "$ec"
+  # N2-A: Erst nach der Statuszeile, damit Dauer und Zustand des Backups
+  # unveraendert bleiben, und nur nach einem erfolgreichen Lauf.
+  if [ "$status" = ok ] && [ "$ec" -eq 0 ]; then
+    run_followup_scrub
+  fi
   exit "$ec"
+}
+# Prueft nach dem Backup reihum einen aelteren Satz, nur lesend
+# (scripts/backup-scrub.sh --next). Die Sperre ist dabei noch gehalten, also
+# rotiert kein zweiter Lauf den Satz weg. Das Ergebnis steht in
+# status/backup-scrub.json; ein Befund oder ein fehlender aelterer Satz aendert
+# weder Statuszeile noch Exitcode des Backups.
+run_followup_scrub() {
+  if [ ! -f "$SCRIPT_DIR/backup-scrub.sh" ]; then
+    echo "WARNUNG: scripts/backup-scrub.sh fehlt; der Pruefsummen-Scrub nach dem Backup entfaellt." >&2
+    return 0
+  fi
+  scrub_rc=0
+  sh "$SCRIPT_DIR/backup-scrub.sh" --next || scrub_rc=$?
+  case "$scrub_rc" in
+    0) ;;
+    1) echo "Pruefsummen-Scrub meldet einen Befund (Systemstatus, Zeile Pruefsummen); das Backup dieses Laufs ist davon nicht betroffen." ;;
+    *) echo "Pruefsummen-Scrub ohne Ergebnis (Exit $scrub_rc); das Backup dieses Laufs ist davon nicht betroffen." ;;
+  esac
+  return 0
 }
 trap finish_backup EXIT
 trap 'exit 130' INT TERM

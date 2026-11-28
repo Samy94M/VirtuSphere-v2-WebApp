@@ -146,6 +146,26 @@ final class BackupEvidenceReadTest extends TestCase
         self::assertSame(VIRTUSPHERE_BACKUP_EVIDENCE_FAILED, backup_scrub_status_read($this->file, self::NOW)['state']);
     }
 
+    /**
+     * N2-A: the rotating scrub that backup.sh starts adds `mode` and the
+     * per-set `results` list; the reader keeps judging the summary fields only.
+     */
+    public function testARotatingScrubResultReadsByItsSummary(): void
+    {
+        file_put_contents(
+            $this->file,
+            '{"ts":' . (self::NOW - 60) . ',"status":"failed","mode":"next","sets_checked":2,"sets_failed":1,'
+            . '"failed_sets":["20261101-060000"],"results":["20261101-060000:1799990000:failed","20261102-060000:'
+            . (self::NOW - 60) . ':ok"],"duration_s":0}' . "\n"
+        );
+        $scrub = backup_scrub_status_read($this->file, self::NOW);
+
+        self::assertSame(VIRTUSPHERE_BACKUP_EVIDENCE_FAILED, $scrub['state']);
+        self::assertSame(self::NOW - 60, $scrub['ts']);
+        self::assertSame(2, $scrub['sets_checked']);
+        self::assertSame(['20261101-060000'], $scrub['failed_sets']);
+    }
+
     public function testAnImplausibleScrubResultIsUnknown(): void
     {
         foreach ([
