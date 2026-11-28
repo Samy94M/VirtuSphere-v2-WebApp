@@ -206,8 +206,12 @@ function Format-QaSourceOrigin {
 # Nachweise (Unterordner fast-source/) sind andere. Das Merkmal
 # qaSourceManifest bleibt dann unberuehrt, denn es heisst "qa-repo des
 # QA-Stacks ist in diesem Lauf geprueft".
+#
+# Mit -Seed (nur zusammen mit -Volume) liest die Kopie nur, was im Seed-Volume
+# des Checkouts fehlt oder anders ist (Invoke-FastSourceCopy); der Vergleich
+# danach ist derselbe.
 function Sync-QaSourceVolume {
-    param([string]$Volume = '')
+    param([string]$Volume = '', [string]$Seed = '')
     $evidenceDir = $artifactDir
     $target = 'qa-repo'
     if ($Volume) {
@@ -228,8 +232,12 @@ function Sync-QaSourceVolume {
     [System.IO.File]::WriteAllLines((Join-Path $evidenceDir 'qa-source.checkout.sha256'), [string[]]$hostLines, $utf8NoBom)
 
     if ($Volume) {
-        $copy = Invoke-FastSourceCopy -Volume $Volume -EvidenceDir $evidenceDir
-        if ($copy.StartFailed -or ($copy.ExitCode -ne 0)) { return New-InfraResult ('qa-source-sync.sh hat {0} nicht gefuellt' -f $Volume) $copy.Output }
+        $copy = Invoke-FastSourceCopy -Volume $Volume -EvidenceDir $evidenceDir -Seed $Seed
+        if ($copy.StartFailed -or ($copy.ExitCode -ne 0)) {
+            $copier = 'qa-source-sync.sh'
+            if ($Seed) { $copier = 'fast-source-seed.sh' }
+            return New-InfraResult ('{0} hat {1} nicht gefuellt (Exit {2})' -f $copier, $Volume, $copy.ExitCode) $copy.Output
+        }
     } else {
         # qa-source nutzt das Runtime-Image des php-Dienstes; vor dem ersten Lauf
         # existiert es noch nicht.
@@ -269,15 +277,33 @@ function Sync-QaSourceVolume {
 # Compose-Block ab. Das Tooling-Image baut auf dem Runtime-Image auf und
 # bringt dieselben Werkzeuge (sh, tar, find, sha256sum) mit; die Fast-Lane
 # setzt es ohnehin voraus.
+#
+# Mit -Seed (VOLKOPIE, QA1) haengt zusaetzlich das Seed-Volume des Checkouts
+# unter /qa-seed, und scripts/lib/check/fast-source-seed.sh gleicht es ab,
+# statt den ganzen Stand ueber 9p zu lesen. Isolation und Mounts sonst gleich.
 function Invoke-FastSourceCopy {
-    param([string]$Volume, [string]$EvidenceDir)
-    return Invoke-Tool 'docker' @('run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
+    param([string]$Volume, [string]$EvidenceDir, [string]$Seed = '')
+    $mounts = @('-v', ($repoRoot + ':/qa-source:ro'),
+        '--mount', ('type=volume,source={0},target=/qa-repo,volume-nocopy=true' -f $Volume))
+    $script = '/qa-source/Docker/qa/qa-source-sync.sh'
+    if ($Seed) {
+        $mounts += @('--mount', ('type=volume,source={0},target=/qa-seed,volume-nocopy=true' -f $Seed))
+        $script = '/qa-source/scripts/lib/check/fast-source-seed.sh'
+    }
+    return Invoke-Tool 'docker' (@('run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
         '--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER',
-        '--security-opt', 'no-new-privileges:true',
-        '-v', ($repoRoot + ':/qa-source:ro'),
-        '--mount', ('type=volume,source={0},target=/qa-repo,volume-nocopy=true' -f $Volume),
+        '--security-opt', 'no-new-privileges:true') + $mounts + @(
         '-v', (($EvidenceDir -replace '\\', '/') + ':/qa-evidence'),
-        '--entrypoint', 'sh', $toolImages.php, '/qa-source/Docker/qa/qa-source-sync.sh')
+        '--entrypoint', 'sh', $toolImages.php, $script))
+}
+
+# Seed-Volume der Fast-Gate-Kopie (VOLKOPIE, QA1): eins je Checkout, Schluessel
+# wie beim PHPStan-Cache (Get-CheckoutCacheKey). Es bleibt zwischen Laeufen
+# stehen; der Runner entfernt es nie. Die Release-Lane laeuft kalt und kopiert
+# wie vorher den ganzen Stand aus dem Checkout ('' heisst ohne Seed).
+function Get-FastSourceSeedVolume {
+    if ((Test-Path variable:Lane) -and ($Lane -eq 'Release')) { return '' }
+    return ('virtusphere-fast-seed-' + (Get-CheckoutCacheKey $repoRoot))
 }
 
 # Liefert den Pruefstand fuer ein Fast-Gate. Beim ersten Aufruf des Laufs
@@ -306,16 +332,29 @@ function Get-FastGateSource {
         $script:fastSourceVolume = $volume
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         $created = Invoke-Tool 'docker' @('volume', 'create', '--label', 'virtusphere.check=fast-source', $volume)
+        $seed = Get-FastSourceSeedVolume
+        $seedCreated = $null
+        if ($seed -and (-not $created.StartFailed) -and ($created.ExitCode -eq 0)) {
+            $seedCreated = Invoke-Tool 'docker' @('volume', 'create', '--label', 'virtusphere.check=fast-source-seed', $seed)
+        }
         if ($created.StartFailed -or ($created.ExitCode -ne 0)) {
             $script:fastSource = @{ Outcome = (New-InfraResult ('Volume {0} fuer den Pruefstand nicht anlegbar' -f $volume) $created.Output); Volume = ''; Note = '' }
+        } elseif ($seedCreated -and ($seedCreated.StartFailed -or ($seedCreated.ExitCode -ne 0))) {
+            $script:fastSource = @{ Outcome = (New-InfraResult ('Seed-Volume {0} fuer den Pruefstand nicht anlegbar' -f $seed) $seedCreated.Output); Volume = ''; Note = '' }
         } else {
-            $sync = Sync-QaSourceVolume -Volume $volume
+            $sync = Sync-QaSourceVolume -Volume $volume -Seed $seed
             $watch.Stop()
             if ($sync.class -ne 'pass') {
                 $script:fastSource = @{ Outcome = $sync; Volume = ''; Note = '' }
             } else {
                 $seconds = ([math]::Round($watch.Elapsed.TotalSeconds, 1)).ToString([System.Globalization.CultureInfo]::InvariantCulture)
-                $script:fastSource = @{ Outcome = $null; Volume = $volume; Note = ('Pruefstand kopiert in {0}s: {1}' -f $seconds, $sync.detail) }
+                $how = 'kalt ohne Seed (Release)'
+                if ($seed) {
+                    $seedLine = @(@($sync.output) | Where-Object { "$_" -match '^fast-source-seed: ' } | Select-Object -Last 1)
+                    $how = 'Seed ' + $seed
+                    if ($seedLine.Count -eq 1) { $how += ', ' + ("$($seedLine[0])" -replace '^fast-source-seed: ', '' -replace ', \d+ Dateien in qa-repo/tree$', '') }
+                }
+                $script:fastSource = @{ Outcome = $null; Volume = $volume; Note = ('Pruefstand kopiert in {0}s ({1}): {2}' -f $seconds, $how, $sync.detail) }
             }
         }
     }
@@ -440,6 +479,55 @@ function Confirm-QaSourceCurrent {
     }
     $script:qaSourceManifest = Get-QaSourceDigest $hostLines
     return $null
+}
+
+# --- Stehender QA-Stack vor qa-stack (QA1, 28.11.2026) -------------------------
+# qa-stack baut immer auf einem leeren Projekt auf. Vorher blieb ein stehender
+# Stack stehen (nach -KeepArtifacts, nach einem abgebrochenen Lauf, oder aus
+# einem anderen Checkout unter demselben Projektnamen): qa-source leerte und
+# fuellte qa-repo unter seinen laufenden Containern, compose up liess die
+# unveraenderten Container weiterlaufen, und deren Subpath-Mounts zeigten auf
+# die geloeschten Ordner. Der erste docker exec endete mit "OCI runtime exec
+# failed ... current working directory is outside of container mount namespace
+# root", und qa-stack meldete fail. Ein Schema aus dem alten DB-Volume waere
+# ausserdem nicht das frische struktur.sql gewesen, das das Gate beweist.
+# Abgebaut wird genau das Projekt, das der Runner am Laufende auch abbaut.
+function Reset-QaStack {
+    $filter = 'label=com.docker.compose.project=' + $qaProject
+    $containers = Invoke-Tool 'docker' @('ps', '-a', '--filter', $filter, '--format', '{{.Names}}')
+    $volumes = Invoke-Tool 'docker' @('volume', 'ls', '--filter', $filter, '--format', '{{.Name}}')
+    foreach ($probe in @($containers, $volumes)) {
+        if ($probe.StartFailed -or ($probe.ExitCode -ne 0)) {
+            return @{ Outcome = (New-InfraResult ('Container und Volumes des QA-Projekts {0} nicht lesbar' -f $qaProject) $probe.Output); Note = '' }
+        }
+    }
+    $names = @(@($containers.Output) | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    $volumeNames = @(@($volumes.Output) | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    if (($names.Count -eq 0) -and ($volumeNames.Count -eq 0)) { return @{ Outcome = $null; Note = '' } }
+
+    $down = Invoke-QaCompose @('--profile', 'tools', 'down', '-v', '--remove-orphans')
+    if ($down.StartFailed -or ($down.ExitCode -ne 0)) {
+        return @{ Outcome = (New-InfraResult ('stehender QA-Stack {0} nicht abbaubar' -f $qaProject) (@($names) + @($down.Output))); Note = '' }
+    }
+    $left = Invoke-Tool 'docker' @('ps', '-a', '--filter', $filter, '--format', '{{.Names}}')
+    $leftNames = @(@($left.Output) | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    if ($left.StartFailed -or ($left.ExitCode -ne 0) -or ($leftNames.Count -gt 0)) {
+        return @{ Outcome = (New-InfraResult ('QA-Projekt {0} nach dem Abbau nicht leer' -f $qaProject) (@($leftNames) + @($left.Output))); Note = '' }
+    }
+    return @{ Outcome = $null; Note = ('stehenden QA-Stack abgebaut ({0} Container, {1} Volumes)' -f $names.Count, $volumeNames.Count) }
+}
+
+# Ein docker exec, dessen Prozess im Container gar nicht startet, ist kein
+# Befund des Werkzeugs darin, sondern ein kaputter oder fehlender Container
+# (QA1). Erkannt am Daemon-Text, nicht am Exitcode allein: 126 und 127 kann
+# auch das Werkzeug selbst liefern.
+function Test-DockerExecStartFailure {
+    param($Result)
+    if ($null -eq $Result) { return $false }
+    if ($Result.StartFailed) { return $true }
+    if ($Result.ExitCode -eq 0) { return $false }
+    $text = @($Result.Output) -join "`n"
+    return ($text -match 'OCI runtime exec failed|Error response from daemon: (No such container|container [0-9a-f]+ is not running|Container [0-9a-f]+ is (not running|restarting|paused))')
 }
 
 # Snapshot and pause only workers carrying the exact throwaway QA Compose

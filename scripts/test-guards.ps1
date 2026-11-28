@@ -983,6 +983,21 @@ function zz_guard_field(mysqli $db): void
 '@
         Assert-Guard (Invoke-GuardPhp 'check-audit-contract.php' @('--ci') $fx) @(1) '\[audit-contract\.forbidden-field\].*password'
     } }
+    @{ Name = 'audit-contract.forbidden-field-required'; Body = {
+        # Seit W3A schreiben ueber 80 Stellen ueber audit_event_required().
+        # \baudit_event\s*\( trifft diesen Namen nicht; die Regel nennt ihn
+        # deshalb eigens, und dieser Fall haelt das fest (N1c HARNESS-AUDIT).
+        $fx = New-Fixture $auditFixtureFiles
+        Add-FixtureFile $fx 'Docker/WebAPI/lib/zz_guard_field_required.php' @'
+<?php
+declare(strict_types=1);
+function zz_guard_field_required(mysqli $db): void
+{
+    audit_event_required($db, VIRTUSPHERE_AUDIT_EVENT_USER_ROLE_CHANGED, 'user', 1, 'success', ['role' => 'admin', 'password' => 'hunter2']);
+}
+'@
+        Assert-Guard (Invoke-GuardPhp 'check-audit-contract.php' @('--ci') $fx) @(1) '\[audit-contract\.forbidden-field\].*zz_guard_field_required\.php.*password'
+    } }
     @{ Name = 'audit-contract.dead-sink'; Body = {
         # addLog() war nie aufgerufen und einen Aufruf davon entfernt, einen
         # Auth-Token in eine Tabelle mit 365-Tage-Fenster zu schreiben.

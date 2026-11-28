@@ -1,5 +1,7 @@
-# QA-Ansible-Image (AP4): traegt ansible-playbook --syntax-check und
-# ansible-lint fuer die Gates ansible-syntax/ansible-lint in scripts/check.ps1.
+# QA-Ansible-Image (AP4): traegt ansible-lint und ansible-playbook fuer die
+# ansible-*-Gates in scripts/check.ps1 (ansible-lint, das den Syntaxcheck
+# selbst ausfuehrt, und die Vertrags-Gates). Ein eigenes Gate ansible-syntax
+# gibt es seit C2 (R2) nicht mehr.
 # Reines CI-/Dev-Tooling, wird nie ausgeliefert (ADR-0028-Familie).
 #
 # Versionen kommen aus zwei Lockdateien, nicht aus diesem Dockerfile:

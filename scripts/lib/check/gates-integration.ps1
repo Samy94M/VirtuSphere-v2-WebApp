@@ -154,6 +154,10 @@ function Register-IntegrationCheckGates {
         }
         # Ab hier aufraeumen, auch wenn up nur halb durchkommt.
         $script:qaStackStarted = $true
+        # Ein stehender Stack geht vor der Kopie ab (QA1, Reset-QaStack): sonst
+        # fuellt qa-source qa-repo unter laufenden Containern neu.
+        $reset = Reset-QaStack
+        if ($reset.Outcome) { return $reset.Outcome }
         # Zuerst der Pruefstand: alle Dienste lesen Code, Playbooks, LDAP-Fixture
         # und MySQL-Init aus dem Volume qa-repo statt ueber die 9p-Freigabe (OV1).
         $source = Sync-QaSourceVolume
@@ -171,6 +175,9 @@ function Register-IntegrationCheckGates {
         # Frisches struktur.sql-Schema: Migrationen muessen als No-op durchlaufen
         # und hinterlassen die Tracking-Zeilen fuer migrate --check.
         $mig = Invoke-Tool 'docker' @('exec', $qaPhpContainer, 'php', '/var/www/html/lib/migrate.php')
+        if (Test-DockerExecStartFailure $mig) {
+            return New-InfraResult ('docker exec in {0} startet nicht; die Migrationen liefen nie' -f $qaPhpContainer) $mig.Output
+        }
         if ($mig.ExitCode -ne 0) { return New-FailResult 'Migrationen laufen auf dem frischen QA-Schema nicht durch' $mig.Output }
 
         # QA-Admin fuer die E2E-Anmeldung (Werte aus qa.env via Container-Env).
@@ -199,7 +206,9 @@ function Register-IntegrationCheckGates {
             }
             Start-Sleep -Seconds 2
         }
-        New-PassResult ('QA-Stack laeuft ({0}, Portal {1}); {2}' -f $qaProject, $qaPortalBase, $source.detail)
+        $resetNote = ''
+        if ($reset.Note) { $resetNote = '; ' + $reset.Note }
+        New-PassResult ('QA-Stack laeuft ({0}, Portal {1}); {2}{3}' -f $qaProject, $qaPortalBase, $source.detail, $resetNote)
     }
 
     Add-Gate -Name 'migrate-check' -Lanes $intRel -Kind 'container' -Body {
