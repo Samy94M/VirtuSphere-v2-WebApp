@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\After;
+use PHPUnit\Framework\Attributes\Before;
+
 require_once dirname(__DIR__, 2) . '/lib/db.php';
+require_once dirname(__DIR__, 2) . '/lib/audit_event_definitions.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/helpers.php';
 
 /**
  * Steuert die IP-Allowlist (deploy_accessToWebAPI) fuer Wire-Tests, statt vom
@@ -18,6 +23,13 @@ require_once dirname(__DIR__, 2) . '/lib/db.php';
  * Zielnetz liegt. restoreClientIpAllowlist() stellt in tearDown den
  * Ausgangszustand exakt wieder her, damit ein Lauf gegen den Dev-Stack dessen
  * Allowlist nicht veraendert.
+ *
+ * Every test that uses this trait also removes the refusals it caused itself
+ * (SYS1 Nachtrag): a 403 of a machine endpoint writes an audit row, and the
+ * System status page shows it for a day. The hooks run around setUp() and
+ * tearDown(), so a refusal in setUp() counts too. The test's own rows are the
+ * refusals of its own client IP above the row id seen before setUp(); every
+ * other row stays.
  */
 trait ClientIpAllowlist
 {
@@ -26,6 +38,36 @@ trait ClientIpAllowlist
 
     /** @var list<array{ip: string, description: string, role: ?string}> Zeilen, die dieser Test entfernt hat (K20: samt Rolle) */
     private array $allowlistRemoved = [];
+
+    /** Highest deploy_logs id before this test, null while no database answered. */
+    private ?int $refusalWatermark = null;
+
+    #[Before]
+    protected function rememberRefusalWatermark(): void
+    {
+        $this->refusalWatermark = null;
+        try {
+            $db = db(true);
+        } catch (Throwable) {
+            return; // setUp() skips without a database, and nothing was written.
+        }
+        $this->refusalWatermark = (int) repo_scalar($db, 'SELECT COALESCE(MAX(id), 0) FROM deploy_logs');
+    }
+
+    #[After]
+    protected function removeOwnRefusals(): void
+    {
+        if ($this->refusalWatermark === null) {
+            return;
+        }
+        repo_execute(
+            db(true),
+            'DELETE FROM deploy_logs WHERE event_code = ? AND ip = ? AND id > ?',
+            'ssi',
+            [VIRTUSPHERE_AUDIT_EVENT_MACHINE_API_DENIED, $this->ownClientIp(), $this->refusalWatermark]
+        );
+        $this->refusalWatermark = null;
+    }
 
     private function ownClientIp(): string
     {

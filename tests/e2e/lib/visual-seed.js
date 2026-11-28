@@ -99,6 +99,12 @@ echo 'JSON' . json_encode(['missionId' => $missionId, 'missionName' => '${MARK}'
  * It reports and never deletes: a fixture that outlived its owner is that
  * owner's defect, and removing it here would make the picture pretty while
  * hiding the defect.
+ *
+ * Machine-API refusals belong here too (SYS1 Nachtrag): the System status page
+ * shows every refusal of the last day as a notice in the MECM card, read through
+ * the same summary the page uses. A refusal an integration test left behind put
+ * that notice above the autoimporter row and moved it, and the reviewed images
+ * then failed on pixels instead of naming the leftover.
  */
 function visualCaptureScopeConflicts() {
   assertVisualQaIsolation();
@@ -110,8 +116,22 @@ while ($row = $result->fetch_assoc()) {
     if ($row['mission_name'] !== '${MARK}') { $missions[] = $row['id'] . ':' . $row['mission_name']; }
 }
 $jobs = (int) $db->query('SELECT COUNT(*) AS c FROM deploy_jobs')->fetch_assoc()['c'];
-echo 'JSON' . json_encode(['missions' => $missions, 'jobs' => $jobs]) . 'JSON';
-`);
+$denials = repo_recent_machine_api_denial_summary($db, VIRTUSPHERE_MACHINE_API_DENIAL_WINDOW_SECONDS);
+$refusals = ['total' => (int) $denials['total'], 'rows' => $denials['rows'], 'endpoints' => []];
+if ($refusals['total'] > 0) {
+    $stmt = $db->prepare('SELECT object_id, COUNT(*) AS hits FROM deploy_logs
+        WHERE event_code = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? SECOND) AND ip <> \\'\\'
+        GROUP BY object_id ORDER BY object_id');
+    $event = VIRTUSPHERE_AUDIT_EVENT_MACHINE_API_DENIED;
+    $window = VIRTUSPHERE_MACHINE_API_DENIAL_WINDOW_SECONDS;
+    $stmt->bind_param('si', $event, $window);
+    $stmt->execute();
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+        $refusals['endpoints'][] = (string) $row['object_id'] . ' x' . (int) $row['hits'];
+    }
+}
+echo 'JSON' . json_encode(['missions' => $missions, 'jobs' => $jobs, 'machineApiRefusals' => $refusals]) . 'JSON';
+`, ['lib/repo/log.php']);
 }
 
 module.exports = {

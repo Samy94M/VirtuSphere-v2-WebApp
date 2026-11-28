@@ -272,6 +272,18 @@ test('a page that lists every row states its data precondition', () => {
     /^Error: infrastructure_error: [\s\S]*43:e2ert-x/
   );
   assert.throws(() => requireCleanCaptureScope({ missions: [], jobs: 2 }), /2 deploy job\(s\)/);
+  // SYS1 Nachtrag: a machine-API refusal another test left behind shows as a
+  // notice in the System status MECM card and moved the captured rows below it.
+  const none = { total: 0, rows: [], endpoints: [] };
+  assert.equal(requireCleanCaptureScope({ missions: [], jobs: 0, machineApiRefusals: none }), true);
+  assert.throws(
+    () => requireCleanCaptureScope({
+      missions: [],
+      jobs: 0,
+      machineApiRefusals: { total: 1, rows: [{ ip: '198.51.100.7', last_at: '2026-11-28 12:00:00', hits: 3 }], endpoints: ['mecm_report.php x3'] },
+    }),
+    /^Error: infrastructure_error: [\s\S]*1 source IP\(s\) with machine-API refusals[\s\S]*198\.51\.100\.7 \(3x[\s\S]*mecm_report\.php x3/
+  );
 });
 
 test('the committed baseline set matches its manifest and this contract', () => {

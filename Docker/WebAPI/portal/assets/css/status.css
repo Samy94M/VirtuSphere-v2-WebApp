@@ -55,6 +55,16 @@
     margin: 0;
 }
 
+/* A section notice that comes and goes with stored state (the MECM card's
+   refused-access line appears after any refused machine call in 24 hours) keeps
+   a whole-pixel height, so everything below it moves by whole pixels. At the
+   body's 21.75px it was 65.5px tall, and the autoimporter row under it landed on
+   another quarter pixel and rasterised differently (SYS1, measured in the
+   writer's and in the lane's context). */
+.status-section > .alert {
+    line-height: 22px;
+}
+
 .status-subgroup {
     display: grid;
     gap: var(--space-2);

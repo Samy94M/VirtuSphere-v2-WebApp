@@ -10,6 +10,7 @@ require_once dirname(__DIR__, 2) . '/lib/db.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/catalog.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/package_sync.php';
 require_once dirname(__DIR__, 2) . '/lib/audit_event_definitions.php';
+require_once __DIR__ . '/ClientIpAllowlist.php';
 
 // E3 hardening contract: retire instead of delete, threshold brake, and since
 // AV-R08 (15.10.2026) never a relink of a real VM: only template VMs follow a
@@ -17,6 +18,8 @@ require_once dirname(__DIR__, 2) . '/lib/audit_event_definitions.php';
 // webserver) and allowlists its own container IP for the duration.
 final class PackageSyncTest extends TestCase
 {
+    use ClientIpAllowlist;
+
     private const PREFIX = 'PhpunitE3App';
 
     private const REAL_MISSION = 'phpunit_e3_mission';
