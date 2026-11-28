@@ -68,7 +68,7 @@ Die Kategorien sind die SSoT-Liste `VIRTUSPHERE_INVENTORY_ERROR_CATEGORIES` in `
 
 Ansible gibt den Fehlertyp der vSphere-API nicht weiter, nur Text. Als abgelehnte Anmeldung (`auth`) gilt deshalb eine Fehlerzeile mit dem Präfix, das die Module selbst voranstellen: „Unable to log on“. Es steht auch vor einem abgelaufenen Passwort und vor einem unbekannten Servertext. Daneben zählen die belegten Servertexte „Cannot complete login“ und „incorrect user name or password“ sowie der Fault-Name `InvalidLogin`. Das Wort „authentication“ in einer Fehlerzeile, etwa von einem Proxy, pausiert nicht. Eine Fehlerzeile zu fehlenden Rechten bei der Anmeldung („required permissions to log on“) ist `authz` und pausiert ebenfalls nicht. Prüfung und Belege: ADR-0023, Nachtrag 8.
 
-Ein pausierter Zugang zeigt auf seiner Karte im Systemstatus zwei Hinweise:
+Ein pausierter Zugang zeigt auf seiner Karte im Systemstatus und in seiner Zeile unter Zugangsdaten zwei Hinweise:
 
 - **Vor dem Einzelabruf Benutzername und Passwort prüfen.** Ein weiterer Fehlversuch kann das ESXi-Konto sperren. Der Standard von ESXi ist eine Sperre von 15 Minuten nach 5 Fehlversuchen (`Security.AccountLockFailures`, `Security.AccountUnlockTime`). Diese Warnung sieht, wer den Knopf „Inventarabruf starten“ hat.
 - **ESXi zählt alle Fehlversuche des Kontos.** Der Zähler gehört dem Konto auf dem Host, nicht dem Portal. Nach einer Passwortänderung müssen deshalb auch andere Dienste mit diesem Konto das neue Passwort kennen; ein einziger Dienst mit altem Passwort kann das Konto sperren, obwohl der Abruf im Portal pausiert.

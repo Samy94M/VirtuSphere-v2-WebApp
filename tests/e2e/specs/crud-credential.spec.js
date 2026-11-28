@@ -495,6 +495,16 @@ echo 'PAUSED';
     expect(pausedCadence, 'a paused credential does not keep claiming the interval').not.toBe(esxiCadence);
     expect(pausedCadence, 'a paused credential no longer names an interval').not.toContain(String(config.hours));
 
+    // D1-INV: the row that pauses also owns a single-pull button, so it carries
+    // the lockout warning, and the two sentences must not widen the page.
+    const lockoutNote = page.locator('tr', { hasText: esxiName }).first().getByText(/ESXi-Konto sperren|lock the ESXi account/);
+    await expect(lockoutNote, 'the paused row warns before its single pull').toBeVisible();
+    const viewportBefore = page.viewportSize();
+    await page.setViewportSize({ width: 360, height: 800 });
+    const pausedOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(pausedOverflow, 'the lockout notes do not widen the page at 360 px').toBe(false);
+    if (viewportBefore) await page.setViewportSize(viewportBefore);
+
     // Blocker 2, global: with the selection cleared and more than one Ansible
     // credential present, the pull has no host to run over and nothing is
     // enqueued for ANY credential. The row must name that instead of the pause,
@@ -512,6 +522,7 @@ echo 'UNPAUSED';
     expect(blockedCadence, 'an unresolvable Ansible selection stops the promise').not.toBe(esxiCadence);
     expect(blockedCadence, 'a blocked scheduler no longer names an interval').not.toContain(String(config.hours));
     expect(blockedCadence, 'the blocked reason differs from the paused reason').not.toBe(pausedCadence);
+    await expect(lockoutNote, 'an unpaused row carries no lockout warning').toHaveCount(0);
 
     // The cadence line needed a width floor on the status cell, or it broke
     // across four lines and even the timestamp wrapped mid-date. A floor inside
