@@ -149,6 +149,11 @@
           }
         ]
       }
+    },
+    {
+      "name": "system-status-autoimporter",
+      "url": "system_status.php",
+      "captureSelector": "#mecm article.status-row:has(> h4)"
     }
   ],
   "deviceScaleFactor": 1,

@@ -31,8 +31,24 @@ $prefix = '${MARK}%';
 $stmt = $db->prepare('DELETE FROM deploy_missions WHERE mission_name LIKE ?');
 $stmt->bind_param('s', $prefix);
 $stmt->execute();
+$mark = '${MARK}';
+$stmt = $db->prepare("DELETE FROM deploy_integration_heartbeats WHERE source = 'autoimporter' AND last_run_id = ?");
+$stmt->bind_param('s', $mark);
+$stmt->execute();
 `);
 }
+
+/**
+ * SY3-b: the autoimporter row of the System status card (verdict line, times,
+ * counters, cause table) as one completed report the fixture owns. The times
+ * lie months before the capture, so the page prints them absolute only and the
+ * same on every run; the marker in last_run_id is what cleanup removes. A row
+ * the fixture does not own is refused, never overwritten: it is somebody's
+ * evidence, and capturing over it would review the wrong card.
+ */
+const AUTOIMPORTER_DETAIL = 'package_config_invalid target=Agent-4.0; '
+  + 'package_content_failed target=Office-2024 collection=Office-2024; '
+  + 'package_content_in_progress target=Viewer-3.1; (+2 weitere)';
 
 function seedVisualFixtures() {
   assertVisualQaIsolation();
@@ -48,6 +64,22 @@ $missionId = repo_create_mission($db, [
 $fixed = '2026-08-27 08:00:00';
 $stmt = $db->prepare('UPDATE deploy_missions SET created_at = ?, updated_at = ? WHERE id = ?');
 $stmt->bind_param('ssi', $fixed, $fixed, $missionId);
+$stmt->execute();
+if ($db->query("SELECT 1 FROM deploy_integration_heartbeats WHERE source = 'autoimporter'")->num_rows > 0) {
+    throw new RuntimeException('infrastructure_error: an autoimporter report the visual fixture does not own is in the QA database');
+}
+$mark = '${MARK}';
+$detail = ${JSON.stringify(AUTOIMPORTER_DETAIL)};
+$summary = '{"folders":14,"created":1,"removed":0,"open_points":5,"unchanged":0}';
+$started = '2026-08-27 07:58:20';
+$success = '2026-08-26 08:00:00';
+$stmt = $db->prepare("INSERT INTO deploy_integration_heartbeats
+    (source, last_seen_at, last_checked_at, last_attempt_at, last_result_at, last_success_at, last_failure_at,
+     last_status, last_detail, last_error_category, last_duration_ms, last_ip, interval_seconds,
+     beat_count, report_version, last_event, last_run_id, failure_streak, last_summary, last_script_version)
+    VALUES ('autoimporter', ?, ?, ?, ?, ?, NULL, 'warning', ?, NULL, 95000, '192.0.2.10', 300,
+     42, 2, 'completed', ?, 0, ?, '2026.11.8')");
+$stmt->bind_param('ssssssss', $fixed, $fixed, $started, $fixed, $success, $detail, $mark, $summary);
 $stmt->execute();
 echo 'JSON' . json_encode(['missionId' => $missionId, 'missionName' => '${MARK}']) . 'JSON';
 `, ['lib/repo/missions.php']);

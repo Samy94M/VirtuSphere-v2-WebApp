@@ -36,6 +36,7 @@ final class PowercyclePlaybookContractTest extends TestCase
 {
     private const PLAYBOOK = 'powercycleVMs-ESXi_playbook.yml';
     private const FIXTURE_RELATIVE = 'Docker/qa-ansible/powercycle-selection-fixtures.yml';
+    private const FIXTURE_CLEANUP_CASE_RELATIVE = 'Docker/qa-ansible/powercycle-cleanup-case.yml';
 
     private const CHAIN_FACTS = ['powercycle_targets', 'powercycle_to_start'];
 
@@ -259,5 +260,52 @@ final class PowercyclePlaybookContractTest extends TestCase
                 sprintf('%s: the fixture must run the character-identical %s chain, or its proof covers a different playbook.', self::FIXTURE_RELATIVE, $fact)
             );
         }
+    }
+
+    /**
+     * The cleanup list (SYS1): since K4a it is built per VM from the power-on
+     * outcome in powercycle_vm_tasks.yml, reset first and then set only for a
+     * proven own start. The fixture once modelled the older loop over the
+     * power-on results; this pins the case file to the per-VM block, both the
+     * reset and the chain with its condition.
+     */
+    public function testFixtureRunsTheIdenticalPerVmCleanupChain(): void
+    {
+        $casePath = dirname(__DIR__, 4) . '/' . self::FIXTURE_CLEANUP_CASE_RELATIVE;
+        $fixturePath = dirname(__DIR__, 4) . '/' . self::FIXTURE_RELATIVE;
+        if (!is_file($casePath) || !is_file($fixturePath)) {
+            self::markTestSkipped('Repo root not visible; the fixture playbook only exists outside the container mount.');
+        }
+
+        $production = $this->cleanupChain($this->source(VIRTUSPHERE_POWERCYCLE_VM_TASKS), VIRTUSPHERE_POWERCYCLE_VM_TASKS);
+        $fixture = $this->cleanupChain((string) file_get_contents($casePath), self::FIXTURE_CLEANUP_CASE_RELATIVE);
+        self::assertSame($production, $fixture, 'the fixture case must run the character-identical per-VM cleanup chain');
+        self::assertSame("{{ [powercycle_vm] }}", $production['chain'], 'the cleanup list holds exactly the VM of this cycle');
+        self::assertSame("powercycle_on_outcome | default('') == 'started'", $production['when'], 'only a proven own start enters the cleanup list');
+
+        $driver = (string) file_get_contents($fixturePath);
+        self::assertStringContainsString('include_tasks: ./powercycle-cleanup-case.yml', $driver, 'the fixture must run the pinned case file');
+        self::assertStringNotContainsString('powercycle_start_results', $driver, 'the old loop over the power-on results must stay gone');
+        foreach (['started', 'external', 'failed', 'unknown'] as $outcome) {
+            self::assertMatchesRegularExpression('/outcome:\s*' . $outcome . '\b/', $driver, sprintf('the fixture must cover the power-on outcome %s', $outcome));
+        }
+    }
+
+    /**
+     * The reset and the chain of the per-VM cleanup list, in their order.
+     *
+     * @return array{chain: string, when: string}
+     */
+    private function cleanupChain(string $source, string $file): array
+    {
+        $found = preg_match(
+            '/^(\s*)powercycle_started_by_run:\s*\[\]\s*$.*?^\s*powercycle_started_by_run:\s*"(\{\{.+?\}\})"\s*\R\s*when:\s*(.+?)\s*$/ms',
+            $source,
+            $match
+        );
+        self::assertSame(1, $found, sprintf('%s must reset powercycle_started_by_run and then set it in one conditioned set_fact.', $file));
+        self::assertSame(1, preg_match_all('/powercycle_started_by_run:\s*"\{\{/', $source), sprintf('%s must assign the cleanup list in exactly one chain.', $file));
+
+        return ['chain' => $match[2], 'when' => $match[3]];
     }
 }

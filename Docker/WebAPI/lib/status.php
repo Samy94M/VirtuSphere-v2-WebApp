@@ -176,6 +176,7 @@ function virtusphere_heartbeat_meta(string $staleness): array
  * for every group (heartbeat sources, ESXi credentials, Ansible credentials):
  * three copies used to exist and had already disagreed about whether `missing`
  * outranks `warning`, which is a difference the tiles must never show.
+ * Stored states only: display-only `degraded` ranks by tone (SYS1, HeartbeatStateRankTest).
  */
 function virtusphere_heartbeat_state_rank(string $state): int
 {
