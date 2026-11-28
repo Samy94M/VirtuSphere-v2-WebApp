@@ -225,6 +225,28 @@ echo 'JSON' . json_encode($stmt->get_result()->fetch_assoc()) . 'JSON';
   expect(Number(jobs.count), 'cancelling the preview queues nothing').toBe(0);
 });
 
+// FL1: the live list sits above the queue form. A verdict with one box less used
+// to pull the form up by that box under the pointer; the block now keeps the
+// largest height it has shown (deploy_blockers.js holdPlace()).
+test('the queue form keeps its place while live blockers resolve', async ({ page }) => {
+  const ids = seed();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`deploy.php?mission_id=${ids.mission}&lang=de`);
+  const form = page.locator('form:has([data-deploy-mission])');
+  const summary = page.locator('[data-deploy-blocker-summary]');
+  const formTop = () => form.evaluate((node) => Math.round(node.getBoundingClientRect().top + window.scrollY));
+  await expect(summary).toContainText('2 Voraussetzungen offen');
+  const before = await formTop();
+
+  await changeAndReadBlockerRequest(page, () => form.locator('select[name="credential_esxi_id"]').selectOption(String(ids.esxi)));
+  await expect(page.locator('[data-deploy-blocker-list] > [data-deploy-blocker]'), 'the verdict really has one box less').toHaveCount(1);
+  expect(await formTop(), 'one blocker less does not pull the form up').toBe(before);
+
+  await changeAndReadBlockerRequest(page, () => form.locator('select[name="credential_ansible_id"]').selectOption(String(ids.ansible)));
+  await expect(summary).toContainText('Bereit zum Einreihen');
+  expect(await formTop(), 'no blocker left, and the form is still where the operator found it').toBe(before);
+});
+
 test('every live queue control refreshes blockers and disabled filled values survive', async ({ page }) => {
   const ids = seed();
   const scheduledAt = localDatetimeAfter(26);

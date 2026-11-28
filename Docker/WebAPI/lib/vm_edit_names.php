@@ -19,6 +19,33 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/mecm_rollout_display.php';
 
+// The MECM reset form `vm-mecm-reset` (VB3) stands outside the editor form, in
+// lib/vm_edit_panels.php, because forms cannot nest and the reset must not
+// submit the editor's fields; its button stands at the Windows hostname and
+// names the form. Both write the id literally: the action inventory of the tests
+// (PortalActionInventory) pairs the button's data-confirm with the form by that id.
+
+/** Whether the editor offers the single-VM MECM reset: a saved real VM and a writer. */
+function vm_edit_offers_mecm_reset(int $vmId, bool $isTemplate, bool $canWrite): bool
+{
+    return $canWrite && $vmId > 0 && !$isTemplate;
+}
+
+/**
+ * The reset button at the Windows hostname (VB3): the reset activates the saved
+ * hostname, so it sits where that name is edited, and the question names the
+ * order of ADR-0043 (delete the old device in MECM first). It is not part of the
+ * editor form, so the unsaved-changes guard treats it as leaving the page.
+ *
+ * @param array<string, mixed> $vm
+ */
+function vm_edit_render_mecm_reset_button(array $vm): void
+{
+    ?>
+    <button class="button button-secondary" type="submit" form="vm-mecm-reset" data-confirm="<?php echo h(__t('portal.vm_mecm_reset_confirm_editing', ['name' => (string) ($vm['vm_name'] ?? '')])); ?>"><?php echo h(__t('portal.vm_mecm_reset_button')); ?></button>
+    <?php
+}
+
 /**
  * Renders the three identity controls into the VM editor's form grid.
  *
@@ -60,11 +87,16 @@ function vm_edit_identity_fields(array $vm, int $vmId, bool $isTemplate, bool $c
           // start at the far left, columns away from the hostname), and
           // rendering it always would rebuild the grid in the normal case too. ?>
     <?php if ($showRolloutDivergence) { ?><div class="field-group"><?php } ?>
+    <?php // With the reset offered, field and button share one grid cell, stacked:
+          // the button belongs to this name and must not take a cell of its own. ?>
+    <?php $offerReset = vm_edit_offers_mecm_reset($vmId, $isTemplate, $canWrite); ?>
+    <?php if ($offerReset) { ?><div class="field-stack vm-hostname-field"><?php } ?>
     <label><?php echo h(__t('vm_edit.label_hostname')); ?><input name="vm_hostname"<?php echo form_control_attrs('vm_edit', 'vm_hostname', null, false, $hostnameEffectiveError); ?> maxlength="<?php echo h((string) VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH); ?>" value="<?php echo h($vm['vm_hostname'] ?? ''); ?>" <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_hostname'); ?>
         <?php if ($hostnameLegacyInvalid && $hostnameFieldError === '') { ?>
             <span class="field-error" id="<?php echo h(form_error_id('vm_edit', 'vm_hostname')); ?>"><?php echo h($hostnameLegacyWarning); ?></span>
         <?php } ?>
     </label>
+    <?php if ($offerReset) { vm_edit_render_mecm_reset_button($vm); ?></div><?php } ?>
     <?php // Read-only and without a form control: a hidden input would be a
           // second desired value, and the snapshot belongs to the reset alone. ?>
     <?php if ($showRolloutDivergence) { ?>

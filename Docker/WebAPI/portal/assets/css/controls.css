@@ -732,5 +732,44 @@ label > .compound-field,
         .field-stack > .hint {
             margin-top: 6px;
         }
+
+        /* The Windows hostname with the MECM-ID reset under it (VB3). In one
+           track the field's caption and input sat together and pushed the
+           inputs beside it 52px down; as a subgrid of its own stack the label
+           puts its caption and input in the band's first two tracks like every
+           neighbour, an error in the third, and the button follows. Inside the
+           divergence group the stack and the group's note make room for it. */
+        .form-grid .vm-hostname-field > label {
+            display: grid;
+            grid-template-rows: subgrid;
+            grid-row: span 2;
+            row-gap: 0;
+            align-items: start;
+            margin-top: 0;
+        }
+
+        .form-grid .vm-hostname-field > label:has(> .field-error) {
+            grid-row: span 3;
+        }
+
+        .form-grid .vm-hostname-field > .button {
+            margin-top: 8px;
+        }
+
+        .field-group > .vm-hostname-field {
+            grid-row: 1 / span 3;
+        }
+
+        .field-group > .vm-hostname-field:has(> label > .field-error) {
+            grid-row: 1 / span 4;
+        }
+
+        .field-group:has(> .vm-hostname-field) > .alert {
+            grid-row: 4 / -1;
+        }
+
+        .field-group:has(> .vm-hostname-field > label > .field-error) > .alert {
+            grid-row: 5 / -1;
+        }
     }
 }

@@ -20,6 +20,7 @@
     var controller = null;
     var requestSequence = 0;
     var stopped = false;
+    var reservedHeight = 0;
     var hardNetworkModes = [];
     try {
         hardNetworkModes = JSON.parse(root.getAttribute('data-hard-network-modes') || '[]');
@@ -132,7 +133,25 @@
         return note;
     }
 
+    // FL1: the list sits above the queue form, so every verdict with one box
+    // less pulled the form up by that box (about 58 px) under the operator's
+    // pointer, and the "checking" line moved it by 2 px. The block keeps the
+    // largest height it has shown on this page, reserved before anything in it
+    // changes; only a verdict longer than every earlier one moves the form, and
+    // then down, once. A resize starts over, because the height belongs to a
+    // layout width. Display only: the decision stays with the endpoint.
+    function holdPlace() {
+        reservedHeight = Math.max(reservedHeight, Math.ceil(root.getBoundingClientRect().height));
+        root.style.minHeight = reservedHeight + 'px';
+    }
+
+    window.addEventListener('resize', function () {
+        reservedHeight = 0;
+        root.style.minHeight = '';
+    });
+
     function render(data) {
+        holdPlace();
         list.replaceChildren();
         data.blockers.slice(0, initialLimit || data.blockers.length).forEach(function (blocker, index) {
             list.appendChild(blockerNode(blocker, index));
@@ -179,6 +198,7 @@
     // The default sentence follows the same split: only a hard mode may say
     // that queueing stays disabled, the others say that the server re-checks.
     function renderFailure(message) {
+        holdPlace();
         list.replaceChildren();
         var box = document.createElement('div');
         var mode = form.elements.mode ? String(form.elements.mode.value || '') : '';
@@ -247,6 +267,7 @@
             return;
         }
         window.clearTimeout(timer);
+        holdPlace();
         root.setAttribute('data-preparation-state', 'checking');
         status.textContent = root.getAttribute('data-checking-message') || '';
         jump.hidden = true;

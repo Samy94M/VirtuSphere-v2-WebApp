@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/vm_ram.php';
+
 /** @param array<string, mixed> $vm */
 function vms_page_location_override(array $vm): string
 {
@@ -11,6 +13,61 @@ function vms_page_location_override(array $vm): string
     ], static fn (string $value): bool => $value !== '');
 
     return implode(' / ', $parts);
+}
+
+/**
+ * The "Größe" column (VB3): CPU and RAM in one cell, "4 vCPU · 8 GB". Two
+ * columns of one number each took two sort headers' worth of width for what
+ * the operator reads as one fact. An empty value keeps its place as a dash, so
+ * the two halves never swap sides.
+ *
+ * @param array<string, mixed> $vm
+ */
+function vms_page_size_text(array $vm): string
+{
+    return __t('vms.size_value', [
+        'cpu' => trim((string) ($vm['vm_cpu'] ?? '')),
+        'ram' => vm_ram_format($vm['vm_ram'] ?? ''),
+    ]);
+}
+
+/**
+ * Comparator of the "Größe" column: the first key, then the second on a tie,
+ * both numeric like portal_sort_number().
+ *
+ * @return callable(array,array):int
+ */
+function vms_page_sort_size(string $first, string $second): callable
+{
+    return static fn (array $a, array $b): int => [(float) ($a[$first] ?? 0), (float) ($a[$second] ?? 0)]
+        <=> [(float) ($b[$first] ?? 0), (float) ($b[$second] ?? 0)];
+}
+
+/**
+ * The "Umfang" column (VB3): network adapters, disks and packages as three
+ * counts in one narrow cell. The visible form is the bare numbers in the order
+ * the header names; the words travel as the tooltip and as screen-reader text,
+ * so no reader has to guess which number is which.
+ *
+ * @param array<string, mixed> $vm
+ */
+function vms_page_scope_html(array $vm): string
+{
+    $counts = [
+        'interfaces' => count((array) ($vm['interfaces'] ?? [])),
+        'disks' => count((array) ($vm['disks'] ?? [])),
+        'packages' => count((array) ($vm['packages'] ?? [])),
+    ];
+    // __t() does not pluralize (R26): one sentence part per count and number.
+    $parts = [];
+    foreach ($counts as $kind => $count) {
+        $parts[] = __t('vms.scope_' . $kind . ($count === 1 ? '_one' : '_many'), ['count' => $count]);
+    }
+    $words = implode(', ', $parts);
+
+    return '<span title="' . h($words) . '" aria-hidden="true">'
+        . h(implode(' · ', array_map('strval', $counts))) . '</span>'
+        . '<span class="sr-only">' . h($words) . '</span>';
 }
 
 /**

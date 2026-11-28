@@ -30,6 +30,8 @@ final class VmStatusLiveContractTest extends TestCase
         'vm_phase_cell' => 'vm_live_cells',
         'vm_findings_cell' => 'vm_live_cells',
         'vm_mecm_cell' => 'vm_live_cells',
+        // VB3: the VM list's "Seit" cell; its renderer lives in lib/vm_list_cells.php.
+        'vm_since_cell' => 'vm_live_cells',
         'vm_edit_render_status_panel' => 'vm_edit_live_regions',
         'vm_edit_render_progress_panel' => 'vm_edit_live_regions',
         'vm_overview_render_tile' => 'vm_overview_live_tiles',
@@ -74,6 +76,8 @@ final class VmStatusLiveContractTest extends TestCase
         $pollSide = array_values(array_unique(array_merge(
             glob($this->root() . '/lib/vm_status_live*.php') ?: [],
             $this->filesDefining($files, 'vm_live_cells'),
+            // A cell renderer outside the owner's file (VB3) renders for the poll too.
+            $this->filesDefining($files, 'vm_since_cell'),
             $this->filesDefining($files, 'vm_edit_live_regions'),
             $this->filesDefining($files, 'vm_overview_live_tiles'),
         )));

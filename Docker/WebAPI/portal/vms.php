@@ -220,12 +220,15 @@ $hasNetworkIssues = array_filter($networkIssuesByVm) !== [];
 $canWrite = can('vms.write', $user);
 
 // Column sorting: sort before the CSV export so the download matches the view.
+// "Größe" shows CPU and RAM in one cell (VB3) and sorts under the key `cpu`: by
+// the number it shows first, RAM breaking a tie. `ram` stays a valid key with the
+// opposite order, so an old link and the editor's work context keep their sort.
 [$sort, $dir] = portal_sort_apply($rows, [
     'name' => portal_sort_text('vm_name'),
     'hostname' => portal_sort_text('vm_hostname'),
     'os' => portal_sort_text('vm_os'),
-    'cpu' => portal_sort_number('vm_cpu'),
-    'ram' => portal_sort_number('vm_ram'),
+    'cpu' => vms_page_sort_size('vm_cpu', 'vm_ram'),
+    'ram' => vms_page_sort_size('vm_ram', 'vm_cpu'),
     'status' => portal_sort_number('phase_rank'),
 ], 'name');
 $workContext = portal_work_context_with_vm_list($workContext, $sort, $dir);
@@ -275,10 +278,13 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
 
     <section class="panel">
         <div class="table-wrap" tabindex="0">
-            <?php // The one table with a pinned action column (tables.css):
-                  // up to fifteen columns (checkbox, location and network are
-                  // optional), so the row actions would otherwise sit off screen
-                  // exactly while scrolling back loses which row it was. ?>
+            <?php // The one table with a pinned action column (tables.css): up to
+                  // twelve columns (checkbox, location and network are optional),
+                  // so the row action would otherwise sit off screen exactly while
+                  // scrolling back loses which row it was. The name opens the
+                  // editor and the MECM reset lives there at the Windows hostname
+                  // (VB3), so the pinned cell holds one button. A reader without
+                  // vms.write has no row action and no such column. ?>
             <table class="table-sticky-actions">
                 <thead><tr><?php if ($canWrite) { ?><th><input type="checkbox" data-bulk-all aria-label="<?php echo h(__t('vms.bulk_select_all')); ?>"></th><?php } ?><?php
                     $vmSortParams = array_merge(
@@ -288,15 +294,16 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                     echo portal_sort_header('vms.php', 'name', __t('vms.th_vm_name'), $sort, $dir, $vmSortParams);
                     echo portal_sort_header('vms.php', 'hostname', __t('vms.th_hostname'), $sort, $dir, $vmSortParams);
                     echo portal_sort_header('vms.php', 'os', __t('vms.th_os'), $sort, $dir, $vmSortParams);
-                    echo portal_sort_header('vms.php', 'cpu', __t('vms.th_cpu'), $sort, $dir, $vmSortParams);
-                    echo portal_sort_header('vms.php', 'ram', __t('vms.th_ram'), $sort, $dir, $vmSortParams);
+                    echo portal_sort_header('vms.php', 'cpu', __t('vms.th_size'), $sort === 'ram' ? 'cpu' : $sort, $dir, $vmSortParams);
                     echo portal_sort_header('vms.php', 'status', __t('vms.th_status'), $sort, $dir, $vmSortParams);
-                ?><th><?php echo h(__t('vms.th_finding')); ?></th><?php if ($hasLocationOverride) { ?><th><?php echo h(__t('vms.th_location')); ?></th><?php } ?><th><?php echo h(__t('vms.th_mecm')); ?></th><th><?php echo h(__t('vms.th_interfaces')); ?></th><?php if ($hasNetworkIssues) { ?><th><?php echo h(__t('vms.th_network')); ?></th><?php } ?><th><?php echo h(__t('vms.th_disks')); ?></th><th><?php echo h(__t('vms.th_packages')); ?></th><th class="table-action-cell"><?php echo h(__t('common.actions')); ?></th></tr></thead>
+                ?><th><?php echo h(__t('vms.th_finding')); ?></th><?php if (!$isTemplate) { ?><th><?php echo h(__t('vms.th_since')); ?></th><?php } ?><?php if ($hasLocationOverride) { ?><th><?php echo h(__t('vms.th_location')); ?></th><?php } ?><th><?php echo h(__t('vms.th_mecm')); ?></th><th title="<?php echo h(__t('vms.th_scope_title')); ?>"><?php echo h(__t('vms.th_scope')); ?><span class="sr-only"> (<?php echo h(__t('vms.th_scope_title')); ?>)</span></th><?php if ($hasNetworkIssues) { ?><th><?php echo h(__t('vms.th_network')); ?></th><?php } ?><?php if ($canWrite) { ?><th class="table-action-cell"><?php echo h(__t('common.actions')); ?></th><?php } ?></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $vm) { ?>
                     <tr id="vm-<?php echo h((string) $vm['id']); ?>">
                         <?php if ($canWrite) { ?><td><input type="checkbox" form="bulk-vms" name="vm_ids[]" value="<?php echo h((string) $vm['id']); ?>" data-bulk-item aria-label="<?php echo h((string) ($vm['vm_name'] ?? '')); ?>"></td><?php } ?>
-                        <td><?php echo h((string) ($vm['vm_name'] ?? '')); ?></td>
+                        <?php // The name is the way into the editor (VB3): the "Bearbeiten"
+                              // button it replaces repeated the row's own subject. ?>
+                        <td class="vms-name"><a href="<?php echo h(vm_edit_url($missionId, (int) $vm['id'], null, $workContext)); ?>"><?php echo h((string) ($vm['vm_name'] ?? '')); ?></a></td>
                         <?php // Die Abweichungsmarkierung sitzt IN der Hostnamenzelle und
                               // bekommt keine eigene Spalte (14D.5.2): eine weitere Spalte
                               // haette die Tabelle auf schmalen Geraeten umgebrochen, fuer
@@ -307,18 +314,18 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                             <span title="<?php echo h(__t('vms.rollout_diverged_title', ['current' => (string) $vm['mecm_rollout_hostname']])); ?>"><?php echo portal_badge('warning', __t('vms.rollout_diverged')); ?></span>
                         <?php } ?></td>
                         <td><?php echo h($vm['vm_os'] ?? ''); ?></td>
-                        <td><?php echo h($vm['vm_cpu'] ?? ''); ?></td>
-                        <td><?php echo h(vm_ram_format($vm['vm_ram'] ?? '')); ?></td>
-                        <?php // The three status cells follow without a reload (VB2); the poll
+                        <td class="nowrap"><?php echo h(vms_page_size_text($vm)); ?></td>
+                        <?php // The status cells follow without a reload (VB2); the poll
                               // renders them through the same vm_live_cells(). ?>
                         <?php $statusCells = vm_live_cells($vm, (string) $vm['phase'], $vm['findings'], $missionId, $workContext); ?>
                         <?php echo vm_live_td('phase', $statusCells['phase']); ?>
                         <?php echo vm_live_td('finding', $statusCells['finding']); ?>
+                        <?php if (!$isTemplate) { echo vm_live_td('since', $statusCells['since']); } ?>
                         <?php if ($hasLocationOverride) { $override = $vmLocationOverride($vm); ?>
                             <td><?php echo $override !== '' ? h($override) : '&mdash;'; ?></td>
                         <?php } ?>
                         <?php echo vm_live_td('mecm', $statusCells['mecm']); ?>
-                        <td><?php echo h((string) count($vm['interfaces'] ?? [])); ?></td>
+                        <td class="nowrap"><?php echo vms_page_scope_html($vm); ?></td>
                         <?php if ($hasNetworkIssues) { ?>
                             <td><?php
                                 $networkIssues = $networkIssuesByVm[(int) $vm['id']] ?? [];
@@ -335,35 +342,24 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
                                 }
                             ?></td>
                         <?php } ?>
-                        <td><?php echo h((string) count($vm['disks'] ?? [])); ?></td>
-                        <td><?php echo h((string) count($vm['packages'] ?? [])); ?></td>
+                        <?php if ($canWrite) { ?>
                         <td class="actions table-action-cell">
-                            <?php // Two rows (tables.css, .row-actions): edit and delete, then the
-                                  // MECM reset across both. The source order is the visual order,
-                                  // so the keyboard walks the cell the way it reads. ?>
-                            <div class="row-actions">
-                            <a class="button button-secondary" href="<?php echo h(vm_edit_url($missionId, (int) $vm['id'], null, $workContext)); ?>"><?php echo h(__t('common.edit')); ?></a>
-                            <?php if (can('vms.write', $user)) { ?>
-                                <form class="inline-form" method="post" action="<?php echo h($vmListUrl); ?>">
-                                    <?php echo csrf_field(); ?>
-                                    <input type="hidden" name="action" value="delete">
-                                    <input type="hidden" name="vm_id" value="<?php echo h((string) $vm['id']); ?>">
-                                    <button class="button button-danger" type="submit" data-confirm="<?php echo h(__t('vms.confirm_delete', ['name' => (string) ($vm['vm_name'] ?? '')])); ?>"><?php echo h(__t('common.delete')); ?></button>
-                                </form>
-                            <?php } ?>
-                            <?php if (!$isTemplate && can('vms.write', $user)) { ?>
-                                <form class="inline-form row-actions-wide" method="post" action="<?php echo h($vmListUrl); ?>">
-                                    <?php echo csrf_field(); ?>
-                                    <input type="hidden" name="action" value="reset_mecm_id">
-                                    <input type="hidden" name="vm_id" value="<?php echo h((string) $vm['id']); ?>">
-                                    <button class="button button-secondary" type="submit" data-confirm="<?php echo h(__t('portal.vm_mecm_reset_confirm', ['name' => (string) ($vm['vm_name'] ?? ''), 'hostname' => (string) ($vm['vm_hostname'] ?? '')])); ?>"><?php echo h(__t('portal.vm_mecm_reset_button')); ?></button>
-                                </form>
-                            <?php } ?>
-                            </div>
+                            <?php // One button in one line (VB3). The MECM reset of a single VM
+                                  // is in the editor, beside the Windows hostname it activates;
+                                  // the handler above stays its target (return_to=editor). ?>
+                            <form class="inline-form" method="post" action="<?php echo h($vmListUrl); ?>">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="vm_id" value="<?php echo h((string) $vm['id']); ?>">
+                                <button class="button button-danger" type="submit" data-confirm="<?php echo h(__t('vms.confirm_delete', ['name' => (string) ($vm['vm_name'] ?? '')])); ?>"><?php echo h(__t('common.delete')); ?></button>
+                            </form>
                         </td>
+                        <?php } ?>
                     </tr>
                 <?php } ?>
-                <?php if ($rows === []) { ?><tr><td colspan="<?php echo ($canWrite ? 13 : 12) + ($hasLocationOverride ? 1 : 0); ?>"><?php echo h(__t('vms.empty')); ?></td></tr><?php } ?>
+                <?php // Columns: name, hostname, OS, size, phase, finding, MECM, scope, plus
+                      // checkbox and action (writers), since (missions) and the two optional ones. ?>
+                <?php if ($rows === []) { ?><tr><td colspan="<?php echo 8 + ($canWrite ? 2 : 0) + ($isTemplate ? 0 : 1) + ($hasLocationOverride ? 1 : 0); ?>"><?php echo h(__t('vms.empty')); ?></td></tr><?php } ?>
                 </tbody>
             </table>
         </div>

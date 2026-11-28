@@ -98,30 +98,36 @@ function rowFor(page, vmName) {
   return page.locator('tbody tr', { hasText: vmName }).first();
 }
 
-// e2e-covers: vms.php:reset_mecm_id
-// e2e-covers-cancel: vms.php:reset_mecm_id
-test('row MECM reset: Cancel keeps the ID, Confirm clears it and re-queues the sync', async ({ page }) => {
+// VB3: the row keeps "Delete" alone. The name opens the editor, and the single
+// MECM reset sits there at the Windows hostname (the editor test below runs it).
+test('VM list row: the name opens the editor, the reset of one VM sits at its Windows hostname', async ({ page }) => {
   const seed = seedMission(PREFIX + 'reset', 1);
   const vmId = seed.vmIds[0];
 
   await page.goto(`vms.php?mission_id=${seed.missionId}`);
-  const dialog = page.locator('[data-confirm-dialog]');
-  const reset = rowFor(page, 'E2EVM1').locator('form:has(input[name="action"][value="reset_mecm_id"]) button');
+  const row = rowFor(page, 'E2EVM1');
+  await expect(row.locator('input[name="action"][value="reset_mecm_id"]'), 'the row offers no single reset').toHaveCount(0);
+  await expect(row.locator('td.table-action-cell button'), 'one action is left in the row').toHaveCount(1);
+  await expect(row.locator('td.table-action-cell button')).toHaveAttribute('data-confirm', /E2EVM1/);
+  await expect(page.locator('button[name="action"][value="bulk_reset_mecm_id"]'), 'the bulk reset stays in the list').toHaveCount(1);
 
-  await reset.click();
-  await expect(dialog, 'the reset asks first').toBeVisible();
-  await expect(page.locator('[data-confirm-msg]'), 'the dialog names the VM').toContainText('E2EVM1');
-  await dialog.locator('button[value="cancel"]').click();
-  await expect(dialog).toBeHidden();
-  expect(vmRow(vmId).mecm_id, 'Cancel kept the MECM ID').toBe('E2E-MECM-1');
-
-  await reset.click();
-  await expect(dialog).toBeVisible();
-  await confirmAndAwaitPost(page, dialog);
-  await expect(page).toHaveURL(/vms\.php/);
-  const after = vmRow(vmId);
-  expect(after.mecm_id, 'Confirm cleared the MECM ID').toBeNull();
-  expect(after.mecm_sync_state, 'the sync is re-queued').toBe('pending');
+  await row.getByRole('link', { name: 'E2EVM1', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`vm_edit\\.php\\?mission_id=${seed.missionId}&vm_id=${vmId}`));
+  const hostname = page.locator('input[name="vm_hostname"]');
+  const reset = page.locator('button[form="vm-mecm-reset"]');
+  await expect(reset).toBeVisible();
+  // Field and button share one grid cell: the button is directly under the field.
+  const [field, button] = await Promise.all([hostname.boundingBox(), reset.boundingBox()]);
+  expect(Math.abs(button.x - field.x), 'the reset lines up with the hostname field').toBeLessThan(2);
+  expect(button.y, 'the reset sits under the hostname field').toBeGreaterThan(field.y + field.height - 1);
+  expect(button.y - (field.y + field.height), 'and right under it').toBeLessThan(40);
+  // The stack keeps the field on the line of its neighbours (52px lower without
+  // the subgrid label, measured in VB3).
+  const name = await page.locator('input[name="vm_name"]').boundingBox();
+  expect(Math.abs(field.y - name.y), 'the hostname input stays on the line of the VM name').toBeLessThan(2);
+  // Not part of the editor form: a reset never submits unsaved editor fields.
+  expect(await reset.evaluate((node) => node.form && node.form.id)).toBe('vm-mecm-reset');
+  expect(vmRow(vmId).mecm_id, 'looking changed nothing').toBe('E2E-MECM-1');
 });
 
 // e2e-covers: vm_edit.php:reset_mecm_id
@@ -132,10 +138,13 @@ test('vm_edit MECM reset: Cancel keeps the ID, Confirm clears it and returns to 
 
   await page.goto(`vm_edit.php?mission_id=${seed.missionId}&vm_id=${vmId}`);
   const dialog = page.locator('[data-confirm-dialog]');
-  const reset = page.locator('form:has(input[name="action"][value="reset_mecm_id"]) button');
+  // The button stands at the Windows hostname and submits its own form (VB3).
+  const reset = page.locator('button[form="vm-mecm-reset"]');
 
   await reset.click();
   await expect(dialog, 'the reset asks first').toBeVisible();
+  await expect(page.locator('[data-confirm-msg]'), 'the dialog names the VM').toContainText('E2EVM1');
+  await expect(page.locator('[data-confirm-msg]'), 'and the order: the old device goes first (ADR-0043)').toContainText('delete it in MECM first');
   await dialog.locator('button[value="cancel"]').click();
   await expect(dialog).toBeHidden();
   expect(vmRow(vmId).mecm_id, 'Cancel kept the MECM ID').toBe('E2E-MECM-1');
@@ -146,6 +155,32 @@ test('vm_edit MECM reset: Cancel keeps the ID, Confirm clears it and returns to 
   // return_to points back at the editor, so the operator keeps their context.
   await expect(page).toHaveURL(new RegExp(`vm_edit\\.php\\?mission_id=${seed.missionId}&vm_id=${vmId}`));
   expect(vmRow(vmId).mecm_id, 'Confirm cleared the MECM ID').toBeNull();
+});
+
+// The editor's reset posts to the handler in portal/vms.php (return_to=editor). Since VB3 the
+// list renders no single reset, so the action inventory keys it as vm_edit.php:reset_mecm_id
+// above; this case adds the refusal of the repository guard on the same path.
+test('vm_edit MECM reset: a hostname MECM cannot use is refused and the editor says why', async ({ page }) => {
+  const seed = seedMission(PREFIX + 'reset-block', 1);
+  const vmId = seed.vmIds[0];
+  // A grandfathered legacy hostname: the dot makes it unusable as a rollout name.
+  runPhp(`
+$db = db();
+$vmId = ${Number(vmId)};
+$stmt = $db->prepare("UPDATE deploy_vms SET vm_hostname = 'E2E.LEGACY' WHERE id = ?");
+$stmt->bind_param('i', $vmId);
+$stmt->execute();
+echo 'SEEDED';
+`);
+
+  await page.goto(`vm_edit.php?mission_id=${seed.missionId}&vm_id=${vmId}`);
+  const dialog = page.locator('[data-confirm-dialog]');
+  await page.locator('button[form="vm-mecm-reset"]').click();
+  await expect(dialog).toBeVisible();
+  await confirmAndAwaitPost(page, dialog);
+  await expect(page, 'the refusal returns to the editor too').toHaveURL(new RegExp(`vm_edit\\.php\\?mission_id=${seed.missionId}&vm_id=${vmId}`));
+  await expect(page.getByText('cannot be used as a rollout name in MECM').first(), 'the editor names the reason').toBeVisible();
+  expect(vmRow(vmId).mecm_id, 'the refusal kept the MECM ID').toBe('E2E-MECM-1');
 });
 
 // The MECM save of a registered VM whose OS deviates (AV-R12): two buttons, the question first,

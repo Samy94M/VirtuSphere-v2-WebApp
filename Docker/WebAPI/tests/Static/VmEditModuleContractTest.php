@@ -42,6 +42,11 @@ final class VmEditModuleContractTest extends TestCase
         'vm_edit_live_csrf_placeholder',
         'vm_edit_live_regions',
         'vm_edit_identity_fields',
+        // VB3: the MECM reset at the Windows hostname (lib/vm_edit_names.php) and
+        // the step bar of the status panel (lib/vm_edit_status.php).
+        'vm_edit_offers_mecm_reset',
+        'vm_edit_render_mecm_reset_button',
+        'vm_edit_phase_steps_html',
         'vm_edit_ram_from_post',
         'render_vm_ram_field',
         'vm_edit_cpu_from_post',

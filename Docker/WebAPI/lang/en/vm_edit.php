@@ -23,6 +23,11 @@ return [
     'diagnostics_mecm_id' => 'MECM ID',
     'findings_heading' => 'Findings',
     'findings_none' => 'No finding.',
+    // VB3: step bar over the phases; the state of each step for screen readers.
+    'phase_steps_label' => 'Path of the VM',
+    'phase_step_reached' => 'reached',
+    'phase_step_current' => 'current step',
+    'phase_step_open' => 'not reached yet',
     'technical_heading' => 'Technical',
     'technical_stage' => 'Stage value (MECM interface)',
     'technical_resource_id' => 'MECM ID',

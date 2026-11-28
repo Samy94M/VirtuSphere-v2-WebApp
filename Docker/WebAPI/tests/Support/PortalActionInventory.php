@@ -47,17 +47,40 @@ final class PortalActionInventory
                 }
 
                 preg_match_all('/<input\b[^>]*name="action"[^>]*value="([a-z_]+)"[^>]*>/', $block, $hidden);
+                $external = self::externalSubmitButtons($contents, $block);
                 foreach ($hidden[1] as $action) {
                     $key = $page . ':' . $action;
                     // A page may render the same action twice (a per-row form and a
                     // bulk form); a single unconfirmed rendering is a finding.
-                    $confirmed = str_contains($block, 'data-confirm=');
+                    // A form whose submit stands elsewhere (`<button form="<id>">`, the
+                    // VM editor's MECM reset at the hostname, VB3) is confirmed by
+                    // those buttons, and only if every one of them carries the prompt.
+                    $confirmed = (str_contains($block, 'data-confirm=') || $external !== [])
+                        && array_filter($external, static fn (string $tag): bool => !str_contains($tag, 'data-confirm=')) === [];
                     $actions[$key] = ($actions[$key] ?? true) && $confirmed;
                 }
             }
         }
 
         return $actions;
+    }
+
+    /**
+     * The submit buttons outside a form that name it through `form="<id>"`. The
+     * form needs a literal id in its opening tag; a form without one has none.
+     * The buttons are searched in the same page contents the form came from.
+     *
+     * @return list<string> the opening tags of those buttons
+     */
+    private static function externalSubmitButtons(string $contents, string $block): array
+    {
+        $markup = (string) preg_replace('/<\?php.*?\?>/s', '', $block);
+        if (preg_match('/^<form\b[^>]*\bid="([A-Za-z0-9_-]+)"/', $markup, $id) !== 1) {
+            return [];
+        }
+        preg_match_all('/<button\b[^>]*\bform="' . preg_quote($id[1], '/') . '"[^>]*>/', $contents, $buttons);
+
+        return $buttons[0];
     }
 
     /** @return array<string, string> relative path => contents */
