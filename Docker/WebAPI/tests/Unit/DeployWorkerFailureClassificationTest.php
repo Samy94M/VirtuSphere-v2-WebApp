@@ -37,6 +37,10 @@ final class DeployWorkerFailureClassificationTest extends TestCase
             'ssh: refused' => [VIRTUSPHERE_DEPLOY_PHASE_SSH, 'Connection refused by 192.0.2.5', VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_UNREACHABLE],
             'ssh: dns' => [VIRTUSPHERE_DEPLOY_PHASE_SSH, 'php_network_getaddresses: getaddrinfo failed', VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_DNS],
             'ssh: auth' => [VIRTUSPHERE_DEPLOY_PHASE_SSH, 'Permission denied (publickey,password)', VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_AUTH],
+            // D1-INV narrowed the Ansible output only: on the way to the Ansible
+            // host these words are the real refusal, and that code pauses nothing.
+            'ssh: authentication wording' => [VIRTUSPHERE_DEPLOY_PHASE_SSH, 'Authentication failed', VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_AUTH],
+            'transport: login wording' => [VIRTUSPHERE_DEPLOY_PHASE_TRANSPORT, 'Login failed', VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_AUTH],
             'transport: timeout' => [VIRTUSPHERE_DEPLOY_PHASE_TRANSPORT, 'Read timed out after 30s', VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_UNREACHABLE],
 
             // The old defect: unrecognized transport text fell to `parse` and

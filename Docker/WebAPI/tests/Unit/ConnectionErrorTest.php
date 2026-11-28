@@ -95,6 +95,21 @@ final class ConnectionErrorTest extends TestCase
         );
     }
 
+    /**
+     * D1-INV: the two classifiers read different texts and stay separate. The
+     * three words the playbook classifier gave up are still an SSH refusal
+     * here, always qualified as the Ansible host's, and pause no ESXi credential.
+     */
+    public function testTheSshClassifierKeepsItsOwnSignInWordsWithoutPausing(): void
+    {
+        foreach (['Authentication failed', 'invalid credentials', 'Login failed'] as $text) {
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_AUTH, connection_error_category($text), $text);
+            $qualified = ansible_connection_error_category(new RuntimeException($text));
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_ANSIBLE_AUTH, $qualified, $text);
+            self::assertFalse(inventory_error_pauses_credential($qualified), $text);
+        }
+    }
+
     /** Every ansible_* code inventory_error_is_ansible() recognizes pauses nothing but auth. */
     public function testAllAnsibleQualifiedCodesAreRecognizedAndNeverPauseACredential(): void
     {

@@ -131,6 +131,8 @@ return [
     'cadence_esxi_one' => 'Automatisch jede Stunde',
     'cadence_esxi_off' => 'Kein automatischer Abruf (Intervall 0)',
     'cadence_esxi_paused' => 'Anmeldung pausiert, kein automatischer Abruf',
+    'esxi_lockout_retry' => 'Prüfen Sie Benutzername und Passwort, bevor Sie „Inventarabruf starten“ wählen: Ein weiterer Fehlversuch kann das ESXi-Konto sperren (Standard: nach 5 Fehlversuchen für 15 Minuten).',
+    'esxi_lockout_shared' => 'ESXi zählt alle Fehlversuche mit diesem Konto, auch die anderer Dienste. Prüfen Sie nach einer Passwortänderung auch diese Dienste.',
     'cadence_esxi_no_ansible' => 'Kein automatischer Abruf, kein Ansible-Zugang gewählt',
     // Der Abruf ist ein Bereitstellungsauftrag: ohne laufenden Deploy-Dienst wird
     // er eingereiht und nie ausgeführt.

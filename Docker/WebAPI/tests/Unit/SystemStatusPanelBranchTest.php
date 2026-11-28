@@ -206,6 +206,32 @@ final class SystemStatusPanelBranchTest extends TestCase
     }
 
     /**
+     * D1-INV: the pause box carries the two lockout notes next to the button
+     * they warn about; without deploy.run there is no button and no warning. A
+     * failed but unpaused credential carries neither.
+     */
+    public function testAPausedCardWarnsBeforeTheSinglePull(): void
+    {
+        $retry = '<p>' . h(__t('credentials.esxi_lockout_retry')) . '</p>';
+        $shared = '<p>' . h(__t('credentials.esxi_lockout_shared')) . '</p>';
+        $failed = $this->inventoryState('failed', 9724, VIRTUSPHERE_INVENTORY_ERROR_AUTH);
+        $paused = ['paused_until_credential_change' => 1] + $failed;
+
+        $html = $this->renderEsxi($paused);
+        $box = substr($html, (int) strpos($html, h(__t('system_status.inv_paused'))));
+        $box = substr($box, 0, (int) strpos($box, '</div>'));
+        self::assertStringContainsString($retry . $shared, $box);
+
+        $readOnly = $this->renderEsxi($paused, null, ['id' => 7, 'role' => 'without-deploy-run']);
+        self::assertStringNotContainsString($retry, $readOnly);
+        self::assertStringContainsString($shared, $readOnly);
+
+        $unpaused = $this->renderEsxi($failed);
+        self::assertStringNotContainsString($retry, $unpaused);
+        self::assertStringNotContainsString($shared, $unpaused);
+    }
+
+    /**
      * The whole visible vocabulary, in both permission states, because the
      * stage acceptance is about what an operator can see and not about the
      * three categories a hand-picked example happens to use.
