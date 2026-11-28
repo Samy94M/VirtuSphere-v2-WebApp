@@ -145,6 +145,30 @@ final class PortalPageNavContractTest extends TestCase
         }
     }
 
+    /**
+     * R5/G22: page navigation has one place, above the first panel, as a direct
+     * child of the page stack. It used to sit above the panels on three pages,
+     * at the head of the first panel on two and in the third panel under two
+     * forms on one, where it switched content above itself. Derived over every
+     * portal page and every navigation renderer, so a new page is covered.
+     */
+    public function testPageNavigationStandsOutsideEveryPanel(): void
+    {
+        $calls = 0;
+        foreach (glob($this->repoRoot() . '/portal/*.php') ?: [] as $path) {
+            $relative = 'portal/' . basename($path);
+            $markup = $this->markup($relative);
+            preg_match_all('/\b(portal_page_nav|mission_list_nav|mission_detail_nav|vm_overview_render_filter_nav)\(/', $markup, $matches, PREG_OFFSET_CAPTURE);
+            foreach ($matches[0] as [$call, $offset]) {
+                $before = substr($markup, 0, (int) $offset);
+                $open = preg_match_all('/<section\b/', $before) - preg_match_all('~</section>~', $before);
+                self::assertSame(0, $open, $relative . ': ' . $call . ' renders inside a panel; the navigation stands above the first one');
+                $calls++;
+            }
+        }
+        self::assertGreaterThanOrEqual(5, $calls, 'the navigation scan matched fewer pages than exist');
+    }
+
     public function testTheHelperNeverEmitsTabWidgetSemantics(): void
     {
         $source = $this->source('lib/layout_presenters.php');

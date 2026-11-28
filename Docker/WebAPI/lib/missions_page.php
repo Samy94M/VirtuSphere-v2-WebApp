@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/vm_phase.php';
 require_once __DIR__ . '/portal_work_context.php';
+// portal_empty_value() (R5/G28).
+require_once __DIR__ . '/layout_presenters.php';
 
 /**
  * The per-mission VM counts of the mission list: the overdue observations of
@@ -40,7 +42,7 @@ function missions_phase_cell(array $mission, array $workContext): string
 {
     $counts = (array) ($mission['phase_counts'] ?? []);
     if ($counts === []) {
-        return '&mdash;';
+        return portal_empty_value();
     }
     $badges = [];
     foreach ($counts as $phase => $count) {

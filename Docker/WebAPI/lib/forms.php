@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// form_required_attr() and the legend of the required mark (R5/G32).
+require_once __DIR__ . '/form_required.php';
+
 /**
  * Sticky-form helpers: a POST handler stashes submitted values and per-field
  * validation errors in the session before redirecting, the next render

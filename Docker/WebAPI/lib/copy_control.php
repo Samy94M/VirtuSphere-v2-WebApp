@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/lang.php';
+// portal_empty_value() (R5/G28).
+require_once __DIR__ . '/layout_presenters.php';
 
 /**
  * Shared copy accelerator for portal values (F04).
@@ -40,7 +42,7 @@ function portal_copy_button(string $accessibleLabel, string $value = '', string 
 function portal_copy_value(string $value, string $label, bool $code = false): string
 {
     if ($value === '') {
-        return '<span class="muted">&mdash;</span>';
+        return portal_empty_value();
     }
 
     $tag = $code ? 'code' : 'span';

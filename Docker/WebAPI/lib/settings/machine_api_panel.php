@@ -34,6 +34,30 @@ require_once __DIR__ . '/../machine_api_roles.php';
             if ($allowlistWithoutRole > 0) { ?>
                 <div class="alert alert-warning" data-allowlist-without-role><?php echo h(__t('settings.allowlist_without_role_warning', ['count' => $allowlistWithoutRole])); ?></div>
             <?php } ?>
+            <?php // R5/G27: the create form stands above the list, as on every page with one. ?>
+            <?php echo form_required_legend(); ?>
+            <form class="form-grid" method="post" action="settings.php" autocomplete="off">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="allow_create">
+                <label><?php echo h(__t('settings.allowlist_th_ip')); ?>
+                    <input name="ip_address" value="<?php echo h(form_old('allowlist', 'ip_address', '')); ?>"<?php echo form_control_attrs('allowlist', 'ip_address') . form_required_attr('allowlist', 'ip_address'); ?> placeholder="192.0.2.10" required>
+                    <?php echo form_error_html('allowlist', 'ip_address'); ?>
+                </label>
+                <label><?php echo h(__t('settings.allowlist_th_role')); ?>
+                    <select name="role"<?php echo form_control_attrs('allowlist', 'role') . form_required_attr('allowlist', 'role'); ?>>
+                        <option value=""><?php echo h(__t('settings.allowlist_role_select')); ?></option>
+                        <?php foreach (VIRTUSPHERE_MACHINE_API_ROLES as $role) { ?>
+                            <option value="<?php echo h($role); ?>" <?php echo form_old('allowlist', 'role', '') === $role ? 'selected' : ''; ?>><?php echo h(__t('settings.allowlist_role_' . $role)); ?></option>
+                        <?php } ?>
+                    </select>
+                    <?php echo form_error_html('allowlist', 'role'); ?>
+                </label>
+                <label><?php echo h(__t('settings.allowlist_th_description')); ?>
+                    <input name="description" value="<?php echo h(form_old('allowlist', 'description', '')); ?>"<?php echo form_control_attrs('allowlist', 'description'); ?> maxlength="255" placeholder="<?php echo h(__t('settings.allowlist_description_placeholder')); ?>">
+                    <?php echo form_error_html('allowlist', 'description'); ?>
+                </label>
+                <div class="actions"><button class="button" type="submit"><?php echo h(__t('settings.allowlist_add')); ?></button></div>
+            </form>
             <div class="table-wrap" tabindex="0">
                 <table>
                     <thead><tr><th><?php echo h(__t('settings.allowlist_th_ip')); ?></th><th><?php echo h(__t('settings.allowlist_th_role')); ?></th><th><?php echo h(__t('settings.allowlist_th_description')); ?></th><th><?php echo h(__t('common.actions')); ?></th></tr></thead>
@@ -79,28 +103,6 @@ require_once __DIR__ . '/../machine_api_roles.php';
                     </tbody>
                 </table>
             </div>
-            <form class="form-grid" method="post" action="settings.php" autocomplete="off">
-                <?php echo csrf_field(); ?>
-                <input type="hidden" name="action" value="allow_create">
-                <label><?php echo h(__t('settings.allowlist_th_ip')); ?>
-                    <input name="ip_address" value="<?php echo h(form_old('allowlist', 'ip_address', '')); ?>"<?php echo form_control_attrs('allowlist', 'ip_address'); ?> placeholder="192.0.2.10" required>
-                    <?php echo form_error_html('allowlist', 'ip_address'); ?>
-                </label>
-                <label><?php echo h(__t('settings.allowlist_th_role')); ?>
-                    <select name="role"<?php echo form_control_attrs('allowlist', 'role'); ?>>
-                        <option value=""><?php echo h(__t('settings.allowlist_role_select')); ?></option>
-                        <?php foreach (VIRTUSPHERE_MACHINE_API_ROLES as $role) { ?>
-                            <option value="<?php echo h($role); ?>" <?php echo form_old('allowlist', 'role', '') === $role ? 'selected' : ''; ?>><?php echo h(__t('settings.allowlist_role_' . $role)); ?></option>
-                        <?php } ?>
-                    </select>
-                    <?php echo form_error_html('allowlist', 'role'); ?>
-                </label>
-                <label><?php echo h(__t('settings.allowlist_th_description')); ?>
-                    <input name="description" value="<?php echo h(form_old('allowlist', 'description', '')); ?>"<?php echo form_control_attrs('allowlist', 'description'); ?> maxlength="255" placeholder="<?php echo h(__t('settings.allowlist_description_placeholder')); ?>">
-                    <?php echo form_error_html('allowlist', 'description'); ?>
-                </label>
-                <div class="actions"><button class="button" type="submit"><?php echo h(__t('settings.allowlist_add')); ?></button></div>
-            </form>
         </section>
 
         <section class="panel">

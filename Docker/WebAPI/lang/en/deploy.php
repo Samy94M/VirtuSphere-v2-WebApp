@@ -196,6 +196,7 @@ return [
     // not been seen. None of it jumps unasked.
     'follow_label' => 'Follow live',
     'follow_hint' => 'The view follows the end while you are standing there. Scrolling up pauses following on its own.',
+    'follow_terminal_hint' => 'The job has finished. No new lines arrive, so there is nothing to follow.',
     'follow_paused' => 'Following is paused because you scrolled up.',
     'wrap_label' => 'Wrap long lines',
     'jump_to_end' => 'Jump to end',

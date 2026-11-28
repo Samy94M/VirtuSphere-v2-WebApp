@@ -25,10 +25,10 @@ require_once __DIR__ . '/mecm_rollout_display.php';
 // names the form. Both write the id literally: the action inventory of the tests
 // (PortalActionInventory) pairs the button's data-confirm with the form by that id.
 
-/** Whether the editor offers the single-VM MECM reset: a saved real VM and a writer. */
-function vm_edit_offers_mecm_reset(int $vmId, bool $isTemplate, bool $canWrite): bool
+/** Whether the editor offers the single-VM MECM reset: a saved real VM (part `mecm_reset`) and a writer. */
+function vm_edit_offers_mecm_reset(string $editMode, bool $canWrite): bool
 {
-    return $canWrite && $vmId > 0 && !$isTemplate;
+    return $canWrite && vm_edit_shows($editMode, 'mecm_reset');
 }
 
 /**
@@ -50,9 +50,10 @@ function vm_edit_render_mecm_reset_button(array $vm): void
  * Renders the three identity controls into the VM editor's form grid.
  *
  * @param array<string, mixed> $vm the stored VM bundle (empty for a new VM)
+ * @param string $editMode one of VIRTUSPHERE_VM_EDIT_MODES (lib/vm_edit_mode.php)
  * @param array<string, string> $fieldErrors sticky field errors of a failed save
  */
-function vm_edit_identity_fields(array $vm, int $vmId, bool $isTemplate, bool $canWrite, array $fieldErrors): void
+function vm_edit_identity_fields(array $vm, string $editMode, bool $canWrite, array $fieldErrors): void
 {
     // Legacy warning (E2): stored hostnames that violate the NetBIOS rule are
     // grandfathered but visibly flagged with the name the MECM client phase
@@ -75,13 +76,13 @@ function vm_edit_identity_fields(array $vm, int $vmId, bool $isTemplate, bool $c
     // second read-only line would be noise. When it appears it answers the one
     // question the page otherwise does not: this rollout will NOT pick the
     // correction up.
-    $showRolloutDivergence = $vmId > 0 && !$isTemplate && mecm_rollout_shows_divergence($vm);
+    $showRolloutDivergence = vm_edit_shows($editMode, 'rollout_divergence') && mecm_rollout_shows_divergence($vm);
     $mecmIdValue = (string) ($vm['mecm_id'] ?? '');
     ?>
-    <?php if ($vmId > 0 && !$isTemplate) { ?>
+    <?php if (vm_edit_shows($editMode, 'mecm_id')) { ?>
         <label><?php echo h(__t('vm_edit.diagnostics_mecm_id')); ?><input value="<?php echo h($mecmIdValue !== '' ? $mecmIdValue : __t('vm_edit.mecm_id_none')); ?>" readonly></label>
     <?php } ?>
-    <label><?php echo h(__t('vm_edit.label_vm_name')); ?><input name="vm_name"<?php echo form_control_attrs('vm_edit', 'vm_name', null, false, (string) ($fieldErrors['vm_name'] ?? '')); ?> maxlength="<?php echo h((string) VIRTUSPHERE_VM_LIMITS['vm_name_max_length']); ?>" value="<?php echo h($vm['vm_name'] ?? ''); ?>" required <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_name'); ?></label>
+    <label><?php echo h(__t('vm_edit.label_vm_name')); ?><input name="vm_name"<?php echo form_control_attrs('vm_edit', 'vm_name', null, false, (string) ($fieldErrors['vm_name'] ?? '')) . form_required_attr('vm_edit', 'vm_name'); ?> maxlength="<?php echo h((string) VIRTUSPHERE_VM_LIMITS['vm_name_max_length']); ?>" value="<?php echo h($vm['vm_name'] ?? ''); ?>" required <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_name'); ?></label>
     <?php // The group exists only in the divergence case. It is the established
           // way to put an explanation under ITS field (a full grid row would
           // start at the far left, columns away from the hostname), and
@@ -89,7 +90,7 @@ function vm_edit_identity_fields(array $vm, int $vmId, bool $isTemplate, bool $c
     <?php if ($showRolloutDivergence) { ?><div class="field-group"><?php } ?>
     <?php // With the reset offered, field and button share one grid cell, stacked:
           // the button belongs to this name and must not take a cell of its own. ?>
-    <?php $offerReset = vm_edit_offers_mecm_reset($vmId, $isTemplate, $canWrite); ?>
+    <?php $offerReset = vm_edit_offers_mecm_reset($editMode, $canWrite); ?>
     <?php if ($offerReset) { ?><div class="field-stack vm-hostname-field"><?php } ?>
     <label><?php echo h(__t('vm_edit.label_hostname')); ?><input name="vm_hostname"<?php echo form_control_attrs('vm_edit', 'vm_hostname', null, false, $hostnameEffectiveError); ?> maxlength="<?php echo h((string) VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH); ?>" value="<?php echo h($vm['vm_hostname'] ?? ''); ?>" <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_hostname'); ?>
         <?php if ($hostnameLegacyInvalid && $hostnameFieldError === '') { ?>
@@ -114,7 +115,7 @@ function vm_edit_identity_fields(array $vm, int $vmId, bool $isTemplate, bool $c
           //
           // A full-width row rather than a field group: it belongs to the VM,
           // not to one control, and it names a ResourceID nothing else shows. ?>
-    <?php if ($vmId > 0 && !$isTemplate && mecm_rollout_awaits_device_deletion($vm)) { ?>
+    <?php if (vm_edit_shows($editMode, 'previous_device') && mecm_rollout_awaits_device_deletion($vm)) { ?>
         <div class="field-group">
             <div class="alert alert-warning"><?php echo h(__t('portal.vm_mecm_reset_previous_device', ['resource_id' => (string) $vm['mecm_previous_id']])); ?></div>
         </div>

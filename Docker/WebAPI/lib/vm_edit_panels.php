@@ -10,6 +10,8 @@ declare(strict_types=1);
 /** @var int $vmId */
 /** @var bool $canWrite */
 /** @var bool $isTemplate */
+/** @var string $editMode One of VIRTUSPHERE_VM_EDIT_MODES; mode-dependent parts ask vm_edit_shows() (lib/vm_edit_mode.php). */
+/** @var bool $hasRecord vm_edit_mode_has_record($editMode). */
 /** @var array<string, mixed> $mission */
 /** @var array<string, mixed> $vm */
 /** @var string $error */
@@ -47,7 +49,7 @@ declare(strict_types=1);
 <div class="stack">
     <section class="panel">
         <div class="actions">
-            <a class="button button-secondary" href="<?php echo h($backUrl); ?>"><?php echo h($backLabel); ?></a>
+            <?php echo portal_back_link($backUrl, $backLabel); ?>
             <a class="button button-secondary" href="<?php echo h($missionDetailsUrl); ?>"><?php echo h(__t('vm_edit.mission_details')); ?></a>
         </div>
         <?php // The MECM reset's form without a visible control; its button stands at
@@ -56,7 +58,7 @@ declare(strict_types=1);
               // editor's fields. The handler in portal/vms.php decides everything
               // again (template, active job, MAC, hostname, tombstone) under the
               // mission lock; nothing here is a gate. ?>
-        <?php if (vm_edit_offers_mecm_reset($vmId, $isTemplate, $canWrite)) { ?>
+        <?php if (vm_edit_offers_mecm_reset($editMode, $canWrite)) { ?>
             <form id="vm-mecm-reset" class="inline-form" method="post" action="<?php echo h(portal_work_context_vm_editor_action_url($missionId, $workContext)); ?>" hidden>
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="reset_mecm_id">
@@ -70,31 +72,26 @@ declare(strict_types=1);
 
     <?php // "Check progress" and the status panel: the live regions (lib/vm_edit_live.php). ?>
     <?php foreach ($liveRegions ?? [] as $liveRegion) { echo $liveRegion['html']; } ?>
-    <?php if ($vmId > 0 && !$isTemplate) { vm_edit_render_package_reports($packageRuns, $missionId, $vmId, $workContext); } ?>
+    <?php if (vm_edit_shows($editMode, 'package_reports')) { vm_edit_render_package_reports($packageRuns, $missionId, $vmId, $workContext); } ?>
 
     <?php if ($error !== '') { ?>
         <?php
-        // Errors for the fields below render inline next to their input; anything
-        // else (interface/disk rows) has no inline anchor and is listed here.
-        $inlineVmFields = ['vm_name', 'vm_hostname', 'vm_domain', 'vm_os', 'vm_ram', 'vm_cpu', 'vm_guest_id'];
-        // A single-issue failure passes the same sentence as the field error and
-        // as the exception message; listing it under itself reads as two faults.
-        $extraErrors = array_filter(
-            array_diff_key($fieldErrors, array_flip($inlineVmFields)),
-            static fn (string $message): bool => $message !== $error
-        );
+        // R5/G32: the summary names EVERY field error, each linked to its
+        // control (vm_edit_error_target_id()); it used to show the first one only
+        // and list the rest only when they had no inline place. A message that is
+        // not a field error (a conflict, a refused write) stands as its own line.
+        $errorCount = count($fieldErrors);
+        $errorIsFieldError = in_array($error, $fieldErrors, true);
         ?>
-        <div class="alert alert-error">
-            <?php echo h($error); ?>
-            <?php if ($extraErrors !== []) { ?>
+        <div class="alert alert-error" role="alert">
+            <?php if ($errorCount > 0) { ?>
+                <p><?php echo h(__t($errorCount === 1 ? 'common.form_errors_one' : 'common.form_errors_many', ['count' => $errorCount])); ?></p>
+                <?php if (!$errorIsFieldError) { ?><p><?php echo h($error); ?></p><?php } ?>
                 <ul>
-                    <?php foreach ($extraErrors as $field => $message) {
-                        $targetId = '';
-                        if (preg_match('/^interfaces\.(\d+)\.vlan$/', (string) $field, $match) === 1) {
-                            $targetId = form_element_id('vm_edit', 'interface_vlan', (int) $match[1]);
-                        }
-                        ?><li><?php if ($targetId !== '') { ?><a href="#<?php echo h($targetId); ?>"><?php echo h($message); ?></a><?php } else { echo h($message); } ?></li><?php } ?>
+                    <?php foreach ($fieldErrors as $field => $message) { ?><li><a href="#<?php echo h(vm_edit_error_target_id((string) $field)); ?>"><?php echo h($message); ?></a></li><?php } ?>
                 </ul>
+            <?php } else { ?>
+                <?php echo h($error); ?>
             <?php } ?>
         </div>
     <?php } ?>
@@ -110,22 +107,23 @@ declare(strict_types=1);
 
         <section class="panel">
             <h2><?php echo h(__t('vm_edit.heading_vm')); ?></h2>
+            <?php echo form_required_legend(); ?>
             <div class="form-grid vm-form-grid">
                 <?php // Die drei Identitaetsfelder (MECM-ID, ESXi-Name, Windows-Hostname)
                       // liegen in lib/vm_edit_names.php: sie beantworten EINE Frage
                       // gemeinsam, und sie tragen mit der Altwertwarnung und der
                       // Rollout-Gegenueberstellung genau das, was nur neben ihnen Sinn
                       // ergibt. Geladen ueber die vm_edit_form.php-Fassade. ?>
-                <?php vm_edit_identity_fields($vm, $vmId, $isTemplate, $canWrite, $fieldErrors); ?>
+                <?php vm_edit_identity_fields($vm, $editMode, $canWrite, $fieldErrors); ?>
                 <label><?php echo h(__t('vm_edit.label_domain')); ?><input name="vm_domain"<?php echo form_control_attrs('vm_edit', 'vm_domain', null, false, (string) ($fieldErrors['vm_domain'] ?? '')); ?> value="<?php echo h($vm['vm_domain'] ?? ($mission['domain'] ?? '')); ?>" pattern="<?php echo h(VIRTUSPHERE_FQDN_INPUT_PATTERN); ?>" title="<?php echo h(__t('vm_edit.domain_title')); ?>" autocomplete="off" spellcheck="false" <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_domain'); ?></label>
-                <label><?php echo h(__t('vm_edit.label_os')); ?><select name="vm_os"<?php echo form_control_attrs('vm_edit', 'vm_os', null, $mecmView['deviates'] ? [form_hint_id('vm_edit', 'mecm_os')] : false, (string) ($fieldErrors['vm_os'] ?? '')); ?> required <?php echo $canWrite ? '' : 'disabled'; ?>>
+                <label><?php echo h(__t('vm_edit.label_os')); ?><select name="vm_os"<?php echo form_control_attrs('vm_edit', 'vm_os', null, $mecmView['deviates'] ? [form_hint_id('vm_edit', 'mecm_os')] : false, (string) ($fieldErrors['vm_os'] ?? '')) . form_required_attr('vm_edit', 'vm_os'); ?> required <?php echo $canWrite ? '' : 'disabled'; ?>>
                     <option value=""><?php echo h(__t('vm_edit.select_os')); ?></option>
                     <?php foreach ($oses as $os) { ?>
                         <option value="<?php echo h($os['os_name'] ?? ''); ?>" <?php echo (string) ($vm['vm_os'] ?? '') === (string) ($os['os_name'] ?? '') ? 'selected' : ''; ?>><?php echo h($os['os_name'] ?? ''); ?></option>
                     <?php } ?>
                 </select><?php echo vm_field_error($fieldErrors, 'vm_os'); ?></label>
                 <?php render_vm_ram_field($vm, $canWrite, $fieldErrors); ?>
-                <label><?php echo h(__t('vm_edit.label_cpu')); ?><input name="vm_cpu" type="number"<?php echo form_control_attrs('vm_edit', 'vm_cpu', null, false, (string) ($fieldErrors['vm_cpu'] ?? '')); ?> min="<?php echo h((string) VIRTUSPHERE_VM_LIMITS['cpu_count_min']); ?>" max="<?php echo h((string) VIRTUSPHERE_VM_LIMITS['cpu_count_max']); ?>" value="<?php echo h($vm['vm_cpu'] ?? (string) VIRTUSPHERE_VM_DEFAULTS['cpu_count']); ?>" <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_cpu'); ?></label>
+                <label><?php echo h(__t('vm_edit.label_cpu')); ?><input name="vm_cpu" type="number"<?php echo form_control_attrs('vm_edit', 'vm_cpu', null, false, (string) ($fieldErrors['vm_cpu'] ?? '')) . form_required_attr('vm_edit', 'vm_cpu'); ?> min="<?php echo h((string) VIRTUSPHERE_VM_LIMITS['cpu_count_min']); ?>" max="<?php echo h((string) VIRTUSPHERE_VM_LIMITS['cpu_count_max']); ?>" value="<?php echo h($vm['vm_cpu'] ?? (string) VIRTUSPHERE_VM_DEFAULTS['cpu_count']); ?>" <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo vm_field_error($fieldErrors, 'vm_cpu'); ?></label>
                 <?php
                     // Fields and hint form one group spanning two grid tracks, so the prose
                     // stays under the controls it explains. Its column cannot be pinned in
@@ -256,7 +254,7 @@ declare(strict_types=1);
                 <label><?php echo h(__t('vm_edit.autostart_start_delay')); ?><input type="number" name="autostart_start_delay"<?php echo form_control_attrs('vm_edit', 'autostart_start_delay', null, [$autostartHintId], (string) ($fieldErrors['autostart_start_delay'] ?? '')); ?> min="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MIN); ?>" max="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MAX); ?>" value="<?php echo $vmStartDelay >= 0 ? h((string) $vmStartDelay) : ''; ?>" placeholder="<?php echo h(__t('vm_edit.autostart_inherit_placeholder', ['seconds' => $missionStartDelay])); ?>" <?php echo $autostartLocked ? 'readonly' : ''; ?>><?php echo vm_field_error($fieldErrors, 'autostart_start_delay'); ?></label>
                 <label><?php echo h(__t('vm_edit.autostart_stop_delay')); ?><input type="number" name="autostart_stop_delay"<?php echo form_control_attrs('vm_edit', 'autostart_stop_delay', null, [$autostartHintId], (string) ($fieldErrors['autostart_stop_delay'] ?? '')); ?> min="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MIN); ?>" max="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MAX); ?>" value="<?php echo $vmStopDelay >= 0 ? h((string) $vmStopDelay) : ''; ?>" placeholder="<?php echo h(__t('vm_edit.autostart_inherit_placeholder', ['seconds' => $missionStopDelay])); ?>" <?php echo $autostartLocked ? 'readonly' : ''; ?>><?php echo vm_field_error($fieldErrors, 'autostart_stop_delay'); ?></label>
 
-                <?php $creatorValue = $vmId > 0 ? (string) ($vm['vm_creator'] ?? '') : (string) $user['name']; ?>
+                <?php $creatorValue = $hasRecord ? (string) ($vm['vm_creator'] ?? '') : (string) $user['name']; ?>
                 <label><?php echo h(__t('vm_edit.label_creator')); ?><input value="<?php echo h($creatorValue); ?>" placeholder="<?php echo h(__t('common.creator_unknown')); ?>" readonly></label>
                 <?php // Inside the grid, as in the mission editor: the row gap spaces it
                       // like every other field instead of the textarea touching the row above. ?>
@@ -328,16 +326,18 @@ declare(strict_types=1);
                 <p class="hint" id="<?php echo h(form_hint_id('vm_edit', 'mecm_os')); ?>" data-mecm-os-hint<?php echo $mecmView['deviates'] ? '' : ' hidden'; ?>><?php echo vm_mecm_os_hint_html($mecmView['mecm_os'], (string) ($vm['vm_os'] ?? '')); ?></p>
             <?php } ?>
             <div class="actions">
+                <?php // R5/G32: formnovalidate, so the browser does not stop at the first empty
+                      // field; the server answers and the summary above names every error. ?>
                 <?php if ($mecmView['split']) { ?>
-                    <button class="button button-secondary" type="submit" name="mecm_save" value="<?php echo h(VIRTUSPHERE_VM_MECM_SAVE_PORTAL_ONLY); ?>" data-busy-label="<?php echo h(__t('vm_edit.save_vm_busy')); ?>" data-mecm-save-portal<?php echo $mecmView['deviates'] ? '' : ' hidden'; ?>><?php echo h(__t('vm_edit.save_portal_only')); ?></button>
-                    <button class="button button-danger" type="submit" data-confirm="<?php echo h(__t('vm_edit.mecm_transfer_confirm')); ?>" name="mecm_save" value="<?php echo h(VIRTUSPHERE_VM_MECM_SAVE_TRANSFER); ?>" data-busy-label="<?php echo h(__t('vm_edit.save_vm_busy')); ?>" data-mecm-save-transfer<?php echo $mecmView['deviates'] ? '' : ' hidden'; ?>><?php echo h(__t('vm_edit.save_and_transfer')); ?></button>
+                    <button class="button button-secondary" type="submit" formnovalidate name="mecm_save" value="<?php echo h(VIRTUSPHERE_VM_MECM_SAVE_PORTAL_ONLY); ?>" data-busy-label="<?php echo h(__t('vm_edit.save_vm_busy')); ?>" data-mecm-save-portal<?php echo $mecmView['deviates'] ? '' : ' hidden'; ?>><?php echo h(__t('vm_edit.save_portal_only')); ?></button>
+                    <button class="button button-danger" type="submit" formnovalidate data-confirm="<?php echo h(__t('vm_edit.mecm_transfer_confirm')); ?>" name="mecm_save" value="<?php echo h(VIRTUSPHERE_VM_MECM_SAVE_TRANSFER); ?>" data-busy-label="<?php echo h(__t('vm_edit.save_vm_busy')); ?>" data-mecm-save-transfer<?php echo $mecmView['deviates'] ? '' : ' hidden'; ?>><?php echo h(__t('vm_edit.save_and_transfer')); ?></button>
                 <?php } ?>
-                <button class="button" type="submit" data-busy-label="<?php echo h(__t('vm_edit.save_vm_busy')); ?>" data-mecm-save-single<?php echo $mecmView['deviates'] ? ' hidden' : ''; ?>><?php echo h(__t('vm_edit.save_vm')); ?></button>
+                <button class="button" type="submit" formnovalidate data-busy-label="<?php echo h(__t('vm_edit.save_vm_busy')); ?>" data-mecm-save-single<?php echo $mecmView['deviates'] ? ' hidden' : ''; ?>><?php echo h(__t('vm_edit.save_vm')); ?></button>
             </div>
         <?php } ?>
     </form>
 
     <?php // A VM that is being added has no history and no chronicle to link to;
           // vm_history_url() refuses an id of 0 (VE1: "VM hinzufügen" ended in an error page). ?>
-    <?php if ($vmId > 0) { render_vm_status_history($timeline, $missionId, $vmId, $workContext); } ?>
+    <?php if (vm_edit_shows($editMode, 'history')) { render_vm_status_history($timeline, $missionId, $vmId, $workContext); } ?>
 </div>

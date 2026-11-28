@@ -37,11 +37,12 @@ unset($row);
 layout_header(vm_overview_title($filter), $user, 'dashboard', 'overview', 'help-dashboard-counts');
 ?>
 <div class="stack">
+    <?php // The views of this list are page navigation and stand above the first panel (R5/G22). ?>
+    <?php vm_overview_render_filter_nav($filter, $sort, $dir); ?>
     <section class="panel">
         <p><?php echo h(vm_overview_intro($filter)); ?></p>
-        <?php vm_overview_render_filter_nav($filter, $sort, $dir); ?>
         <div class="actions">
-            <a class="button button-secondary" href="dashboard.php"><?php echo h(__t('vm_overview.back_dashboard')); ?></a>
+            <?php echo portal_back_link('dashboard.php', __t('vm_overview.back_dashboard')); ?>
             <span class="muted"><?php echo h(__t('vm_overview.hits', ['count' => $listing['total']])); ?></span>
         </div>
         <?php vm_overview_render_change_notice($snapshot, (int) $listing['total']); ?>

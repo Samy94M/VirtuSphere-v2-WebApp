@@ -305,3 +305,44 @@ function usage_evidence_os_vm_counts(mysqli $db): array
 
     return $counts;
 }
+
+/**
+ * VM count per package id, for the package page's count column (R5/G26). The
+ * same rows usage_evidence_package() reads one package from, counted per VM so a
+ * package listed twice on one VM is one use. A package with no VM is absent.
+ *
+ * @return array<int, int>
+ */
+function usage_evidence_package_vm_counts(mysqli $db): array
+{
+    $counts = [];
+    foreach (usage_evidence_fetch($db, 'SELECT vp.package_id, COUNT(DISTINCT v.id) AS c FROM deploy_vm_packages vp INNER JOIN deploy_vms v ON v.id = vp.vm_id INNER JOIN deploy_missions m ON m.id = v.mission_id GROUP BY vp.package_id') as $row) {
+        $counts[(int) $row['package_id']] = (int) $row['c'];
+    }
+
+    return $counts;
+}
+
+/**
+ * Uses per VLAN name, for the VLAN page's count column (R5/G26): the VMs whose
+ * adapters store the exact name plus the missions whose WDS port group is it,
+ * the two groups usage_evidence_vlan() lists. Both columns compare in binary
+ * collation, so the grouping is exact like the detail. A name with no use is
+ * absent.
+ *
+ * @return array<string, int>
+ */
+function usage_evidence_vlan_use_counts(mysqli $db): array
+{
+    $counts = [];
+    $sql = "SELECT i.vlan AS name, COUNT(DISTINCT i.vm_id) AS c FROM deploy_interfaces i INNER JOIN deploy_vms v ON v.id = i.vm_id INNER JOIN deploy_missions m ON m.id = v.mission_id WHERE i.vlan IS NOT NULL AND i.vlan <> '' GROUP BY i.vlan";
+    foreach (usage_evidence_fetch($db, $sql) as $row) {
+        $counts[(string) $row['name']] = (int) $row['c'];
+    }
+    foreach (usage_evidence_fetch($db, "SELECT wds_vlan AS name, COUNT(*) AS c FROM deploy_missions WHERE wds_vlan IS NOT NULL AND wds_vlan <> '' GROUP BY wds_vlan") as $row) {
+        $name = (string) $row['name'];
+        $counts[$name] = ($counts[$name] ?? 0) + (int) $row['c'];
+    }
+
+    return $counts;
+}

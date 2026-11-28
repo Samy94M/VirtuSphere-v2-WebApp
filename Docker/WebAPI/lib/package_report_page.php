@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/copy_control.php';
 require_once __DIR__ . '/portal_work_context.php';
 require_once __DIR__ . '/package_report_filter.php';
+// portal_filter_buttons() / portal_back_link() (R5).
+require_once __DIR__ . '/layout_presenters.php';
 
 /** The receipt is evidence, never a live installation state. */
 function package_report_result_label(array $run): string
@@ -175,8 +177,8 @@ function package_report_render_detail(array $run, array $steps, string $returnUr
     $supportText = package_report_support_text($run, $firstFailure, $vmName, $asOf);
     ?>
     <section class="panel">
-        <p><a href="<?php echo h($returnUrl); ?>"><?php echo h(__t($listFilter !== []
-            ? 'package_report.back_list' : 'package_report.back_vm')); ?></a></p>
+        <div class="actions"><?php echo portal_back_link($returnUrl, __t($listFilter !== []
+            ? 'package_report.back_list' : 'package_report.back_vm')); ?></div>
         <h2><?php echo h(__t('package_report.detail_heading')); ?></h2>
         <p><?php echo h((string) $run['project_name'] . ' ' . (string) $run['package_version']); ?></p>
         <p><?php echo package_report_result_badge($run); ?></p>

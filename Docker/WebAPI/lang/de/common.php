@@ -16,6 +16,11 @@ return [
     'mission' => 'Mission',
     'back' => 'Zurück',
     'refresh' => 'Aktualisieren',
+    'filter_reset' => 'Filter zurücksetzen',
+    'not_set' => 'nicht gesetzt',
+    'form_errors_one' => 'Ein Feld braucht eine Korrektur:',
+    'form_errors_many' => ':count Felder brauchen eine Korrektur:',
+    'required_legend' => 'Mit * gekennzeichnete Felder sind Pflichtfelder.',
     'cancel' => 'Abbrechen',
     'confirm' => 'Bestätigen',
     'save' => 'Speichern',
@@ -67,6 +72,7 @@ return [
     'copy' => 'Kopieren',
     'copy_value' => ':label kopieren',
     'copy_done' => 'Kopiert',
+    'command' => 'Befehl',
     'copy_failed' => 'Kopieren ist nicht verfügbar. Markieren Sie den angezeigten Wert von Hand.',
 
     // Verbindungsfehler (VIRTUSPHERE_INVENTORY_ERROR_*): Klartext für das Portal.

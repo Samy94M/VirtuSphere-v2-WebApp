@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/defaults.php';
+// virtusphere_decimal_separator() for the display text (R5/G36).
+require_once __DIR__ . '/format.php';
 
 /** @return array{ok:bool,mb?:int,error?:string,rounded?:bool} */
 function vm_ram_parse_input(mixed $raw, mixed $unit): array
@@ -53,8 +55,17 @@ function vm_ram_display_state(mixed $stored): array
     return ['value' => (string) $mb, 'unit' => 'mb', 'valid' => true];
 }
 
+/**
+ * Display text of a stored RAM value. The editor input keeps the dot of
+ * vm_ram_display_state() (it is parsed back); only this display follows the
+ * locale's decimal separator (R5/G36).
+ */
 function vm_ram_format(mixed $stored): string
 {
     $state = vm_ram_display_state($stored);
-    return $state['value'] . ($state['valid'] ? ' ' . strtoupper($state['unit']) : '');
+    if (!$state['valid']) {
+        return $state['value'];
+    }
+
+    return str_replace('.', virtusphere_decimal_separator(), $state['value']) . ' ' . strtoupper($state['unit']);
 }

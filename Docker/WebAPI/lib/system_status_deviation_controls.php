@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/system_status_deviation_view.php';
 require_once __DIR__ . '/system_status_urls.php';
+// portal_filter_buttons() / portal_back_link() (R5).
+require_once __DIR__ . '/layout_presenters.php';
 
 function system_status_render_deviation_evidence(?array $report): void
 {
@@ -72,7 +74,14 @@ function system_status_render_deviation_filters(array $view, array $query): void
             <?php foreach (VIRTUSPHERE_SYSTEM_STATUS_DEVIATION_FILTERS as $filter) { ?><option value="<?php echo h($filter); ?>"<?php echo $view['filter'] === $filter ? ' selected' : ''; ?>><?php echo h(__t('system_status.dev_filter_' . $filter)); ?></option><?php } ?>
         </select></label>
         <label class="filter-field"><?php echo h(__t('system_status.dev_filter_query')); ?><input name="deviation_q" maxlength="100" value="<?php echo h((string) $view['query']); ?>"></label>
-        <button class="button button-secondary" type="submit"><?php echo h(__t('system_status.dev_filter_apply')); ?></button>
+        <?php // Two fields, one of them free text: the filter carries its reset (R5/G25),
+              // which keeps only the inventory the page was opened with. ?>
+        <?php $deviationFiltered = $view['filter'] !== VIRTUSPHERE_SYSTEM_STATUS_DEVIATION_FILTERS[0] || (string) $view['query'] !== ''; ?>
+        <?php echo portal_filter_buttons(
+            __t('system_status.dev_filter_apply'),
+            $deviationFiltered ? system_status_url(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_DEVIATIONS, isset($query['inventory']) ? ['inventory' => (string) $query['inventory']] : []) : null,
+            __t('common.filter_reset')
+        ); ?>
     </form>
     <p class="muted"><?php echo h(__t('system_status.dev_filter_result', ['count' => (int) $view['total']])); ?></p>
     <?php

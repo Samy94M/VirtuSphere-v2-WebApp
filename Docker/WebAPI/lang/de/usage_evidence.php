@@ -6,6 +6,8 @@ return [
     'heading' => 'Verwendet in',
     'link' => 'Verwendet in',
     'link_label' => 'Verwendet in: :name',
+    'count_label' => 'Verwendet in: :name, :count',
+    'th_count' => 'Verwendet in',
     'shown' => 'Angezeigt: :shown von :total.',
     'job_label' => 'Auftrag #:id',
     'job_system' => 'Systemauftrag',

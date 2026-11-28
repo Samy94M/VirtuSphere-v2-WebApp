@@ -42,8 +42,8 @@ layout_header(__t('package_report.detail_heading'), $user, 'missions', 'packages
 if ($run === null) {
     ?>
     <section class="panel">
-        <p><a href="<?php echo h($returnUrl); ?>"><?php echo h(__t($fromList && $dateFilter['errors'] === []
-            ? 'package_report.back_list' : 'package_report.back_vm')); ?></a></p>
+        <div class="actions"><?php echo portal_back_link($returnUrl, __t($fromList && $dateFilter['errors'] === []
+            ? 'package_report.back_list' : 'package_report.back_vm')); ?></div>
         <h2><?php echo h(__t('package_report.not_available')); ?></h2>
     </section>
     <?php

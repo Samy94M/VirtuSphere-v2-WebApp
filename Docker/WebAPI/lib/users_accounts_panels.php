@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/directory_constants.php';
 require_once __DIR__ . '/users_page.php';
+// portal_empty_value() (R5/G28).
+require_once __DIR__ . '/layout_presenters.php';
 
 /** @param list<array<string,mixed>> $rows */
 function users_render_accounts(array $rows, array $actor, int $passwordMinLength): void
@@ -12,13 +14,14 @@ function users_render_accounts(array $rows, array $actor, int $passwordMinLength
     ?>
     <section class="panel">
         <h2><?php echo h(__t('users.create_heading')); ?></h2>
+        <?php echo form_required_legend(); ?>
         <p class="muted"><?php echo h(__t('users.create_local_hint')); ?></p>
         <form class="form-grid" method="post" action="<?php echo h($actionUrl); ?>">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="create">
-            <label><?php echo h(__t('common.name')); ?><input name="name" value="<?php echo h(form_old('create', 'name')); ?>"<?php echo form_control_attrs('create', 'name'); ?> required><?php echo form_error_html('create', 'name'); ?></label>
+            <label><?php echo h(__t('common.name')); ?><input name="name" value="<?php echo h(form_old('create', 'name')); ?>"<?php echo form_control_attrs('create', 'name') . form_required_attr('user_create', 'name'); ?> required><?php echo form_error_html('create', 'name'); ?></label>
             <label><?php echo h(__t('users.field_email')); ?><input name="email" type="email" value="<?php echo h(form_old('create', 'email')); ?>"<?php echo form_control_attrs('create', 'email'); ?>><?php echo form_error_html('create', 'email'); ?></label>
-            <label><?php echo h(__t('users.field_password')); ?><input name="password" type="password"<?php echo form_control_attrs('create', 'password', null, true); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required><?php echo form_error_html('create', 'password'); ?><small class="hint" id="<?php echo h(form_hint_id('create', 'password')); ?>"><?php echo h(__t('users.password_hint', ['min' => $passwordMinLength])); ?></small></label>
+            <label><?php echo h(__t('users.field_password')); ?><input name="password" type="password"<?php echo form_control_attrs('create', 'password', null, true) . form_required_attr('user_create', 'password'); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required><?php echo form_error_html('create', 'password'); ?><small class="hint" id="<?php echo h(form_hint_id('create', 'password')); ?>"><?php echo h(__t('users.password_hint', ['min' => $passwordMinLength])); ?></small></label>
             <label><?php echo h(__t('users.field_role')); ?><select name="role"><?php $createRole = form_old('create', 'role', VIRTUSPHERE_ROLE_USER); foreach (role_options() as $roleOption) { ?><option value="<?php echo h($roleOption); ?>" <?php echo $createRole === $roleOption ? 'selected' : ''; ?>><?php echo h(role_label($roleOption)); ?></option><?php } ?></select></label>
             <div class="actions"><button class="button" type="submit"><?php echo h(__t('common.create')); ?></button></div>
         </form>
@@ -47,11 +50,11 @@ function users_render_accounts(array $rows, array $actor, int $passwordMinLength
                     <td><?php echo h((string) $row['email']); ?></td>
                     <td><?php echo h(role_label((string) $row['role'])); ?></td>
                     <td class="nowrap"><?php echo portal_badge($isActive ? 'success' : 'neutral', $isActive ? __t('common.yes') : __t('common.no')); ?><?php if ($isLocked) { ?> <span class="badge badge-warning" title="<?php echo h(__t('users.locked_until_hint', ['time' => portal_format_timestamp($lockedUntil)])); ?>"><?php echo h(__t('users.badge_locked')); ?></span><?php } ?><?php if ($isDirectory && (int) ($row['ad_account_enabled'] ?? 1) !== 1) { ?> <?php echo portal_badge('warning', __t('directory.ad_disabled')); ?><?php } ?></td>
-                    <td><?php echo $isDirectory ? '<span class="muted">&mdash;</span>' : portal_badge((int) $row['must_change_password'] === 1 ? 'warning' : 'neutral', (int) $row['must_change_password'] === 1 ? __t('common.yes') : __t('common.no')); ?></td>
+                    <td><?php echo $isDirectory ? portal_empty_value() : portal_badge((int) $row['must_change_password'] === 1 ? 'warning' : 'neutral', (int) $row['must_change_password'] === 1 ? __t('common.yes') : __t('common.no')); ?></td>
                     <?php // No .nowrap: the stacked action cell makes every row several lines
                           // high anyway, and the 50px a one-line timestamp costs are what
                           // pushed the table past its frame at 1440px. ?>
-                    <td><?php $lastSeen = (string) ($row['last_seen_at'] ?? ''); echo $lastSeen !== '' ? h(portal_format_timestamp($lastSeen)) : '<span class="muted">—</span>'; ?></td>
+                    <td><?php $lastSeen = (string) ($row['last_seen_at'] ?? ''); echo $lastSeen !== '' ? h(portal_format_timestamp($lastSeen)) : portal_empty_value(); ?></td>
                     <td class="actions actions-stack">
                         <?php if ($isLocked) { ?>
                         <form class="inline-form" method="post" action="<?php echo h($actionUrl); ?>">
@@ -88,7 +91,7 @@ function users_render_accounts(array $rows, array $actor, int $passwordMinLength
                             <?php echo csrf_field(); ?><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="<?php echo h((string) $row['id']); ?>">
                             <?php $passwordForm = 'row-' . (int) $row['id']; $passwordInputId = form_element_id($passwordForm, 'password'); ?>
                             <label class="sr-only" for="<?php echo h($passwordInputId); ?>"><?php echo h(__t('users.reset_password_label', ['name' => $rowName])); ?></label>
-                            <input name="password" type="password"<?php echo form_control_attrs($passwordForm, 'password', null, true); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" placeholder="<?php echo h(__t('users.new_password_placeholder')); ?>" required>
+                            <input name="password" type="password"<?php echo form_control_attrs($passwordForm, 'password', null, true) . form_required_attr('user_reset_password', 'password'); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" placeholder="<?php echo h(__t('users.new_password_placeholder')); ?>" required>
                             <span class="sr-only" id="<?php echo h(form_hint_id($passwordForm, 'password')); ?>"><?php echo h(__t('users.password_hint', ['min' => $passwordMinLength])); ?></span>
                             <button class="button button-secondary" type="submit" data-confirm="<?php echo h(__t('users.confirm_reset_password', ['name' => $rowName])); ?>"><?php echo h(__t('users.btn_reset')); ?></button>
                             <?php echo form_error_html($passwordForm, 'password'); ?>

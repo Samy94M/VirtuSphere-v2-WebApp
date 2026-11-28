@@ -21,6 +21,8 @@ declare(strict_types=1);
 // lib/system_status_shared_panels.php for the contracts that glob it.
 require_once __DIR__ . '/backup_evidence.php';
 require_once __DIR__ . '/backup_status.php';
+// portal_copy_value() for the host commands (R5/G34).
+require_once __DIR__ . '/copy_control.php';
 require_once __DIR__ . '/https_config.php';
 require_once __DIR__ . '/settings_page.php';
 require_once __DIR__ . '/status.php';
@@ -267,7 +269,7 @@ function system_status_backup_run_row(?array $backup, string $tone, array $user)
         'backup',
         __t('system_status_backup.row_backup'),
         $tone,
-        [['label' => __t('system_status_backup.fact_last_run'), 'html' => $lastTs > 0 ? h(portal_format_epoch($lastTs)) : '&mdash;']],
+        [['label' => __t('system_status_backup.fact_last_run'), 'html' => $lastTs > 0 ? h(portal_format_epoch($lastTs)) : portal_empty_value()]],
         $hint
     );
 }
@@ -281,7 +283,8 @@ function system_status_backup_drill_row(?array $drill, string $tone): string
     $known = system_status_backup_drill_known($drill);
     $due = $known && ($drill['state'] ?? '') === VIRTUSPHERE_BACKUP_EVIDENCE_DUE;
     $stamp = (string) ($drill['backup_ts'] ?? '');
-    $command = ' <code>' . h(VIRTUSPHERE_RESTORE_DRILL_RECORD_COMMAND) . '</code>';
+    // R5/G34: a command the operator runs on the host carries the shared copy button.
+    $command = ' ' . portal_copy_value(VIRTUSPHERE_RESTORE_DRILL_RECORD_COMMAND, __t('common.command'), true);
     $hint = match (true) {
         !$known => h(__t('system_status_backup.drill_unknown_hint')) . $command,
         $due => h(__t('system_status_backup.drill_due_hint', ['days' => VIRTUSPHERE_RESTORE_DRILL_DUE_DAYS])) . $command,
@@ -301,7 +304,7 @@ function system_status_backup_drill_row(?array $drill, string $tone): string
                         . h(__t('common.time_relative_absolute', ['relative' => system_status_backup_age_label((int) ($drill['age_days'] ?? 0)), 'absolute' => portal_format_epoch((int) ($drill['ts'] ?? 0))])) . '</time>'
                     : h(status_tone_word('no_data')),
             ],
-            ['label' => __t('system_status_backup.fact_drill_backup'), 'html' => $known && $stamp !== '' ? '<code>' . h($stamp) . '</code>' : '&mdash;'],
+            ['label' => __t('system_status_backup.fact_drill_backup'), 'html' => $known && $stamp !== '' ? '<code>' . h($stamp) . '</code>' : portal_empty_value()],
         ],
         $hint
     );
@@ -317,7 +320,7 @@ function system_status_backup_scrub_row(?array $scrub, string $tone): string
     $failed = $known && ($scrub['state'] ?? '') === VIRTUSPHERE_BACKUP_EVIDENCE_FAILED;
     $failedSets = array_map('strval', (array) ($scrub['failed_sets'] ?? []));
     $hint = match (true) {
-        !$known => h(__t('system_status_backup.scrub_unknown_hint')) . ' <code>' . h(VIRTUSPHERE_BACKUP_SCRUB_COMMAND) . '</code>',
+        !$known => h(__t('system_status_backup.scrub_unknown_hint')) . ' ' . portal_copy_value(VIRTUSPHERE_BACKUP_SCRUB_COMMAND, __t('common.command'), true),
         $failed => h(__t('system_status_backup.scrub_failed_hint', [
             'sets' => $failedSets !== [] ? implode(', ', $failedSets) : (string) ($scrub['sets_failed'] ?? ''),
         ])),
@@ -329,12 +332,12 @@ function system_status_backup_scrub_row(?array $scrub, string $tone): string
         __t('system_status_backup.row_scrub'),
         $tone,
         [
-            ['label' => __t('system_status_backup.fact_scrub_last'), 'html' => $known ? h(portal_format_epoch((int) ($scrub['ts'] ?? 0))) : '&mdash;'],
+            ['label' => __t('system_status_backup.fact_scrub_last'), 'html' => $known ? h(portal_format_epoch((int) ($scrub['ts'] ?? 0))) : portal_empty_value()],
             [
                 'label' => __t('system_status_backup.fact_scrub_result'),
                 'html' => $known
                     ? h(__t('system_status_backup.scrub_result', ['checked' => (int) ($scrub['sets_checked'] ?? 0), 'failed' => (int) ($scrub['sets_failed'] ?? 0)]))
-                    : '&mdash;',
+                    : portal_empty_value(),
             ],
         ],
         $hint
@@ -361,7 +364,7 @@ function system_status_backup_https_row(array $https, string $tone, array $user)
         'https-certificate',
         __t('system_status_backup.row_https'),
         $tone,
-        [['label' => __t('system_status_backup.fact_https_valid_to'), 'html' => $expiry['valid_to'] > 0 ? h(portal_format_epoch($expiry['valid_to'])) : '&mdash;']],
+        [['label' => __t('system_status_backup.fact_https_valid_to'), 'html' => $expiry['valid_to'] > 0 ? h(portal_format_epoch($expiry['valid_to'])) : portal_empty_value()]],
         $hint
     );
 }

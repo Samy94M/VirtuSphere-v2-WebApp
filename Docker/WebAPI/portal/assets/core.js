@@ -260,8 +260,20 @@
         if (target.contains(document.activeElement)) {
             return;
         }
-        if (!target.matches('a, button, input, select, textarea, [tabindex]')) {
+        var control = target.matches('a, button, input, select, textarea');
+        if (!control && !target.matches('[tabindex]')) {
             target.tabIndex = -1;
+        }
+        // R5/G33: a region the jump lands on (a tab panel, a section) takes the
+        // focus so the next Tab starts there, but draws no 2px ring around the
+        // whole panel; a control keeps its ring. The marker lasts until the
+        // focus leaves, so a later Tab onto the same panel shows the ring again.
+        if (!control) {
+            target.setAttribute('data-hash-focus', '');
+            target.addEventListener('blur', function clearHashFocus() {
+                target.removeAttribute('data-hash-focus');
+                target.removeEventListener('blur', clearHashFocus);
+            });
         }
         target.focus({preventScroll: true});
     }

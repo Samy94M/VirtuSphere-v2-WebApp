@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/vm_ram.php';
+// portal_empty_value() (R5/G28).
+require_once __DIR__ . '/layout_presenters.php';
 
 /** @param array<string, mixed> $vm */
 function vms_page_location_override(array $vm): string
@@ -18,16 +20,23 @@ function vms_page_location_override(array $vm): string
 /**
  * The "Größe" column (VB3): CPU and RAM in one cell, "4 vCPU · 8 GB". Two
  * columns of one number each took two sort headers' worth of width for what
- * the operator reads as one fact. An empty value keeps its place as a dash, so
- * the two halves never swap sides.
+ * the operator reads as one fact. An empty value keeps its place as the shared
+ * empty value (portal_empty_value(), R5/G28), so the two halves never swap
+ * sides; a VM with neither shows the empty value alone. Returns HTML.
  *
  * @param array<string, mixed> $vm
  */
-function vms_page_size_text(array $vm): string
+function vms_page_size_html(array $vm): string
 {
+    $cpu = trim((string) ($vm['vm_cpu'] ?? ''));
+    $ram = trim((string) ($vm['vm_ram'] ?? ''));
+    if ($cpu === '' && $ram === '') {
+        return portal_empty_value();
+    }
+
     return __t('vms.size_value', [
-        'cpu' => trim((string) ($vm['vm_cpu'] ?? '')),
-        'ram' => vm_ram_format($vm['vm_ram'] ?? ''),
+        'cpu' => $cpu === '' ? portal_empty_value() : h($cpu),
+        'ram' => $ram === '' ? portal_empty_value() : h(vm_ram_format($ram)),
     ]);
 }
 

@@ -199,14 +199,15 @@ $pageTitle = ($isTemplate ? __t('mission_details.title_template') : __t('mission
 layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missions');
 ?>
 <div class="stack">
+    <?php // Details and VMs are two pages of one mission, so they are page
+          // navigation (lib/mission_nav.php), not buttons, and stand above the
+          // first panel like on every page (R5/G22); the way back to the list is
+          // a different move and stays one. ?>
+    <?php echo mission_detail_nav($missionId, $isTemplate, 'details', $workContext); ?>
     <section class="panel">
-        <?php // Details and VMs are two pages of one mission, so they are page
-              // navigation (lib/mission_nav.php), not buttons; the way back to
-              // the list is a different move and stays one. ?>
-        <?php echo mission_detail_nav($missionId, $isTemplate, 'details', $workContext); ?>
         <div class="actions">
-            <a class="button button-secondary" href="<?php echo h($overviewBackUrl ?? $missionListUrl); ?>"><?php echo h($overviewBackUrl !== null ? vm_overview_back_label($overviewFilter) : __t('common.back')); ?></a>
-            <?php if (!$isTemplate && can('deploy.run', $user)) { ?><a class="button button-secondary" href="<?php echo h(deploy_mission_url($missionId)); ?>"><?php echo h(__t('mission_details.open_deploy')); ?></a><?php } ?>
+            <?php echo portal_back_link($overviewBackUrl ?? $missionListUrl, $overviewBackUrl !== null ? vm_overview_back_label($overviewFilter) : __t('common.back')); ?>
+            <?php if (!$isTemplate && can('deploy.run', $user)) { ?><a class="button" href="<?php echo h(deploy_mission_url($missionId)); ?>"><?php echo h(__t('mission_details.open_deploy')); ?></a><?php } ?>
             <form class="inline-form" method="post" action="<?php echo h($detailsUrl); ?>">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="export">
@@ -221,13 +222,15 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
     <section class="panel">
         <?php // The name is the page heading now; this one names the section. ?>
         <h2><?php echo h($isTemplate ? __t('mission_details.heading_settings_template') : __t('mission_details.heading_settings_mission')); ?></h2>
+        <?php echo form_required_legend(); ?>
         <form class="stack" id="mission-settings-form" method="post" action="<?php echo h($detailsUrl); ?>"<?php echo can('missions.write', $user) ? form_unsaved_attrs('mission-settings', form_has_state('update')) : ''; ?>>
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="update">
             <?php // The token the save was submitted with, not the row's current one: after a conflict the next save must fail again until the page is reloaded (QL-01). ?>
             <input type="hidden" name="edit_version" value="<?php echo h(form_old('update', 'edit_version', (string) ($mission['edit_version'] ?? ''))); ?>">
+            <?php $requiredForm = $isTemplate ? 'mission_update_template' : 'mission_update'; ?>
             <div class="form-grid">
-                <label><?php echo h(__t('common.name')); ?><input name="mission_name"<?php echo form_control_attrs('update', 'mission_name'); ?> pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('update', 'mission_name', (string) ($mission['mission_name'] ?? ''))); ?>" required <?php echo can('missions.write', $user) ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'mission_name'); ?></label>
+                <label><?php echo h(__t('common.name')); ?><input name="mission_name"<?php echo form_control_attrs('update', 'mission_name') . form_required_attr($requiredForm, 'mission_name'); ?> pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('update', 'mission_name', (string) ($mission['mission_name'] ?? ''))); ?>" required <?php echo can('missions.write', $user) ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'mission_name'); ?></label>
                 <?php $wdsHintId = form_hint_id('update', 'wds_vlan'); ?>
                 <label><?php echo h(__t('mission_details.label_wds_vlan')); ?><?php vlan_select_field('wds_vlan', $storedVlan, $vlans, [
                     'none' => __t('mission_details.vlan_none'),
@@ -274,7 +277,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                     'unknown_suffix' => __t('mission_details.location_not_in_inventory'),
                     'required' => !$isTemplate,
                     'disabled' => !can('missions.write', $user),
-                    'attributes' => form_control_attrs('update', 'hypervisor_datastorage'),
+                    'attributes' => form_control_attrs('update', 'hypervisor_datastorage') . form_required_attr($requiredForm, 'hypervisor_datastorage'),
                 ]); ?><?php echo form_error_html('update', 'hypervisor_datastorage'); ?></label>
                 <?php if ($hideMissionDatacenter) { ?>
                     <input type="hidden" name="hypervisor_datacenter" value="<?php echo h($datacenterValue); ?>">
@@ -305,7 +308,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                 <?php } ?>
                 <?php if ($hasLocationHint) { ?></div><?php } ?>
                 <?php if ($groupLocationFields) { ?></div><?php } ?>
-                <label><?php echo h(__t('mission_details.label_domain')); ?><input name="domain"<?php echo form_control_attrs('update', 'domain'); ?> value="<?php echo h(form_old('update', 'domain', (string) ($mission['domain'] ?? ''))); ?>" pattern="<?php echo h(VIRTUSPHERE_FQDN_INPUT_PATTERN); ?>" title="<?php echo h(__t('mission_details.domain_title')); ?>" autocomplete="off" spellcheck="false" <?php echo $isTemplate ? '' : 'required'; ?> <?php echo can('missions.write', $user) ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'domain'); ?></label>
+                <label><?php echo h(__t('mission_details.label_domain')); ?><input name="domain"<?php echo form_control_attrs('update', 'domain') . form_required_attr($requiredForm, 'domain'); ?> value="<?php echo h(form_old('update', 'domain', (string) ($mission['domain'] ?? ''))); ?>" pattern="<?php echo h(VIRTUSPHERE_FQDN_INPUT_PATTERN); ?>" title="<?php echo h(__t('mission_details.domain_title')); ?>" autocomplete="off" spellcheck="false" <?php echo $isTemplate ? '' : 'required'; ?> <?php echo can('missions.write', $user) ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'domain'); ?></label>
                 <?php $missionCreator = (string) ($mission['mission_creator'] ?? ''); ?>
                 <label><?php echo h(__t('mission_details.label_creator')); ?><input value="<?php echo h($missionCreator); ?>" placeholder="<?php echo h(__t('common.creator_unknown')); ?>" readonly></label>
                 <label class="form-grid-span-2"><?php echo h(__t('mission_details.label_notes')); ?><textarea name="mission_notes"<?php echo form_control_attrs('update', 'mission_notes'); ?> <?php echo can('missions.write', $user) ? '' : 'readonly'; ?>><?php echo h(form_old('update', 'mission_notes', (string) ($mission['mission_notes'] ?? ''))); ?></textarea><?php echo form_error_html('update', 'mission_notes'); ?></label>
@@ -357,10 +360,11 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
     <?php if ($isTemplate && can('missions.write', $user)) { ?>
         <section class="panel">
             <h2><?php echo h(__t('mission_details.copy_to_mission')); ?></h2>
+            <?php echo form_required_legend(); ?>
             <form class="form-grid" method="post" action="<?php echo h($detailsUrl); ?>">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="clone_template">
-                <label><?php echo h(__t('mission_details.target_mission_name')); ?><input name="target_mission_name" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('clone', 'target_mission_name')); ?>"<?php echo form_control_attrs('clone', 'target_mission_name'); ?> required><?php echo form_error_html('clone', 'target_mission_name'); ?></label>
+                <label><?php echo h(__t('mission_details.target_mission_name')); ?><input name="target_mission_name" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('clone', 'target_mission_name')); ?>"<?php echo form_control_attrs('clone', 'target_mission_name') . form_required_attr('mission_clone', 'target_mission_name'); ?> required><?php echo form_error_html('clone', 'target_mission_name'); ?></label>
                 <div class="actions"><button class="button" type="submit"><?php echo h(__t('mission_details.copy')); ?></button></div>
             </form>
         </section>
@@ -370,10 +374,11 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
         <section class="panel">
             <h2><?php echo h(__t('mission_details.save_as_template')); ?></h2>
             <p class="muted"><?php echo h(__t('mission_details.save_as_template_hint')); ?></p>
+            <?php echo form_required_legend(); ?>
             <form class="form-grid" method="post" action="<?php echo h($detailsUrl); ?>">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="save_as_template">
-                <label><?php echo h(__t('mission_details.template_name')); ?><input name="target_template_name" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('save_template', 'target_template_name', VIRTUSPHERE_TEMPLATE_PREFIX . ($mission['mission_name'] ?? ''))); ?>"<?php echo form_control_attrs('save_template', 'target_template_name'); ?> required><?php echo form_error_html('save_template', 'target_template_name'); ?></label>
+                <label><?php echo h(__t('mission_details.template_name')); ?><input name="target_template_name" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('save_template', 'target_template_name', VIRTUSPHERE_TEMPLATE_PREFIX . ($mission['mission_name'] ?? ''))); ?>"<?php echo form_control_attrs('save_template', 'target_template_name') . form_required_attr('mission_save_template', 'target_template_name'); ?> required><?php echo form_error_html('save_template', 'target_template_name'); ?></label>
                 <div class="actions"><button class="button" type="submit"><?php echo h(__t('mission_details.save_as_template')); ?></button></div>
             </form>
         </section>

@@ -226,7 +226,7 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
 <div class="stack" data-deploy-log data-job-id="<?php echo h((string) $job['id']); ?>" data-after-seq="<?php echo h((string) $lastSeq); ?>" data-before-seq="<?php echo h((string) $oldestSeq); ?>" data-terminal="<?php echo $isTerminal ? '1' : '0'; ?>" data-caught-up="<?php echo $page['caught_up'] ? '1' : '0'; ?>" data-dom-limit="<?php echo h((string) VIRTUSPHERE_DEPLOY_LOG_DOM_WINDOW); ?>" data-bottom-tolerance="<?php echo h((string) VIRTUSPHERE_DEPLOY_LOG_BOTTOM_TOLERANCE_PX); ?>" data-status-throttle="<?php echo h((string) VIRTUSPHERE_DEPLOY_LOG_STATUS_THROTTLE_MS); ?>" data-filtered="<?php echo $logFilter['active'] || $isHistoryPage ? '1' : '0'; ?>">
     <section class="panel">
         <div class="actions">
-            <a class="button button-secondary" href="<?php echo h($originUrl); ?>"><?php echo h(__t('common.back')); ?></a>
+            <?php echo portal_back_link($originUrl, __t('common.back')); ?>
             <?php // A system job (ESXi inventory) has no mission; the link would have gone to id=0. ?>
             <?php if ((int) $job['mission_id'] > 0) { ?>
                 <a class="button button-secondary" href="mission_details.php?id=<?php echo h((string) $job['mission_id']); ?>"><?php echo h(__t('common.mission')); ?></a>
@@ -251,7 +251,7 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
                     <input type="hidden" name="action" value="retry">
                     <input type="hidden" name="job_id" value="<?php echo h((string) $job['id']); ?>">
                     <input type="hidden" name="origin" value="<?php echo h(VIRTUSPHERE_DEPLOY_JOB_ORIGIN_LOG); ?>">
-                    <button class="button button-secondary" type="submit" data-confirm="<?php echo h($retryConfirm); ?>"><?php echo h(__t('deploy.retry')); ?></button>
+                    <button class="button" type="submit" data-confirm="<?php echo h($retryConfirm); ?>"><?php echo h(__t('deploy.retry')); ?></button>
                 </form>
             <?php } elseif (is_array($retryEvaluation) && (int) ($retryEvaluation['repair_vm_id'] ?? 0) > 0 && can('vms.write', $user)) { ?>
                 <a class="button button-secondary" href="<?php echo h(vm_edit_url((int) $job['mission_id'], (int) $retryEvaluation['repair_vm_id'], 'interfaces')); ?>"><?php echo h(__t('deploy.retry_fix_configuration')); ?></a>
@@ -310,8 +310,10 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
             <?php // Follow, the jump target and the retry belong to the live
                   // reading. A filtered view has no cursor to follow, so the
                   // controls are absent rather than present and inert. ?>
+            <?php // R5/G35: a finished job adds no lines, so there is nothing to
+                  // follow; the switch stays visible but locked, with its reason. ?>
             <?php if (!$logFilter['active']) { ?>
-            <label class="inline-check"><input type="checkbox" data-deploy-log-follow checked> <?php echo h(__t('deploy.follow_label')); ?></label>
+            <label class="inline-check"><input type="checkbox" data-deploy-log-follow<?php echo $isTerminal ? ' disabled' . form_described_by_attr('deploy-log-follow-hint') : ' checked'; ?>> <?php echo h(__t('deploy.follow_label')); ?></label>
             <?php } ?>
             <label class="inline-check"><input type="checkbox" data-deploy-log-wrap checked> <?php echo h(__t('deploy.wrap_label')); ?></label>
             <?php if (!$logFilter['active']) { ?>
@@ -319,7 +321,7 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
             <button class="button button-secondary" type="button" data-deploy-log-retry hidden><?php echo h(__t('deploy.poll_retry')); ?></button>
             <?php } ?>
         </div>
-        <?php if (!$logFilter['active']) { ?><p class="muted"><?php echo h(__t('deploy.follow_hint')); ?></p><?php } ?>
+        <?php if (!$logFilter['active']) { ?><p class="muted" id="deploy-log-follow-hint"><?php echo h(__t($isTerminal ? 'deploy.follow_terminal_hint' : 'deploy.follow_hint')); ?></p><?php } ?>
         <?php // The connection state and the feedback line are the only regions
               // that speak. They are role="status" (polite, atomic), so a state
               // CHANGE is announced once as a whole sentence. ?>

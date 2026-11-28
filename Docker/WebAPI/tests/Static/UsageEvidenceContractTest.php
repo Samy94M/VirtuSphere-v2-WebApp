@@ -82,7 +82,9 @@ final class UsageEvidenceContractTest extends TestCase
             self::assertStringContainsString('usage_evidence_find_row($rows, $usageId)', $source, $page);
             self::assertStringContainsString($reader, $source, $page);
             self::assertStringContainsString('usage_evidence_expansion_row(', $source, $page);
-            self::assertStringContainsString('usage_evidence_toggle_html(', $source, $page);
+            // R5/G26: the count is the link, and the count comes from a reader, not the page.
+            self::assertStringContainsString('usage_evidence_count_html(', $source, $page);
+            self::assertMatchesRegularExpression('/usage_evidence_(os|package|vlan)_(vm|use)_counts\(\$connection\)|repo_os_vm_counts\(\$connection\)/', $source, $page);
             self::assertLessThan(strpos($source, $reader), strpos($source, $guard), $page . ': the guard must come before the read');
         }
 

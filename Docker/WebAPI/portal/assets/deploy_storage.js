@@ -19,6 +19,11 @@
         });
     }
 
+    // Mirror of VIRTUSPHERE_DECIMAL_COMMA_LOCALES in lib/format.php (R5/G36): the
+    // display locale is the one the layout writes into <html lang>.
+    var DECIMAL_COMMA_LOCALES = ['de'];
+    var decimalSeparator = DECIMAL_COMMA_LOCALES.indexOf(document.documentElement.lang) !== -1 ? ',' : '.';
+
     // Mirror of virtusphere_human_bytes() in lib/format.php. Both must produce the
     // same string: the queue table is rendered by PHP and then kept live by JS.
     function humanBytes(bytes) {
@@ -33,7 +38,7 @@
             unit++;
         }
 
-        return (unit === 0 ? String(Math.floor(value)) : value.toFixed(1)) + ' ' + units[unit];
+        return (unit === 0 ? String(Math.floor(value)) : value.toFixed(1).replace('.', decimalSeparator)) + ' ' + units[unit];
     }
 
     // Deploy queue form: live storage requirement per target datastore. The island

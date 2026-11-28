@@ -2,6 +2,9 @@
 // Help panel partial, included by portal/help.php. Not directly reachable
 // (nginx denies /lib/).
 declare(strict_types=1);
+
+// portal_copy_value() for the backup schedule command (R5/G34).
+require_once __DIR__ . '/../copy_control.php';
 ?>
     <div class="stack" id="panel-stack" role="tabpanel" aria-labelledby="tab-stack" tabindex="0" data-tab-panel>
         <section class="panel faq" id="help-stack-faq">
@@ -60,7 +63,7 @@ declare(strict_types=1);
                 <li><?php echo h(__t('help_stack.ops_jobs_esxi', ['hours' => VIRTUSPHERE_ESXI_INVENTORY_INTERVAL_HOURS_DEFAULT])); ?></li>
             </ul>
             <p><?php echo h(__t('help_stack.ops_jobs_p2')); ?></p>
-            <p><code>sudo sh scripts/install-backup-schedule.sh --schedule "0 6 * * *"</code></p>
+            <p><?php echo portal_copy_value('sudo sh scripts/install-backup-schedule.sh --schedule "0 6 * * *"', __t('common.command'), true); ?></p>
             <p><?php echo h(__t('help_stack.ops_jobs_p3')); ?></p>
 
             <h3><?php echo h(__t('help_stack.ops_restore_heading')); ?></h3>

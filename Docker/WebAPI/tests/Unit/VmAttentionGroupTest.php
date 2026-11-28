@@ -131,7 +131,7 @@ final class VmAttentionGroupTest extends TestCase
         self::assertStringContainsString('sort=status', $html);
         self::assertDoesNotMatchRegularExpression('/\sstyle=/', $html);
 
-        self::assertSame('&mdash;', missions_phase_cell(['id' => 18, 'vm_count' => 0, 'phase_counts' => []], []));
+        self::assertSame(portal_empty_value(), missions_phase_cell(['id' => 18, 'vm_count' => 0, 'phase_counts' => []], []));
     }
 
     public function testTheCatalogKeysExistInBothLocales(): void

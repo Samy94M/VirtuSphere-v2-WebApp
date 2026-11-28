@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// The badge variants come from the meta SSoT in lib/status.php (loaded by the
-// layout facade); the visible labels come from the portal-only display module,
-// which is required here rather than by the facade so this file's own require
-// closure stays complete.
+// The badge variants come from the meta SSoT in lib/status.php (layout facade); the
+// visible labels come from the portal-only display module, required here rather than
+// by the facade so this file's own require closure stays complete.
+require_once __DIR__ . '/portal_controls.php';
 require_once __DIR__ . '/portal_status_display.php';
 require_once __DIR__ . '/status_badges.php';
 require_once __DIR__ . '/portal_time_display.php';
@@ -249,7 +249,7 @@ function portal_catalog_status_filter(string $action, string $current, array $la
         $html .= '<option value="' . h($token) . '"' . $selected . '>' . h($labels[$token] ?? $token) . '</option>';
     }
     $html .= '</select></label>';
-    $html .= '<button class="button button-secondary" type="submit">' . h($labels['apply'] ?? '') . '</button>';
+    $html .= portal_filter_buttons($labels['apply'] ?? '');
     $html .= '</form>';
 
     return $html;

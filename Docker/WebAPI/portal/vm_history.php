@@ -52,7 +52,7 @@ layout_header(__t('vm_history.title') . ($vmName !== '' ? ': ' . $vmName : ''), 
 <?php // The stack owns the distance between the panels; without it they touched. ?>
 <div class="stack">
 <section class="panel" aria-labelledby="vm-history-filter-heading">
-    <p><a href="<?php echo h(vm_edit_url($missionId, $vmId, null, $workContext)); ?>">&laquo; <?php echo h(__t('vm_history.back')); ?></a></p>
+    <div class="actions"><?php echo portal_back_link(vm_edit_url($missionId, $vmId, null, $workContext), __t('vm_history.back')); ?></div>
     <p class="muted"><?php echo h(__t('vm_history.intro')); ?></p>
     <h2 id="vm-history-filter-heading"><?php echo h(__t('vm_history.filter_heading')); ?></h2>
     <?php vm_history_render_filter($filter, $permitted, $missionId, $vmId, $workContext, $allSelected); ?>

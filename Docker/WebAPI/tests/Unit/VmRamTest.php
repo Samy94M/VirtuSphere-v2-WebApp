@@ -28,8 +28,21 @@ final class VmRamTest extends TestCase
 
     public function testDisplayNeverInventsAUnitForInvalidLegacyValues(): void
     {
-        foreach (['4096' => '4 GB', '1536' => '1.5 GB', '1331' => '1331 MB', '128' => '128 MB', 'bad' => 'bad', '0' => '0'] as $stored => $display) {
+        // The suite runs in German: the display carries the decimal comma (R5/G36).
+        foreach (['4096' => '4 GB', '1536' => '1,5 GB', '1331' => '1331 MB', '128' => '128 MB', 'bad' => 'bad', '0' => '0'] as $stored => $display) {
             self::assertSame($display, vm_ram_format((string) $stored));
+        }
+    }
+
+    public function testOnlyTheDisplayFollowsTheLocaleAndTheEditorValueKeepsTheDot(): void
+    {
+        // R5/G36: the editor input is parsed back, so it keeps the dot in every locale.
+        self::assertSame('1.5', vm_ram_display_state('1536')['value']);
+        try {
+            Lang::load('en');
+            self::assertSame('1.5 GB', vm_ram_format('1536'));
+        } finally {
+            Lang::load(Lang::DEFAULT_LOCALE);
         }
     }
 

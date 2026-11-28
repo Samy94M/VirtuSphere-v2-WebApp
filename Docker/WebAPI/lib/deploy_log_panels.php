@@ -8,6 +8,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/deploy_log_filter.php';
 require_once __DIR__ . '/deploy_log_phases.php';
 require_once __DIR__ . '/defaults.php';
+// portal_filter_buttons() / portal_back_link() (R5).
+require_once __DIR__ . '/layout_presenters.php';
 
 /** Share the phase rendering between the initial page and its live updates. */
 function deploy_log_phases_html(array $timeline, bool $jobTerminal = false): string
@@ -124,10 +126,7 @@ function deploy_log_render_filter(int $jobId, array $filter, array $phaseNames, 
             <?php } ?>
             <?php // E1: the error lines of deploy_log_line_severity() only. ?>
             <label class="inline-check"><input type="checkbox" name="errors" value="1"<?php echo $filter['errors'] ? ' checked' : ''; ?>> <?php echo h(__t('deploy_log.filter_errors_only')); ?></label>
-            <button class="button button-secondary" type="submit"><?php echo h(__t('deploy.filter_apply')); ?></button>
-            <?php if ($filter['active']) { ?>
-                <a class="button button-secondary" href="<?php echo h(deploy_job_log_url($jobId)); ?>"><?php echo h(__t('deploy.filter_reset')); ?></a>
-            <?php } ?>
+            <?php echo portal_filter_buttons(__t('deploy.filter_apply'), $filter['active'] ? deploy_job_log_url($jobId) : null, __t('deploy.filter_reset')); ?>
         </form>
         <?php if ($filter['active']) { ?>
             <?php // Never silent about what a filtered view is. A reader who
