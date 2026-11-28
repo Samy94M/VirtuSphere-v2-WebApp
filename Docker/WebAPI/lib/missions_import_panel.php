@@ -63,9 +63,9 @@ function missions_render_import_preview(array $importPreview, array $user): void
             </tbody>
         </table></div>
 
-        <?php // Both catalog findings tell the operator to create something; the
-              // catalog is a different page and a different permission, so the
-              // link is gated like the page that owns the fix. ?>
+        <?php // A missing port group is fixed on ESXi, then by an inventory pull;
+              // the link opens the port group catalog, a different page with a
+              // different permission, so it is gated like that page. ?>
         <?php if ($report['missing_vlans'] !== []) { ?>
             <div class="alert alert-error"><strong><?php echo h(__t('missions.import_missing_vlans')); ?></strong> <?php echo h(implode(', ', $report['missing_vlans'])); ?><?php if (can('catalog.write', $user)) { ?> <a href="vlans.php"><?php echo h(__t('missions.import_vlans_link')); ?></a><?php } ?></div>
         <?php } ?>

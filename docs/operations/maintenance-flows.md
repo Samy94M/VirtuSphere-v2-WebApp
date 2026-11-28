@@ -13,7 +13,7 @@ Ein Durchlauf startet alle `VIRTUSPHERE_MAINTENANCE_WORKER_SLEEP_SECONDS` Sekund
 | `self-heartbeat` | 60 s | `VIRTUSPHERE_MAINTENANCE_HEARTBEAT_INTERVAL_SECONDS` | Gemerkte gescheiterte Jobs in die eigene Statuszeile schreiben (`repo_record_worker_result()`), immer am Ende des Durchlaufs; ändert sich der Merker, sofort statt erst im Takt |
 | `retention` | 3600 s | `VIRTUSPHERE_MAINTENANCE_RETENTION_INTERVAL_SECONDS` | Löschläufe der Aufbewahrungsfenster (`maintenance_worker_retention()`, Tabelle unten) |
 | `log-rotation` | 3600 s | `VIRTUSPHERE_MAINTENANCE_LOG_ROTATION_INTERVAL_SECONDS` | Dateilogs rotieren, die die Datenbankaufbewahrung nicht erfasst (`virtusphere_rotate_logs()`) |
-| `deploy-job-reap` | 120 s | `VIRTUSPHERE_DEPLOY_REAP_INTERVAL_SECONDS` | Aufträge mit veraltetem Herzschlag beenden (`deploy_worker_reap_stale_jobs()`, Ablauf in [„Aufsicht: verwaiste Aufträge“](deploy-flows.md#aufsicht-verwaiste-aufträge)) |
+| `deploy-job-reap` | 120 s | `VIRTUSPHERE_DEPLOY_REAP_INTERVAL_SECONDS` | Aufträge mit veraltetem Herzschlag beenden (`deploy_worker_reap_stale_jobs()`, Ablauf in [„Bereinigung verwaister Aufträge“](deploy-flows.md#bereinigung-verwaister-aufträge)) |
 | `deploy-vm-sweep` | 300 s | `VIRTUSPHERE_DEPLOY_VM_SWEEP_INTERVAL_SECONDS` | VMs konvergieren, die nach dem Ende ihres Auftrags noch `deploying` stehen (`repo_sweep_orphaned_deploying_vms()`, Abschnitt unten) |
 | `esxi-inventory` | 300 s | `VIRTUSPHERE_ESXI_INVENTORY_SCHEDULE_CHECK_SECONDS` | Fällige Inventarabrufe einreihen (`esxi_inventory_enqueue_due()`, Regeln im [ESXi-Inventar](esxi-inventory.md)) |
 | `audit-transitions` | jeder Durchlauf | | Zustandswechsel der Integrationsquellen protokollieren (`maintenance_worker_audit_transitions()`, Abschnitt unten) |
@@ -67,7 +67,7 @@ Jeder Löschlauf ist ein eigener Job namens `retention:<Name>`; ein gescheiterte
 
 ## Hängengebliebene VMs
 
-Der Konvergenzlauf deckt den Fall ab, den weder der Bereitstellungsdienst noch der Reaper erreicht: Der Auftrag ist schon beendet, eine VM steht aber noch auf `deploying`, etwa weil der Worker zwischen Endstatus und VM-Schreiben starb. Er handelt nur mit dem Journal des Auftrags (`deploy_job_vm_states`) als Vollmacht; eine alte VM ohne Journaleintrag fasst er nicht an.
+Der Abschluss verwaister VMs deckt den Fall ab, den weder der Bereitstellungsdienst noch der Reaper erreicht: Der Auftrag ist schon beendet, eine VM steht aber noch auf `deploying`, etwa weil der Worker zwischen Endstatus und VM-Schreiben starb. Er handelt nur mit dem Journal des Auftrags (`deploy_job_vm_states`) als Vollmacht; eine alte VM ohne Journaleintrag fasst er nicht an.
 
 ```mermaid
 flowchart TD

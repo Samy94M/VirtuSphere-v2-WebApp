@@ -505,7 +505,7 @@ Bindet der Webserver an eine LAN-Adresse, antwortet `localhost` nicht
 2. Systemstatus ansehen: keine neuen roten Bereiche. Neue Hinweise lesen; sie
    nennen oft eine einmalige Aufgabe des Release (Schritt 5).
 3. Einen lesenden Integrationsweg auslösen: ESXi „Inventarabruf starten“ je
-   Zugang, beim Ansible-Zugang „Verbindung und Umgebung prüfen“.
+   Zugang, beim Ansible-Zugang „Volltest“.
 4. **Einstellungen > Version** ansehen: Das Portal nennt die Nummer des neuen
    Release, die Datenbank „passt“. Die MECM-Zeilen passen erst nach Schritt 4 und dem
    nächsten Lauf jeder MECM-Aufgabe, die Ansible-Zeile nach dem Test aus Punkt 3.

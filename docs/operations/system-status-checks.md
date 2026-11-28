@@ -37,19 +37,19 @@ Jedes Statusbadge der Seite, der Dashboard-Kacheln und der Backup-Karte in den E
 | Melderzustand | `disabled` | grau | − | Deaktiviert |
 | Laufzustand | `running` | blau | ▶ | Läuft |
 
-Ein fest registrierter Zusatz gehört zum Ton `unknown`: „Keine Treffer, Nachweis unvollständig“ (Abweichungen). Werte mit eigenem Wort (die drei Achsen des Bereitstellungsdienstes, die Anzahl der Abweichungen, der Zustand eines Inventarauftrags) tragen Farbe und Symbol ihres Tons. Jede Quelle ordnet ihre Zustände in einer Tabelle einem Ton zu (`status_tone_for()`, der Backup-Kanal in `backup_status_tone()`); kein Bereich hat eigene Wörter für eine Stufe. Das Symbol ist dekorativ (`aria-hidden`), das Wort ist der ganze Text des Badges.
+Ein fest registrierter Zusatz gehört zum Ton `unknown`: „Keine Treffer, Beleg unvollständig“ (Abweichungen). Werte mit eigenem Wort (die drei Achsen des Bereitstellungsdienstes, die Anzahl der Abweichungen, der Zustand eines Inventarauftrags) tragen Farbe und Symbol ihres Tons. Jede Quelle ordnet ihre Zustände in einer Tabelle einem Ton zu (`status_tone_for()`, der Backup-Kanal in `backup_status_tone()`); kein Bereich hat eigene Wörter für eine Stufe. Das Symbol ist dekorativ (`aria-hidden`), das Wort ist der ganze Text des Badges.
 
 Die Rangfolge für „schlechteste Zeile“ ist für alle Bereiche dieselbe (`virtusphere_heartbeat_state_rank()`; `status_tone_rank()` setzt jeden Ton auf den Rang seines Tokens): Kritisch und Nicht erreichbar vor „Erwartet, nie gemeldet“ und Eingeschränkt vor Warnung vor „Legacy“ vor grau vor grün. Grau (Unbekannt, Veraltet, Keine Daten) ist nie grün.
 
-Über den Kacheln steht eine Kopfzeile (`system_status_render_overview_headline()`), die einzige Live-Region der Seite (`role="status"`). Sie liest die Töne der Kacheln, nicht eine zweite Auswertung. Die Kacheln selbst bleiben an ihrem Platz; die Kopfzeile nennt die Bereiche, die Aufmerksamkeit brauchen, als Links.
+Über den Kacheln steht eine Kopfzeile (`system_status_render_overview_headline()`), die einzige Live-Region der Seite (`role="status"`). Sie liest die Töne der Kacheln, nicht eine zweite Auswertung. Die Kacheln selbst bleiben an ihrem Platz; die Kopfzeile nennt die Bereiche, in denen Handlung nötig ist, als Links.
 
 ```mermaid
 flowchart TD
   K["Ton jeder Kachel in Seitenreihenfolge"] --> A{"Eine Kachel gelb oder rot (Rang ab Warnung)?"}
-  A -->|ja| AT["„n Bereiche brauchen Aufmerksamkeit:“ mit Links, schwerster Rang zuerst, bei Gleichstand Seitenreihenfolge"]
+  A -->|ja| AT["„Handlung nötig in n Bereichen:“ mit Links, schwerster Rang zuerst, bei Gleichstand Seitenreihenfolge"]
   A -->|nein| G
   AT --> G{"Eine Kachel grau (Unbekannt, Veraltet, Keine Daten)?"}
-  G -->|ja| NE["„n Bereiche ohne aktuellen Nachweis:“ mit Links"]
+  G -->|ja| NE["„n Bereiche ohne aktuellen Beleg:“ mit Links"]
   G -->|nein, und nichts gelb oder rot| OK["„Alles in Ordnung.“"]
   NE --> I["Symbol und Farbe: Ton der schwersten genannten Kachel"]
   AT --> I
@@ -67,8 +67,8 @@ flowchart TD
   T["Ton der Kachel des Bereichs"] --> R{"Rang ab Warnung (gelb oder rot)?"}
   R -->|ja| A["„Handlung nötig.“ und der nächste Schritt des Abschnitts, sonst Verweis auf den Eintrag"]
   R -->|nein| G{"Rang über OK (grau)?"}
-  G -->|ja| E["„Kein aktueller Nachweis.“ und Verweis auf den Eintrag"]
-  G -->|nein, auch Läuft und Deaktiviert| N["„Kein Eingriff nötig.“"]
+  G -->|ja| E["„Kein aktueller Beleg.“ und Verweis auf den Eintrag"]
+  G -->|nein, auch Läuft und Deaktiviert| N["„Keine Handlung nötig.“"]
 ```
 
 Zeiten stehen in den Faktenlisten relativ und absolut in einem `<time datetime>` (`portal_time_html()`, `lib/portal_time_display.php`): „vor 3 Minuten (09.11.2026 14:02:05)“, der absolute Teil im Format von `portal_format_timestamp()`. Der relative Teil bezieht sich auf den Stand der Anzeige im Seitenkopf und entfällt ab `VIRTUSPHERE_TIME_RELATIVE_MAX_SECONDS`. Dauern stehen in höchstens zwei Einheiten, die größte zuerst (`portal_format_duration()`: „8 Minuten 15 Sekunden“, „1 Stunde 2 Minuten“).
@@ -115,17 +115,17 @@ Die Fazitzeile der Karte nennt den nächsten Schritt in derselben Rangfolge (`de
 ```mermaid
 flowchart TD
   O{"Nicht erreichbar?"} -->|ja| O1["Dienst auf dem Portal-Server prüfen und neu starten (Hinweis action_deploy_worker)"]
-  O -->|nein| M{"Manuelle Klärung nötig?"}
-  M -->|ja| M1["Protokoll des Falls öffnen und Ergebnis festhalten"]
+  O -->|nein| M{"Handlung nötig: offener Klärungsfall?"}
+  M -->|ja| M1["Auftragsprotokoll aus der Liste Offene Klärungsfälle öffnen und Ergebnis festhalten"]
   M -->|nein| D{"Beeinträchtigt?"}
   D -->|ja| D1["Protokoll des aktuellen Auftrags und Zustand des Workers prüfen"]
   D -->|nein| C{"Wartet vor Neustart?"}
   C -->|ja| C1["Die Aufsicht startet selbst neu; nächster Versuch mit Zeit (next_retry_at)"]
   C -->|nein| W{"Wiederherstellung läuft?"}
-  W -->|ja| W1["Abwarten; erst ein Fall mit manueller Klärung braucht eine Entscheidung"]
+  W -->|ja| W1["Abwarten; erst ein offener Klärungsfall braucht eine Entscheidung"]
   W -->|nein| P{"Auftragsannahme nicht offen?"}
   P -->|ja| P1["Was die Pause kostet und wie sie endet (deploy_service_claim_hint())"]
-  P -->|nein| N["Kein Eingriff nötig"]
+  P -->|nein| N["Keine Handlung nötig"]
 ```
 
 Der Dashboard-Hinweis nennt nur die Teile, die nicht in Ordnung sind (`deploy_service_attention_parts()`): eine beeinträchtigte oder nicht erreichbare Verfügbarkeit, eine nicht offene Auftragsannahme, eine offene Klärung. „Bereit“ oder „Keine offene Klärung“ stehen dort nicht mehr.
@@ -241,7 +241,7 @@ Schwellen: Die Warnschwelle liegt bei `VIRTUSPHERE_HEARTBEAT_WARN_MULTIPLIER` In
 
 ## Ansible-Volltest
 
-Nachweis ist der Volltest je Ansible-Zugang. Er läuft über **Volltest jetzt starten**, über **Verbindung und Umgebung prüfen** (Zugangsdaten) oder geplant als Kindprozess des Deploy-Workers. Der letzte tatsächlich bearbeitete Missionsauftrag steht daneben, färbt die Ampel aber nicht.
+Nachweis ist der Volltest je Ansible-Zugang. Er läuft über **Volltest jetzt starten**, über **Volltest** (Zugangsdaten) oder geplant als Kindprozess des Deploy-Workers. Der letzte tatsächlich bearbeitete Missionsauftrag steht daneben, färbt die Ampel aber nicht.
 
 Ein bestandener Volltest, manuell oder geplant, räumt danach liegengebliebene ESXi-Zugangsdateien dieses Ziels auf, soweit der Zugang noch darauf zeigt. Das Zeitbudget ist `VIRTUSPHERE_REMOTE_SECRET_TEST_SWEEP_BUDGET_SECONDS`; bricht das Aufräumen ab, bleibt der Rest für den nächsten Kontakt, und die Meldung sagt es. Das Ergebnis des Tests ändert der Aufräumlauf nicht. Fehlt der Aufräum-Timer auf dem Ansible-Host, nennt die Meldung ihn als Hinweis, ohne die Ampel zu verändern.
 
@@ -315,8 +315,8 @@ flowchart TD
   K -->|nein| C1["Art nicht auswertbar: weder Befund noch Freigabe"]
   C1 -->|keine der drei Arten auswertbar| NE["Keine Daten (grau): keine Zahl, Hinweis mit Link zum ESXi-Inventar"]
   K -->|ja| K2{"Letzte Abfrage jedes Zugangs beantwortet und jünger als VIRTUSPHERE_ESXI_INVENTORY_STALE_FACTOR Intervalle?"}
-  K2 -->|ja| KC["Aktueller Nachweis"]
-  K2 -->|nein| KH["Historischer Nachweis: Treffer sind Diagnose, kein aktueller Negativnachweis"]
+  K2 -->|ja| KC["Aktueller Beleg"]
+  K2 -->|nein| KH["Historischer Beleg: Treffer sind Diagnose, kein aktueller Beleg für das Fehlen"]
   KC --> B["Aktuelle Deploy-Warnungen und Missions-Badges nur mit diesem Nachweis berechnen"]
   KH --> H["Historische Treffer bleiben Diagnose im Systemstatus; keine aktuelle Deploy-Warnung und kein Missions-Badge"]
   B --> B2["Für Missionen, Vorlagen und VMs die gespeicherten Namen dieser Art sammeln: Datacenter, Datastore, WDS-Portgruppe, VLAN jeder Netzwerkkarte, VM-eigene Ortsangaben"]
@@ -328,7 +328,7 @@ flowchart TD
   Z -->|größer null| ZW["n Abweichungen (Ton Warnung, gelb)"]
   Z -->|null| ZN{"Alle Arten auswertbar und aktuell?"}
   ZN -->|ja| ZG["Keine Abweichungen (Ton OK, grün)"]
-  ZN -->|nein| ZU["Keine Treffer, Nachweis unvollständig (Ton Unbekannt, grau)"]
+  ZN -->|nein| ZU["Keine Treffer, Beleg unvollständig (Ton Unbekannt, grau)"]
 ```
 
 Karte und Abschnittsüberschrift rendern dieselbe Zahl mit demselben Badge (`deviation_count_badge()`, Ton `deviation_count_tone()`), die Vollständigkeit liest beide aus `system_status_deviation_evidence_current()`. Das Wort „Abweichung“ steht nur hier; eine falsche Prüfsumme im Bereich Host und Backup heißt „Kritisch“. Verglichen wird exakt, auch in der Groß- und Kleinschreibung. Ist keine Art auswertbar, zeigt der Bereich keine Zahl, sondern einen Hinweis mit Link zum ESXi-Inventar. Mit Inventarintervall 0 entfällt die Altersgrenze. Deploy-Missionswarnung und Missionslisten-Badge verwenden denselben Bericht und zeigen nur aktuelle Treffer für Arten mit Namenssemantik v2. Die Host-Warnung vergleicht dieselbe Art für den gewählten Host und mindestens einen anderen Host; beide Nachweise müssen aktuell sein. Historische Treffer bleiben Diagnose im Systemstatus und erscheinen nicht als aktuelle Warnung. Die Host-Warnung nennt nur Werte, die auf einem anderen aktuellen Host vorhanden sind; ein Wert, der auf keinem aktuellen Host vorkommt, bleibt ausschließlich in der Missionswarnung.

@@ -235,7 +235,7 @@ Gespeicherte Ausgabe: Jede Zeile läuft vor der Persistenz durch genau eine Stel
 
 Der Abschlusszustand und seine terminale Evidenz werden in derselben Datenbanktransaktion geschrieben. Erfolg, Teilergebnis und Fehlschlag erhalten dabei ihre Abschlusszeile. Beim laufenden Abbruch wurde die eine unveränderliche Abbruchzeile bereits beim Wechsel auf `cancelling` geschrieben; Bestätigung durch Worker oder Reaper ergänzt nur `cancelled_at` und den strukturierten Abschlussgrund. Ein normaler Schreiber sperrt zuvor den Auftrag und lehnt jede weitere Zeile nach einem terminalen Zustand ab.
 
-Der Leser öffnet am tatsächlichen Ende: eine innere absteigende Auswahl nimmt die neuesten Zeilen, die äußere Sortierung zeigt sie wieder aufsteigend. Vorwärts wird ausschließlich mit `after_seq`, rückwärts mit `before_seq` gelesen; `has_more` verwendet eine zusätzliche Beweiszeile. Der Browser stoppt erst bei terminalem Auftrag und zugleich vollständig drainiertem Snapshot. Seine Tabelle bleibt auf ein dokumentiertes Fenster begrenzt. „Ältere Zeilen laden“ wechselt sichtbar in ein historisches Fenster und erhält den Scrollanker; Neuladen kehrt zum Live-Ende zurück. „Vollständiges Rohprotokoll“ streamt alle noch aufbewahrten, bereits redigierten Zeilen als NDJSON in Reihenfolge und besitzt keine eigene Schattenaufbewahrung.
+Der Leser öffnet am tatsächlichen Ende: eine innere absteigende Auswahl nimmt die neuesten Zeilen, die äußere Sortierung zeigt sie wieder aufsteigend. Vorwärts wird ausschließlich mit `after_seq`, rückwärts mit `before_seq` gelesen; `has_more` verwendet eine zusätzliche Beweiszeile. Der Browser stoppt erst bei terminalem Auftrag und zugleich vollständig drainiertem Snapshot. Seine Tabelle bleibt auf ein dokumentiertes Fenster begrenzt. „Ältere Zeilen laden“ wechselt sichtbar in ein historisches Fenster und erhält den Scrollanker; Neuladen kehrt zum Live-Ende zurück. „Vollständiges Auftragsprotokoll“ streamt alle noch aufbewahrten, bereits redigierten Zeilen als NDJSON in Reihenfolge und besitzt keine eigene Schattenaufbewahrung.
 
 ## Datenbankausfall, während ein Auftrag läuft
 
@@ -253,7 +253,7 @@ Endet der Remote-Befehl während der Störung, existiert sein Exitcode zunächst
 ## Wie der Bereitstellungsdienst beendet und neu gestartet wird
 
 Der Dienst kann in zwei Prozessformen laufen, und welche gilt, steht auf der
-Systemstatus-Karte unter „Prozessvertrag" (ADR-0042). Standard ist die einfache
+Systemstatus-Karte unter „Prozessform" (ADR-0042). Standard ist die einfache
 Form: der Arbeitsprozess ist der Hauptprozess seines Containers. In der
 beaufsichtigten Form hält eine Aufsicht genau einen Arbeitsprozess als Kind.
 
@@ -354,15 +354,15 @@ Dienstheartbeat werden getrennt angezeigt. Eine wiederholte Pause ohne echten
 Zustandswechsel erzeugt keine neue Auditbehauptung; der transaktionale Writer
 liefert Zustand und tatsächlichen Jobkontext gemeinsam.
 
-## Ein Auftrag, den die Aufsicht beendet hat
+## Ein Auftrag, den die Bereinigung verwaister Aufträge beendet hat
 
-Steht als Abschlussgrund `stale_heartbeat`, kam über das Fenster `VIRTUSPHERE_DEPLOY_STALE_AFTER_SECONDS` kein Herzschlag an. Ein laufender Auftrag einer Mission endet dann mit dem Status `outcome_unknown` („Ausgang unbekannt“), nicht `failed`: Die Aufsicht beobachtet Stille, nie den Remote-Lauf, und weiß deshalb nicht, ob die Playbook-Folge vorher mit Exitcode 0 endete (WK-04/WK-07 A, Migration 0065). Badge und Auditzeile `deploy.outcome` sind eine Warnung, kein Fehlschlag. Der Auftrag lässt sich wiederholen; die Bestätigung nennt zuerst, was vorher zu prüfen ist, und alle Sperren für offene Remote-Ausführungen, ungeklärte Create-Einheiten, Identität und Netz gelten unverändert. Kein Schritt setzt den alten Auftrag nachträglich auf Erfolg oder Fehlschlag. Ein automatischer Inventarabruf ohne Mission liest nur und endet weiter als `failed`; Aufträge, die vor 0065 beendet wurden, behalten `failed`. Dieselbe redigierte Diagnose steht im Abschlussgrund und zusätzlich im letzten Fehler für die Zeit nach der Log-Retention; das Portal zeigt „Letzter Fehler“ nur bei `failed`. Ein abbrechender Auftrag konvergiert dagegen mit `cancel_converged` zu `cancelled` und schreibt niemals einen letzten Fehler. Die begrenzte Detailmeldung nennt ausschließlich Beobachtbares: Job-ID, Alter des letzten Herzschlags gegen dieses Limit, wer den Lock hielt und den daraus folgenden Übergang.
+Steht als Abschlussgrund `stale_heartbeat`, kam über das Fenster `VIRTUSPHERE_DEPLOY_STALE_AFTER_SECONDS` kein Herzschlag an. Ein laufender Auftrag einer Mission endet dann mit dem Status `outcome_unknown` („Ausgang unbekannt“), nicht `failed`: Die Bereinigung beobachtet Stille, nie den Remote-Lauf, und weiß deshalb nicht, ob die Playbook-Folge vorher mit Exitcode 0 endete (WK-04/WK-07 A, Migration 0065). Badge und Auditzeile `deploy.outcome` sind eine Warnung, kein Fehlschlag. Der Auftrag lässt sich wiederholen; die Bestätigung nennt zuerst, was vorher zu prüfen ist, und alle Sperren für offene Remote-Ausführungen, ungeklärte Create-Einheiten, Identität und Netz gelten unverändert. Kein Schritt setzt den alten Auftrag nachträglich auf Erfolg oder Fehlschlag. Ein automatischer Inventarabruf ohne Mission liest nur und endet weiter als `failed`; Aufträge, die vor 0065 beendet wurden, behalten `failed`. Dieselbe redigierte Diagnose steht im Abschlussgrund und zusätzlich im letzten Fehler für die Zeit nach der Log-Retention; das Portal zeigt „Letzter Fehler“ nur bei `failed`. Ein abbrechender Auftrag konvergiert dagegen mit `cancel_converged` zu `cancelled` und schreibt niemals einen letzten Fehler. Die begrenzte Detailmeldung nennt ausschließlich Beobachtbares: Job-ID, Alter des letzten Herzschlags gegen dieses Limit, wer den Lock hielt und den daraus folgenden Übergang.
 
 Eine Ursache steht dort bewusst nicht. Ein ausbleibender Herzschlag beweist, dass niemand geschrieben hat, nicht warum. Der Deploy-Worker hängt einen ausdrücklich getrennten zweiten Satz an: ob sich in diesem Moment ein Bereitstellungsdienst über seine Statuszeile meldet. Das ist eine Aussage über jetzt, nicht über den Prozess, der den Auftrag hielt, denn ein Neustart erzeugt eine frische Statuszeile. „Meldet sich" beweist deshalb nicht, dass der damalige Besitzer überlebt hat, und „meldet sich nicht" nicht, dass er gestorben ist.
 
 Zuerst das Auftragsprotokoll und das Containerlog lesen, dann handeln: eine Zustandszeile des DB-Kanals im Containerlog erklärt die Stille ohne toten Worker, und der Lauf auf dem Ansible-Host kann noch aktiv sein. Ein Neustart des Dienstes ist keine Standardmaßnahme, sondern die Folge eines Befundes.
 
-Eine Aufsicht, die selbst gerade erst verbunden ist, urteilt nicht: sie kann in dieser Zeit einen toten Dienst nicht von ihrer eigenen Blindheit unterscheiden. Nach einem Neustart eines Workers oder einem Datenbankausfall bleibt ein verwaister Auftrag deshalb bis zu `VIRTUSPHERE_DEPLOY_REAP_OBSERVER_GRACE_SECONDS` stehen, bevor er beendet wird; das Containerlog zeigt diesen Holdoff einmal je Verbindung. War die Aufsicht durchgehend verbunden, entsteht keine Verzögerung. `deploy_worker.php --once` verbindet und reapt sofort, liegt damit immer im eigenen Grace-Fenster und beendet deshalb bewusst nie einen fremden Auftrag; ein erzwungenes Reaping bräuchte einen eigenen benannten Operatorschalter.
+Ein Prozess, der selbst gerade erst verbunden ist, urteilt bei der Bereinigung nicht: sie kann in dieser Zeit einen toten Dienst nicht von ihrer eigenen Blindheit unterscheiden. Nach einem Neustart eines Workers oder einem Datenbankausfall bleibt ein verwaister Auftrag deshalb bis zu `VIRTUSPHERE_DEPLOY_REAP_OBSERVER_GRACE_SECONDS` stehen, bevor er beendet wird; das Containerlog zeigt diesen Holdoff einmal je Verbindung. War der Prozess durchgehend verbunden, entsteht keine Verzögerung. `deploy_worker.php --once` verbindet und reapt sofort, liegt damit immer im eigenen Grace-Fenster und beendet deshalb bewusst nie einen fremden Auftrag; ein erzwungenes Reaping bräuchte einen eigenen benannten Operatorschalter.
 
 ## Ein Auftrag nach abgebrochener Verbindung zum Ansible-Host
 
@@ -492,18 +492,18 @@ Vom Symptom aus führt die [Störungsdiagnose](troubleshooting.md) zur richtigen
 
 Migration 0060 legt `deploy_job_vm_states` an. Jede Zeile gehört genau zu einem
 Auftrag und einer VM; ihre dauerhafte `id` bestimmt den jüngsten Job/VM-Eigentümer
-für den Sweep. `lifecycle_before` und `mecm_before` werden einmal gespeichert; nur Migration 0070 hat darin `failed` in `deploy_failed` umbenannt.
+für den Abschluss verwaister VMs. `lifecycle_before` und `mecm_before` werden einmal gespeichert; nur Migration 0070 hat darin `failed` in `deploy_failed` umbenannt.
 `marked_deploying` hält fest, ob der Worker diese VM in `deploying` gesetzt hat;
 `esxi_touched` und `touch_phase` halten einen bestätigten Zugriffversuch fest.
 `create_launch_intent` schließt die Lücke zwischen dem Beginn eines Create-Starts
 und dem Speichern seiner Async-ID. Es gibt keine Rückfüllung für alte Aufträge.
 
 `start` und `autostart` schreiben Lifecycle und MECM nie. Bei den übrigen Modi
-stellen Fehler, Abbruch, Reaper und Sweep eine markierte, nicht angefasste VM auf
+stellen Fehler, Abbruch, Reaper und Abschluss verwaister VMs eine markierte, nicht angefasste VM auf
 beide gespeicherten Vorzustände zurück. Eine bestätigte, genau dieser VM
 zugeordnete ESXi-Arbeit führt nur diese VM zu `failed/deploy_failed` (Lebenszyklus `failed`, MECM-Achse `deploy_failed`). Dazu zählt ein
 dauerhaft zugelassener Zugriffversuch, nicht nur eine bestätigte Änderung.
-Erfolgreiche VM-IDs aus dem MAC-Rückruf bleiben unangetastet. Der Sweep wählt
+Erfolgreiche VM-IDs aus dem MAC-Rückruf bleiben unangetastet. Der Abschluss verwaister VMs wählt
 den jüngsten Journalbesitzer nach `id` und schreibt nur, wenn dessen
 Ausführungsgeneration noch aktuell ist. Fehlt das Journal, wird ein historischer
 Schaden nicht geraten oder automatisch korrigiert.

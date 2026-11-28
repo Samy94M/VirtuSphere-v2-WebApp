@@ -24,14 +24,14 @@ Schritt steht genau einmal in einem Runbook. Diese Tabelle sagt nur, wo.
 | 2 | Docker-Host | Log-Rechte, Docker-Subnetz, Proxy-Variablen | [Schritt 1a](#schritt-1a-stolpersteine-auf-einem-echten-linux-host) | [Schritt 1a](#schritt-1a-stolpersteine-auf-einem-echten-linux-host), sobald es ein echter Linux-Host ist |
 | 3 | Ansible-Host | dediziertes Konto, Schreibrechte, Netzwege zu ESXi und Portal | [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4) | wie links |
 | 4 | Ansible-Host | Python-Pakete und Collections | [Offline-Installation](offline-install.md) Schritt 3 (Abschnitt „Auf dem Ansible-Host“) und Schritt 4 | `pip` und `ansible-galaxy` aus der Tabelle in [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4) |
-| 5 | Docker-Host | Backup, erstes Admin-Konto, Portal im Browser, Zugriff auf das Portal (eingehend) | hier Schritt 3 und 4 | wie links |
-| 6 | Portal | Ansible-Zugang anlegen und „Verbindung und Umgebung prüfen“ | [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4), Absatz zum Volltest | wie links |
+| 5 | Docker-Host | Backup, erstes Admin-Konto, Portal im Browser, IP-Freigaben | hier Schritt 3 und 4 | wie links |
+| 6 | Portal | Ansible-Zugang anlegen und „Volltest“ starten | [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4), Absatz zum Volltest | wie links |
 | 7 | beide | ein echter `create`-Auftrag vor der Freigabe | [Create-Rauchtest](#create-rauchtest-vor-der-produktivfreigabe) | wie links |
 
 Schritt 0 gilt vor allen Zeilen. Die Zeilen 1 bis 2 (Docker-Host) und 3 bis 4
 (Ansible-Host) hängen nicht voneinander ab und können parallel laufen. Zeile 5
 braucht einen laufenden Stack, Zeile 6 beide Hosts. Fehlt die Ansible-Host-IP in
-der Freigabe-Liste aus Schritt 4.4 (Zugriff auf das Portal, eingehend), endet die Prüfung in Zeile 6 als Warnung mit
+der Freigabe-Liste aus Schritt 4.4 (IP-Freigaben), endet die Prüfung in Zeile 6 als Warnung mit
 genau dieser IP. Danach geht es mit MECM in Schritt 5 weiter. Ein späteres
 Update einer laufenden Installation folgt dem [Update-Runbook](update.md), nicht
 dieser Tabelle.
@@ -106,7 +106,7 @@ Deploy-Jobs. Unter **Einstellungen → Bereitstellung** wird ein Portalwert im
 URL-Feld mit dem direkt danebenstehenden Knopf gespeichert. Beispiele und
 Verbindungstest sind dort aufklappbar; **Auf .env-Fallback zurücksetzen** ist nur
 bei einem gespeicherten Portalwert sichtbar und entfernt ihn. Die Übersicht
-**Wirksame Deploy-Konfiguration** zeigt den wirksamen Wert samt Quelle; der
+**Wirksame Bereitstellungskonfiguration** zeigt den wirksamen Wert samt Quelle; der
 Ansible-Zugang selbst wird beim Einreihen des Auftrags ausgewählt.
 
 **`.env` wirkt erst nach einer Neuerzeugung der Container.** Die Werte aus der
@@ -152,18 +152,18 @@ sudo sh virtusphere/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-kont
 
 `<ansible-konto>` ist das Linux-Konto, mit dem sich der Ansible-Zugang anmeldet: im Portal unter **Zugangsdaten** in der Zeile des Ansible-Zugangs, Spalte Benutzername. Es ist nicht das eigene Anmeldekonto am Host; ein falsches Konto installiert den Timer für Ordner, die nie entstehen. Auf einem Host mit Git-Checkout liegt das Skript unter `Ansible/host-cleanup/` im Projektordner, auf einem eigenen Ansible-Host im entpackten `source.tar.gz` des Bundles. Die Installation braucht kein Netz und kein Paket und lässt sich wiederholen, auch um das Konto zu korrigieren; ein Root-Konto lehnt sie ab. Status: `systemctl status virtusphere-secret-cleanup.timer`; Ausgaben: `journalctl -t virtusphere-secret-cleanup`. Fehlt der Timer, nennt der Zugangstest das als Hinweis. Der Befehl ist auf Ubuntu 24.04 im Labor noch nicht geprüft.
 
-„Verbindung und Umgebung prüfen" beim Ansible-Zugang prüft genau das (SSH-Login mit
+„Volltest" beim Ansible-Zugang prüft genau das (SSH-Login mit
 SFTP-Schreibtest, `ansible-playbook`, `python3`, `pyvmomi`, `requests`,
 `community.vmware` samt gepinnter Version, ansible-core-Untergrenze und
 0700-Async-Verzeichnis) und benennt bei
 einem Fehler die fehlende Komponente. Bei gesetzter API-Basis-URL prüft er
 zusätzlich den Rückweg: die Portal-Erreichbarkeit vom Host aus und ob die
-Host-IP in der Freigabe-Liste unter Einstellungen → Machine-API → Zugriff auf das Portal (eingehend) steht; fehlt die Freigabe, warnt das
+Host-IP in der Freigabe-Liste unter Einstellungen → Machine-API → IP-Freigaben steht; fehlt die Freigabe, warnt das
 Ergebnis inklusive der IP, die freizugeben ist (Schritt 4.4). Die eigentlichen vSphere-Rechte liegen im
 **separaten ESXi-Zugang** (VM anlegen/schalten/auslesen; eine freie ESXi-Lizenz
 erlaubt keine Schreibzugriffe, das meldet der Systemstatus als Warnung).
 
-**Host-Schlüssel bestätigen.** Der Fingerprint des Ansible-Hosts wird im Portal unter **Zugangsdaten** in der Zeile **Host-Schlüssel** bestätigt, nachdem er auf dem Host selbst verglichen wurde. Auf dem Ansible-Host liefert `sh virtusphere/Ansible/host-identity/virtusphere-host-identity.sh` je öffentlichem Host-Schlüssel die Zeile, die das Feld akzeptiert; sie wird kopiert, nicht abgetippt. Ablauf, Abweichung und zweite Bestätigung beschreibt [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
+**Host-Schlüssel bestätigen.** Der Fingerabdruck des Ansible-Hosts wird im Portal unter **Zugangsdaten** in der Zeile unter dem Ansible-Zugang mit **Geprüften Host-Schlüssel bestätigen** bestätigt, nachdem er auf dem Host selbst verglichen wurde. Auf dem Ansible-Host liefert `sh virtusphere/Ansible/host-identity/virtusphere-host-identity.sh` je öffentlichem Host-Schlüssel die Zeile, die das Feld akzeptiert; sie wird kopiert, nicht abgetippt. Ablauf, Abweichung und zweite Bestätigung beschreibt [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
 
 Der Systemstatus benennt diesen Nachweis als **Volltest**. Nach dem
 Gültigkeitsfenster steht dort „Test veraltet": Das ist kein gemeldeter Fehler,
@@ -455,7 +455,7 @@ erwartungsgemäß HTTP 503; deshalb die folgenden Schritte ohne Pause ausführen
    Systemstatus → Logs. Damit sind Navigation, Sessions, CSRF, RBAC und i18n
    einmal produktiv bestätigt. Die kontextsensitive Portal-Hilfe erklärt die
    Bedienung; die Betriebs-Runbooks liegen im Projektordner auf dem Server.
-4. **IP-Freigaben füllen** (Einstellungen → Machine-API → Zugriff auf das Portal (eingehend)). Die Maschinen-
+4. **IP-Freigaben füllen** (Einstellungen → Machine-API → IP-Freigaben). Die Maschinen-
    Schnittstelle ist per Allowlist gesperrt: MECM- und Ansible-Zugriffe von einer
    nicht freigegebenen IP bekommen **403**, ohne dass im Portal etwas kaputt aussieht.
    Eine frische Datenbank kennt keinen Eintrag. Eine migrierte Bestands-DB
@@ -473,7 +473,7 @@ erwartungsgemäß HTTP 503; deshalb die folgenden Schritte ohne Pause ausführen
    `mecm_report.php?action=reportPhase` und `mecm_client_ack.php` lassen dafür
    alternativ eine im Portal bekannte MAC-Adresse als Ausweis gelten. Paketberichte
    gelten nur per IP, daher die Client-Zeile oben. Ob der Ansible-Host-Eintrag stimmt, beweist der Zugangstest
-   („Verbindung und Umgebung prüfen" beim Ansible-Zugang): fehlt er, endet die Prüfung als Warnung mit der
+   („Volltest" beim Ansible-Zugang): fehlt er, endet die Prüfung als Warnung mit der
    IP, die hier einzutragen ist. Jeder Eintrag erreicht nur die Endpunkte seiner Rolle (K20); Einträge ohne Rolle aus einem älteren Stand gelten bis zur Zuordnung für alle Endpunkte und werden im Systemstatus gezählt.
 5. **HTTP vs. HTTPS** entscheiden: Start ist HTTP-first im LAN; HTTPS läuft
    später über den Admin-Config-Flow (ADR-0012, Runbook
@@ -502,7 +502,7 @@ funktionieren ohne MECM weiter.
    `docs/operations/mecm-integration.md`; technische Details stehen zusätzlich in
    `Powershell-MECM/README.md`.
 2. **MECM-Server-IP im Portal freischalten**, falls in Schritt 4 nicht schon
-   geschehen: Einstellungen → Machine-API → Zugriff auf das Portal (eingehend). Der Installer meldet 403 mit genau
+   geschehen: Einstellungen → Machine-API → IP-Freigaben. Der Installer meldet 403 mit genau
    diesem Hinweis, falls vergessen.
 3. **Optional: Report-Token** im Portal generieren (Einmal-Anzeige). Den Installer
    ohne `-ReportToken` starten, dann fragt er ihn verdeckt ab (nicht als Klartext-
@@ -533,7 +533,7 @@ funktionieren ohne MECM weiter.
 > neu erzeugt, damit kein alter Probe-Code weiterläuft), dann den aktualisierten
 > Installer ausführen. Zwischen Portal-Deploy und Installer-Lauf akzeptiert das
 > Portal noch alte Heartbeats und zeigt die betroffenen Sync-Quellen gelb als
-> „Legacy: Ergebnis nicht bestätigt". Erst nach Bestätigung der vier V2-Quellen und
+> „Alte Skriptversion: Ergebnis nicht bestätigt". Erst nach Bestätigung der vier V2-Quellen und
 > der getrennten Badges eine eventuell vorhandene Firewallfreigabe
 > Portal → MECM:445 entfernen. Nicht „neue Skripte zuerst": ein altes Portal kennt
 > `reportRun` nicht und lehnt die Berichte mit HTTP 400 ab.
@@ -576,8 +576,8 @@ funktionieren ohne MECM weiter.
 1. **DNS-Eintrag** `virtusphere.lan` → Ubuntu-Host-IP im Deploy-Netz muss
    existieren (sonst greift nur die hartkodierte IP-Fallback-Stufe).
 2. **Eine Test-VM durch alle vier Phasen** ausrollen
-   (heute ausgerollt: `getinfo → hostname → staticip → disks`) und die Zeitleiste
-   im Abschnitt „Client-Phasen“ auf „VM bearbeiten“ mitverfolgen. Der Zielgraph
+   (heute ausgerollt: `getinfo → hostname → staticip → disks`) und die Einträge
+   im Abschnitt „Client-Phasen (Bereitstellungsfortschritt)“ auf „VM bearbeiten“ mitverfolgen. Der Zielgraph
    `client_getInfos → client_hostname → client_VMDisksOnline → client_staticip` ist
    im Packaging verdrahtet, aber noch nicht freigegeben; die Portal-Anzeige bleibt
    bei `getinfo`, `hostname`, `staticip`, `disks`.

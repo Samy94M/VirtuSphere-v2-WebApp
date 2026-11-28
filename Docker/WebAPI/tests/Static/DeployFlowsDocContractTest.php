@@ -93,7 +93,7 @@ final class DeployFlowsDocContractTest extends TestCase
         // the operator release (FC4/FC3, Welle B1). Sections are read by name,
         // so the job-state chart, which names every status by construction,
         // never satisfies the worker vocabulary on its own.
-        $supervision = self::sectionBody($deploy, 'Aufsicht: verwaiste Aufträge');
+        $supervision = self::sectionBody($deploy, 'Bereinigung verwaister Aufträge');
         $retry = self::sectionBody($deploy, 'Wiederholen und Freigeben');
         self::assertNotSame('', $supervision, 'deploy-flows.md has no supervision section.');
         self::assertNotSame('', $retry, 'deploy-flows.md has no retry section.');

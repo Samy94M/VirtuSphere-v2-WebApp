@@ -75,7 +75,7 @@ Der Fehlerhinweis der Inventarkarte trägt bis zu zwei Links, und die beiden sin
 | Link | Erscheint bei | Bedingung |
 |---|---|---|
 | „Ansible-Status öffnen" | jeder Kategorie, die `inventory_error_is_ansible()` erfüllt | keine zusätzliche Berechtigung; das Ziel ist der Abschnitt `#ansible` derselben, bereits autorisierten Seite und wird über `system_status_url(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_ANSIBLE)` gebaut, nie als handgeschriebenes Fragment |
-| „Jobprotokoll des Fehlversuchs öffnen" | jeder Kategorie | `deploy.run` **und** ein noch aufbewahrter Auftrag; sonst der Hinweis, einen neuen Abruf zu starten |
+| „Auftragsprotokoll des Fehlversuchs öffnen" | jeder Kategorie | `deploy.run` **und** ein noch aufbewahrter Auftrag; sonst der Hinweis, einen neuen Abruf zu starten |
 
 Beide stehen in der gemeinsamen `.alert-actions`-Zeile unter dem Satz und sind, wenn beide erscheinen, durch einen Mittelpunkt getrennt: nebeneinander und beide unterstrichen liest man sie sonst als einen einzigen langen Link.
 
@@ -289,7 +289,7 @@ macht ihn aber nicht aktuell. Der Systemstatus nennt deshalb pro Art aktuellen,
 historischen oder nicht auswertbaren Nachweis samt letzter Beobachtung. Fehlende
 Evidenz erzeugt weder eine Abweichung noch eine Deployfreigabe.
 
-Geprüft werden Missionen (Datacenter, Datastore, WDS-VLAN), Vorlagen,
+Geprüft werden Missionen (Datacenter, Datastore, WDS-Portgruppe), Vorlagen,
 VM-Overrides und VM-Netzwerkkarten. Der vollständige Befund wird einmal
 ermittelt; die Oberfläche filtert ihn nach Mission, Vorlage, VM oder Art und
 zeigt höchstens 50 Einträge pro Seite. Gesamtzahl, Filter und
