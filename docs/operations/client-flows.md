@@ -2,7 +2,7 @@
 
 Auf einer frisch installierten Windows-VM laufen zwei Arten VirtuSphere-Code, beide als MECM-Anwendungen: die vier Clientanwendungen, die die VM ans Portal anbinden, umbenennen, ihre Datenträger bereitstellen und ihr Netz setzen, und der Paketwrapper `install.ps1`, der jedes Softwarepaket ausführt und seinen Lauf über den Paketreporter meldet. Die Skripte liegen unter `Powershell-MECM/clients/` und `Powershell-MECM/Package_Vorlage/`. Was das Portal mit den Meldungen tut, zeigen die [Abläufe der Maschinen-API](machine-api-flows.md); wie eine VM dadurch ihre Phase wechselt, steht im [Lebenszyklus einer VM](vm-lifecycle.md). Einstieg: [Abläufe](flows.md).
 
-Die Diagramme beschreiben den Code im Repository. Welcher Stand an einem Standort ausgerollt ist, entscheidet der Core-/Reporter-Cutover in der [MECM-Integration](mecm-integration.md); bis dahin kann dort noch der alte Graph laufen. Wer Reihenfolge, Erkennung oder Meldungen eines Skripts ändert, zieht dieses Dokument im selben Commit nach; `VirtuSphere.ClientFlowsDoc.Tests.ps1` leitet Anwendungen, Abhängigkeiten, Erkennungswerte und Phasen aus dem Code ab.
+Die Diagramme beschreiben den Code im Repository. Welcher Stand an einem Standort ausgerollt ist, entscheidet der Core-/Reporter-Cutover in der [MECM-Integration](mecm-integration.md); bis dahin kann dort noch der alte Graph laufen, in der Reihenfolge getinfo, hostname, staticip, disks; der neue Graph ist nicht ausgerollt. Wer Reihenfolge, Erkennung oder Meldungen eines Skripts ändert, zieht dieses Dokument im selben Commit nach; `VirtuSphere.ClientFlowsDoc.Tests.ps1` leitet Anwendungen, Abhängigkeiten, Erkennungswerte und Phasen aus dem Code ab.
 
 ## Anwendungen und Reihenfolge
 
