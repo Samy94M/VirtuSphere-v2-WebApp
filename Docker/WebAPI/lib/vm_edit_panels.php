@@ -73,6 +73,7 @@ declare(strict_types=1);
     <?php // "Check progress" and the status panel: the live regions (lib/vm_edit_live.php). ?>
     <?php foreach ($liveRegions ?? [] as $liveRegion) { echo $liveRegion['html']; } ?>
     <?php if (vm_edit_shows($editMode, 'package_reports')) { vm_edit_render_package_reports($packageRuns, $missionId, $vmId, $workContext); } ?>
+    <?php require_once __DIR__ . '/vm_mecm_unowned.php'; echo vm_mecm_unowned_panel_html($connection, $missionId, $vmId, $isTemplate, $canWrite, $workContext); ?>
 
     <?php if ($error !== '') { ?>
         <?php

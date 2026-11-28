@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/lang.php';
 require_once __DIR__ . '/copy_control.php';
+require_once __DIR__ . '/portal_controls.php';
 
 /**
  * How a correlation id is shown wherever a person reads one (ADR-0032).
@@ -35,7 +36,7 @@ function portal_correlation_id(string $correlationId, string $linkUrl = ''): str
 {
     $correlationId = trim($correlationId);
     if ($correlationId === '') {
-        return '<span class="muted">&mdash;</span>';
+        return portal_empty_value();
     }
 
     $value = $linkUrl !== ''

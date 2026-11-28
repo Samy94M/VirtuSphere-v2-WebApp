@@ -51,15 +51,6 @@ final class PortalSharedPatternContractTest extends TestCase
         'lib/layout_presenters.php' => 1,
         // The live storage table: deploy_storage.js rewrites these cells (EMPTY_CELL).
         'lib/deploy_storage.php' => 4,
-        'lib/correlation_display.php' => 1,
-        'lib/settings/https_panel.php' => 1,
-        'lib/system_status_directory_panels.php' => 4,
-        'lib/system_status_mecm_panels.php' => 2,
-        'lib/system_status_mecm_site_panel.php' => 2,
-        'lib/system_status_service_panel.php' => 1,
-        'lib/system_status_shared_panels.php' => 2,
-        'lib/vm_phase_cells.php' => 1,
-        'portal/dashboard.php' => 1,
     ];
 
     /** @return array<string, string> relative path => source */

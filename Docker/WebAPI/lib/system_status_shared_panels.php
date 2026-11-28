@@ -29,6 +29,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/system_status.php';
 require_once __DIR__ . '/system_status_urls.php';
 require_once __DIR__ . '/system_status_verdict.php';
+require_once __DIR__ . '/portal_controls.php';
 
 /**
  * The hidden context of a link or button that repeats on every credential card
@@ -46,7 +47,7 @@ function system_status_link_context(string $name): string
  * A fixed fact list.
  *
  * `html` is inserted verbatim, so every caller escapes its own value: the values
- * here carry `<code>`, badges and the `&mdash;` placeholder, and running them
+ * here carry `<code>`, badges and portal_empty_value(), and running them
  * through h() again would print the markup. Use system_status_fact_time() for a
  * timestamp, h() for anything else.
  *
@@ -73,7 +74,7 @@ function system_status_fact_time(?string $timestamp, ?int $now = null): string
 {
     $value = trim((string) ($timestamp ?? ''));
 
-    return $value === '' ? '&mdash;' : portal_time_html($value, $now);
+    return $value === '' ? portal_empty_value() : portal_time_html($value, $now);
 }
 
 /** @param list<array{source:string,row:array|null,state:string,failed_jobs?:list<string>}> $rows */
@@ -106,7 +107,7 @@ function system_status_render_source_rows(array $rows, bool $suppressHints = fal
                 echo system_status_fact_list([
                     ['label' => __t('system_status.th_last_seen'), 'html' => $lastSeen],
                     ['label' => __t('system_status.th_last_checked'), 'html' => $lastChecked],
-                    ['label' => __t('system_status.th_interval'), 'html' => $row !== null ? h(portal_format_duration((int) $row['interval_seconds'])) : '&mdash;'],
+                    ['label' => __t('system_status.th_interval'), 'html' => $row !== null ? h(portal_format_duration((int) $row['interval_seconds'])) : portal_empty_value()],
                 ]);
                 ?>
                 <?php

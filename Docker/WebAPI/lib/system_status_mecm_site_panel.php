@@ -81,8 +81,8 @@ function system_status_render_site(array $rows): void
             // The reporter row is liveness, so it reads reporter words: "Aktuell",
             // a late reporter "Warnung", never a site verdict (SY2).
             ['label' => __t('system_status.site_reporter_label'), 'html' => heartbeat_badge($reporterState, 'liveness')],
-            ['label' => __t('system_status.site_code_label'), 'html' => $siteCode !== '' ? '<code>' . h($siteCode) . '</code>' : '&mdash;'],
-            ['label' => __t('system_status.site_provider_label'), 'html' => $provider !== '' ? '<code>' . h($provider) . '</code>' : '&mdash;'],
+            ['label' => __t('system_status.site_code_label'), 'html' => $siteCode !== '' ? '<code>' . h($siteCode) . '</code>' : portal_empty_value()],
+            ['label' => __t('system_status.site_provider_label'), 'html' => $provider !== '' ? '<code>' . h($provider) . '</code>' : portal_empty_value()],
             // The badge is the portal's reading, the text next to it what MECM itself reported.
             ['label' => __t('system_status.site_state_label'), 'html' => mecm_site_badge($siteState) . ($errorLabel !== '' ? ' <span>' . h($errorLabel) . '</span>' : '')],
             ['label' => __t('system_status.site_last_check'), 'html' => system_status_fact_time($row['last_result_at'] ?? null)],

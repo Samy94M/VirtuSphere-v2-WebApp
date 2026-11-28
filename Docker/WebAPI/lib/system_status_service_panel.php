@@ -306,7 +306,7 @@ function system_status_render_deploy_service(?array $snapshot, array $user): voi
                     // A job id alone is not a link an operator can use; the log
                     // is where the answer to "what is it doing" lives.
                     'html' => $active['job_id'] === null
-                        ? '&mdash;'
+                        ? portal_empty_value()
                         : '<a href="' . h(deploy_job_log_url((int) $active['job_id'])) . '">'
                             . h(__t('system_status.service_fact_active_job', ['id' => (int) $active['job_id']])) . '</a>',
                 ],

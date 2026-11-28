@@ -141,7 +141,7 @@ function vm_finding_short_text(array $finding): string
 function vm_findings_cell(array $findings, int $missionId, int $vmId, array $workContext): string
 {
     if ($findings === []) {
-        return '&mdash;';
+        return portal_empty_value();
     }
 
     $first = $findings[0];

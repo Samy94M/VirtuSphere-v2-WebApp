@@ -328,8 +328,8 @@ function system_status_render_run_rows(array $rows, bool $suppressHints = false,
                         ? ['label' => __t('system_status.th_last_seen'), 'html' => system_status_fact_time($row['last_seen_at'] ?? null)]
                         : ['label' => __t('system_status.th_last_success'), 'html' => system_status_fact_time($row['last_success_at'] ?? null)],
                     ['label' => __t('system_status.th_last_failure'), 'html' => system_status_fact_time($row['last_failure_at'] ?? null)],
-                    ['label' => __t('system_status.th_interval'), 'html' => $row !== null ? h(portal_format_duration((int) $row['interval_seconds'])) : '&mdash;'],
-                    ['label' => __t('system_status.th_duration'), 'html' => ($row !== null && (!$isAutoimporter || $hasCompletedResult) && $row['last_duration_ms'] !== null && $row['last_duration_ms'] !== '') ? h(portal_format_duration_ms((int) $row['last_duration_ms'])) : '&mdash;'],
+                    ['label' => __t('system_status.th_interval'), 'html' => $row !== null ? h(portal_format_duration((int) $row['interval_seconds'])) : portal_empty_value()],
+                    ['label' => __t('system_status.th_duration'), 'html' => ($row !== null && (!$isAutoimporter || $hasCompletedResult) && $row['last_duration_ms'] !== null && $row['last_duration_ms'] !== '') ? h(portal_format_duration_ms((int) $row['last_duration_ms'])) : portal_empty_value()],
                 ]);
                 ?>
                 <?php if (is_array($summary) && $summary !== []) { ?>

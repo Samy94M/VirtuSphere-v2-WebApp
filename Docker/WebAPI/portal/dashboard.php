@@ -122,7 +122,7 @@ layout_header(__t('dashboard.title'), $user, 'dashboard', 'overview');
                             <?php if ($missionStatus !== '') { ?>
                                 <?php echo portal_badge($missionStatus === VIRTUSPHERE_MISSION_STATUS_DEFAULT ? 'success' : 'neutral', portal_mission_status_label($missionStatus)); ?>
                             <?php } else { ?>
-                                —
+                                <?php echo portal_empty_value(); ?>
                             <?php } ?>
                         </td>
                         <td><?php echo h((string) ($mission['vm_count'] ?? 0)); ?></td>

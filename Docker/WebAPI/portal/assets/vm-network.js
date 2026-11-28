@@ -112,7 +112,9 @@
         if (!initialFocusApplied) {
             initialFocusApplied = true;
             var firstInvalid = group.querySelector('[data-vm-network-vlan][aria-invalid="true"]');
-            if (firstInvalid) {
+            // G32: after a rejected save the error summary stays in view; it lists
+            // every field, so focusing the first port group would scroll past it.
+            if (firstInvalid && !document.querySelector('.alert-error[role="alert"]')) {
                 firstInvalid.focus();
             }
         }

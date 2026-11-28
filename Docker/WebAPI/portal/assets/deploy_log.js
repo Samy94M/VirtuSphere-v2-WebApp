@@ -99,7 +99,7 @@
 
     var followEnabled = readFollowPreference();
     if (followToggle) {
-        followToggle.checked = followEnabled;
+        followToggle.checked = followEnabled && !followToggle.disabled;
     }
 
     // The one-shot flash after queueing or retrying says "queued, not yet
@@ -523,6 +523,7 @@
             root.setAttribute('data-caught-up', payload.caught_up ? '1' : '0');
             if (payload.job && payload.job.terminal) {
                 root.setAttribute('data-terminal', '1');
+                if (followToggle) { followToggle.disabled = true; }
                 retireQueuedFlash();
             }
             renderConnection();

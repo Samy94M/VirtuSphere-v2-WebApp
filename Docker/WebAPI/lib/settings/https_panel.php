@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../portal_controls.php';
+
 /** @var bool $httpsEnabled */
 /** @var bool $httpsListenerLive */
 /** @var bool $httpsRedirectEnabled */
@@ -78,7 +80,7 @@ declare(strict_types=1);
                 <div class="table-wrap" tabindex="0"><table>
                     <tbody>
                         <tr><th><?php echo h(__t('settings.https_meta_subject')); ?></th><td><?php echo h($httpsMeta['subject']); ?></td></tr>
-                        <tr><th><?php echo h(__t('settings.https_meta_sans')); ?></th><td><?php echo $httpsMeta['sans'] !== '' ? h($httpsMeta['sans']) : '<span class="muted">&mdash;</span>'; ?></td></tr>
+                        <tr><th><?php echo h(__t('settings.https_meta_sans')); ?></th><td><?php echo $httpsMeta['sans'] !== '' ? h($httpsMeta['sans']) : portal_empty_value(); ?></td></tr>
                         <tr><th><?php echo h(__t('settings.https_meta_issuer')); ?></th><td><?php echo h($httpsMeta['issuer']); ?></td></tr>
                         <tr><th><?php echo h(__t('settings.https_meta_valid_from')); ?></th><td><?php echo h(portal_format_epoch($httpsMeta['valid_from'])); ?></td></tr>
                         <tr><th><?php echo h(__t('settings.https_meta_valid_to')); ?></th><td><?php echo h(portal_format_epoch($httpsMeta['valid_to'])); ?></td></tr>
