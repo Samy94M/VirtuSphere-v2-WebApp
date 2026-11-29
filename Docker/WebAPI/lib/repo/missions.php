@@ -7,6 +7,7 @@ require_once __DIR__ . '/../defaults.php';
 require_once __DIR__ . '/../deploy_constants.php';
 require_once __DIR__ . '/../validate.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/mission_refusals.php';
 require_once __DIR__ . '/status_events.php';
 require_once __DIR__ . '/vms.php';
 // deleteMission() cascades a mission's jobs and logs away, so it needs the same
@@ -95,37 +96,17 @@ function repo_mission_autostart_flag(array $missionData, string $key): int
     return in_array(strtolower((string) $missionData[$key]), ['1', 'true', 'yes', 'on'], true) ? 1 : 0;
 }
 
-function repo_mission_name_exists(mysqli $db, string $name, int $excludeMissionId = 0): bool
-{
-    if ($excludeMissionId > 0) {
-        $row = repo_fetch_one($db, 'SELECT id FROM deploy_missions WHERE mission_name = ? AND id <> ? LIMIT 1', 'si', [$name, $excludeMissionId]);
-    } else {
-        $row = repo_fetch_one($db, 'SELECT id FROM deploy_missions WHERE mission_name = ? LIMIT 1', 's', [$name]);
-    }
-
-    return $row !== null;
-}
-
-// Missions and templates share deploy_missions; the template prefix is the only
-// marker that separates them. Validation messages derive their wording from that
-// same rule, so a template form never reports a "mission name" problem.
-function repo_mission_name_label(string $missionName): string
-{
-    return mission_name_is_template(trim($missionName))
-        ? validator_label('template_name', 'Template name')
-        : validator_label('mission_name', 'Mission name');
-}
-
 function repo_validate_mission_values(mysqli $db, array $missionData, int $excludeMissionId = 0, bool $requireName = false, bool $requireLocation = false): array
 {
     $validator = new Validator();
     $values = [];
 
     if ($requireName || array_key_exists('mission_name', $missionData)) {
-        $nameLabel = repo_mission_name_label((string) ($missionData['mission_name'] ?? ''));
-        $values['mission_name'] = $validator->requireString('mission_name', $missionData['mission_name'] ?? '', $nameLabel, 255);
-        if ($values['mission_name'] !== '' && preg_match('/\s/', $values['mission_name']) === 1) {
-            $validator->add('mission_name', validator_text('validate.name_no_spaces', ':field must not contain spaces.', ['field' => $nameLabel]));
+        $values['mission_name'] = trim((string) ($missionData['mission_name'] ?? ''));
+        // One control, so one message for everything that is wrong with the name.
+        $nameProblems = repo_mission_name_problems($db, $values['mission_name'], $excludeMissionId);
+        if ($nameProblems !== []) {
+            $validator->add('mission_name', implode(' ', $nameProblems));
         }
     }
     if (array_key_exists('mission_status', $missionData)) {
@@ -191,11 +172,6 @@ function repo_validate_mission_values(mysqli $db, array $missionData, int $exclu
     }
 
     $validator->throwIfInvalid();
-
-    if (isset($values['mission_name']) && repo_mission_name_exists($db, (string) $values['mission_name'], $excludeMissionId)) {
-        $message = validator_text('validate.name_taken', ':field already exists.', ['field' => repo_mission_name_label((string) $values['mission_name'])]);
-        throw new ValidationException(['mission_name' => $message], $message);
-    }
 
     return $values;
 }
@@ -299,7 +275,7 @@ function repo_update_mission_checked(mysqli $db, int $missionId, array $missionD
             && (string) $values['mission_name'] !== (string) $mission['mission_name']
             && repo_mission_has_mecm_active_vms($db, $missionId)) {
             $message = validator_text('validate.mission_rename_mecm_locked', 'Mission cannot be renamed: its name is the MECM collection name and VMs of this mission are already registered in MECM.');
-            throw new ValidationException(['mission_name' => $message], $message);
+            repo_refuse_mission_values($db, $values, ['mission_name' => $message], $missionId, false, $requireLocation);
         }
         $values = repo_validate_mission_values($db, $values, $missionId, false, $requireLocation);
         if (array_key_exists('mission_name', $values)) {
@@ -350,7 +326,7 @@ function repo_clone_template_to_new_mission(mysqli $db, int $templateMissionId, 
         throw new ValidationException(['mission_name' => $message], $message);
     }
     if (mission_name_is_template($targetMissionName)) {
-        $message = validator_text('validate.target_mission_no_prefix', 'Target mission names must not start with the template prefix.');
+        $message = validator_text('validate.target_mission_no_prefix', 'Target mission names must not start with the template prefix ":prefix".', ['prefix' => VIRTUSPHERE_TEMPLATE_PREFIX]);
         throw new ValidationException(['mission_name' => $message], $message);
     }
 

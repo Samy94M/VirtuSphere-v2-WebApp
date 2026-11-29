@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/bootstrap.php';
 require_once __DIR__ . '/../lib/layout.php';
+require_once __DIR__ . '/../lib/form_error_summary.php';
 require_once __DIR__ . '/../lib/client_phase_attention.php';
 require_once __DIR__ . '/../lib/repo/missions.php';
 require_once __DIR__ . '/../lib/repo/vms.php';
@@ -55,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             if ($type === 'missions' && mission_name_is_template($name)) {
-                throw new ValidationException(['mission_name' => __t('missions.err_prefix_reserved')]);
+                repo_refuse_mission_values($connection, ['mission_name' => $name], ['mission_name' => __t('missions.err_prefix_reserved', ['prefix' => VIRTUSPHERE_TEMPLATE_PREFIX])], 0, true);
             }
             // Creation and audit row commit together (MECM plan decision 32).
             $newMissionId = repo_transaction($connection, static function () use ($connection, $name, $user): int {
@@ -178,9 +179,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to('mission_details.php?id=' . (int) $report['mission_id']);
         }
     } catch (ValidationException $exception) {
-        form_remember('create', $_POST, $exception->errors());
-        flash_portal_error($exception, $user);
+        // The summary above the form names every error; a flash could name one.
+        form_remember_refusal('create', $_POST, $exception);
     } catch (Throwable $exception) {
+        if (request_string($_POST, 'action') === 'create') {
+            form_remember('create', $_POST, []);
+        }
         flash_portal_error($exception, $user);
     }
     redirect_to($missionListActionUrl);
@@ -298,6 +302,7 @@ layout_header($title, $user, $active, 'missions');
           // switches the forms below as well, so it stands above all of them,
           // where every page carries its navigation (R5/G22). ?>
     <?php echo mission_list_nav($type); ?>
+    <?php echo form_remembered_summary_html('create', ['mission_name']); ?>
     <?php if (!$isTemplateView) { client_phase_attention_render(repo_client_phase_failures($connection)); } ?>
     <?php if (can('missions.write', $user)) { ?>
         <section class="panel" id="mission-create">
@@ -307,7 +312,7 @@ layout_header($title, $user, $active, 'missions');
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="create">
                 <label><?php echo h(__t('common.name')); ?><input name="mission_name" maxlength="255" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('create', 'mission_name')); ?>"<?php echo form_control_attrs('create', 'mission_name') . form_required_attr('mission_create', 'mission_name'); ?> required><?php echo form_error_html('create', 'mission_name'); ?></label>
-                <div class="actions"><button class="button" type="submit"><?php echo h(__t('common.create')); ?></button></div>
+                <div class="actions"><button class="button" type="submit" formnovalidate><?php echo h(__t('common.create')); ?></button></div>
             </form>
         </section>
     <?php } ?>

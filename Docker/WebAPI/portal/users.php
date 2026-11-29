@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/bootstrap.php';
 require_once __DIR__ . '/../lib/layout.php';
+require_once __DIR__ . '/../lib/form_error_summary.php';
 require_once __DIR__ . '/../lib/password_policy.php';
 require_once __DIR__ . '/../lib/users_accounts_panels.php';
 require_once __DIR__ . '/../lib/users_admin.php';
@@ -32,9 +33,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (ValidationException $exception) {
         $formKey = $action === 'create' ? 'create' : ($view === VIRTUSPHERE_USERS_VIEW_DIRECTORY ? 'directory' : 'row-' . request_int($_POST, 'user_id'));
-        form_remember($formKey, $_POST, $exception->errors());
-        flash_set('error', __t('users.flash_check_input'));
+        // The summary above the forms names every error; a flash could name one.
+        form_remember_refusal($formKey, $_POST, $exception);
     } catch (Throwable $exception) {
+        if ($action === 'create') {
+            // A taken name is known to the database only; the other values stay.
+            form_remember('create', $_POST, []);
+        }
         flash_set('error', portal_error_message($exception));
     }
     redirect_to(users_url($view));
@@ -55,6 +60,7 @@ layout_header(__t('users.title'), $user, 'users', 'users');
         ['href' => users_url(VIRTUSPHERE_USERS_VIEW_ACCOUNTS), 'label' => __t('directory.tab_accounts'), 'current' => $view === VIRTUSPHERE_USERS_VIEW_ACCOUNTS],
         ['href' => users_url(VIRTUSPHERE_USERS_VIEW_DIRECTORY), 'label' => __t('directory.tab_directory'), 'current' => $view === VIRTUSPHERE_USERS_VIEW_DIRECTORY],
     ]); ?>
+    <?php echo users_summary_html(); ?>
     <?php if ($view === VIRTUSPHERE_USERS_VIEW_DIRECTORY) {
         users_render_directory($connection, $user, $searchRows);
     } else {

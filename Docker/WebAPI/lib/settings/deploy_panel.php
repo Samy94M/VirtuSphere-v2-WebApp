@@ -14,12 +14,13 @@ declare(strict_types=1);
         <section class="panel">
             <h2><?php echo h(__t('settings.deploy_settings_title')); ?></h2>
             <p class="muted settings-url-intro" id="<?php echo h(form_hint_id('settings', 'api_base_url')); ?>"><?php echo h(__t('settings.api_base_url_intro')); ?></p>
+            <?php echo form_required_legend(); ?>
             <form class="settings-url-form" method="post" action="settings.php" autocomplete="off">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="save_api">
                 <label for="<?php echo h(form_element_id('settings', 'api_base_url')); ?>"><?php echo h(__t('settings.api_base_url_label')); ?></label>
                 <div class="settings-url-input-row" data-settings-url-row>
-                    <input name="api_base_url" value="<?php echo h(form_old('settings', 'api_base_url', $storedApiBaseUrl)); ?>"<?php echo form_control_attrs('settings', 'api_base_url', null, true); ?> placeholder="http://virtusphere.local:8021" required>
+                    <input name="api_base_url" value="<?php echo h(form_old('settings', 'api_base_url', $storedApiBaseUrl)); ?>"<?php echo form_control_attrs('settings', 'api_base_url', null, true) . form_required_attr('settings_api', 'api_base_url'); ?> placeholder="http://virtusphere.local:8021" required>
                     <button class="button" type="submit"><?php echo h(__t('common.save')); ?></button>
                 </div>
                 <?php echo form_error_html('settings', 'api_base_url'); ?>

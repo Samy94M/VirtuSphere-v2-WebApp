@@ -23,20 +23,42 @@ function users_directory_app_key_action(string $outcome): ?array
     return ['url' => help_url('stack', 'help-app-key'), 'label' => __t('directory.app_key_help_link')];
 }
 
+/** The flash after a saved configuration: how many active controllers wait for their test. */
+function users_directory_saved_message(int $untested): string
+{
+    return match (true) {
+        $untested <= 0 => __t('directory.flash_config_saved'),
+        $untested === 1 => __t('directory.flash_config_saved_one'),
+        default => __t('directory.flash_config_saved_many', ['count' => $untested]),
+    };
+}
+
 function users_directory_handle_action(mysqli $db, array $actor, string $action): bool
 {
     $actorId = (int) $actor['id'];
     if ($action === 'directory_save_config') {
         $existing = repo_directory_config($db);
         $expectedRevision = request_int($_POST, 'expected_revision');
-        $candidate = directory_config_candidate($_POST, $existing);
         $testedControllerId = null;
         $certificate = [];
+        $errors = [];
         if ($existing !== null && (int) $existing['enabled'] === 1) {
             $testedControllerId = request_int($_POST, 'controller_id');
             if ($testedControllerId <= 0) {
-                throw new ValidationException(['controller_id' => __t('directory.err_controller_required')]);
+                $errors['controller_id'] = __t('directory.err_controller_required');
             }
+        }
+        // Every field error of this form in one answer (NB-B); the candidate is
+        // tested over the network only when no field is open.
+        try {
+            $candidate = directory_config_candidate($_POST, $existing);
+        } catch (ValidationException $exception) {
+            throw new ValidationException($exception->errors() + $errors);
+        }
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+        if ($testedControllerId !== null) {
             try {
                 $test = directory_test_candidate($db, $candidate, $testedControllerId);
             } catch (DirectoryLdapException $exception) {
@@ -72,7 +94,7 @@ function users_directory_handle_action(mysqli $db, array $actor, string $action)
         }
         $untested = count(array_filter(repo_directory_controllers($db), static fn (array $row): bool =>
             (int) $row['enabled'] === 1 && (int) ($row['validated_revision'] ?? 0) !== $revision));
-        flash_set($untested > 0 ? 'warning' : 'success', __t('directory.flash_config_saved', ['count' => $untested]));
+        flash_set($untested > 0 ? 'warning' : 'success', users_directory_saved_message($untested));
 
         return true;
     }

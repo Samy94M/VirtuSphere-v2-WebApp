@@ -129,6 +129,7 @@ function credential_render_host_identity_form(array $credential, bool $deviation
     $selectedType = form_old($scope, 'host_key_type', '');
     $entered = form_old($scope, 'host_fingerprint', '');
     ?>
+    <?php echo form_required_legend(); ?>
     <form method="post" action="credentials.php" class="stack" autocomplete="off" data-host-identity-form>
         <?php echo csrf_field(); ?>
         <input type="hidden" name="action" value="confirm_host_identity">
@@ -143,7 +144,7 @@ function credential_render_host_identity_form(array $credential, bool $deviation
             <?php } ?>
         </ul>
         <p class="hint"><?php echo h(__t('credentials.host_identity_tool')); ?></p>
-        <label><?php echo h(__t('credentials.host_identity_fingerprint')); ?><input name="host_fingerprint" required spellcheck="false" value="<?php echo h($entered); ?>"<?php echo form_control_attrs($scope, 'host_fingerprint'); ?>><?php echo form_error_html($scope, 'host_fingerprint'); ?></label>
+        <label><?php echo h(__t('credentials.host_identity_fingerprint')); ?><input name="host_fingerprint" required spellcheck="false" value="<?php echo h($entered); ?>"<?php echo form_control_attrs($scope, 'host_fingerprint') . form_required_attr('host_identity', 'host_fingerprint'); ?>><?php echo form_error_html($scope, 'host_fingerprint'); ?></label>
         <?php if ($askType) { ?>
             <label><?php echo h(__t('credentials.host_identity_type')); ?>
                 <select name="host_key_type"<?php echo form_control_attrs($scope, 'host_key_type'); ?>>

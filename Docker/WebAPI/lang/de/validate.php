@@ -70,7 +70,7 @@ return [
     'mission_stale' => 'Die Mission wurde zwischenzeitlich von jemand anderem geändert. Ein erneutes Speichern schlägt fehl, bis Sie „Mit meinen Eingaben weiterarbeiten“ wählen oder die Seite neu laden. Das Neuladen verwirft Ihre Eingaben; der Vergleich über dem Formular zeigt, was sich unterscheidet.',
     'template_name_required' => 'Geben Sie einen Vorlagennamen ein.',
     'target_mission_name_required' => 'Geben Sie einen Missionsnamen für das Ziel ein.',
-    'target_mission_no_prefix' => 'Zielmissionen dürfen nicht mit dem Vorlagen-Präfix beginnen.',
+    'target_mission_no_prefix' => 'Zielmissionen dürfen nicht mit dem Vorlagen-Präfix „:prefix“ beginnen.',
     'source_not_template' => 'Die Quelle ist keine Vorlage.',
     'source_not_mission' => 'Die Quelle ist keine normale Mission.',
 
@@ -99,7 +99,7 @@ return [
     'mission_activation_vm_name_conflict' => 'Vorlage kann nicht zur Mission werden: Der VM-Name „:vm“ wird bereits in Mission „:mission“ verwendet.',
     'template_clone_name_conflicts' => 'Vorlage kann nicht in eine Mission kopiert werden: Diese VM-Namen existieren bereits in anderen Missionen: :names',
     'mission_name_invalid' => 'Geben Sie einen gültigen Missionsnamen ein (keine Leerzeichen, höchstens 255 Zeichen).',
-    'mission_import_no_template' => 'Importierte Missionen dürfen nicht mit dem Vorlagen-Präfix beginnen.',
+    'mission_import_no_template' => 'Importierte Missionen dürfen nicht mit dem Vorlagen-Präfix „:prefix“ beginnen.',
     'mission_import_list_required' => ':field muss in der Datei eine Liste von Einträgen sein.',
     'mission_import_entry_invalid' => 'Eintrag :position in :field ist kein lesbarer Eintrag und wird nicht übernommen.',
     'mission_import_vm_entry_invalid' => 'VM Nr. :position in der Datei ist kein lesbarer Eintrag und wird nicht übernommen.',

@@ -27,7 +27,7 @@ return [
     'phases_link_title' => 'VM-Liste nach Phase sortiert öffnen',
     'attention_badge_one' => ':count VM',
     'attention_badge_many' => ':count VMs',
-    'err_prefix_reserved' => 'Normale Missionsnamen dürfen nicht mit dem Vorlagen-Präfix beginnen.',
+    'err_prefix_reserved' => 'Normale Missionsnamen dürfen nicht mit dem Vorlagen-Präfix „:prefix“ beginnen.',
     'err_mission_id_required' => 'Missions-ID ist erforderlich.',
     'flash_created_mission' => 'Mission angelegt. Ergänzen Sie zum Abschluss Datastore und Domäne.',
     'flash_created_template' => 'Vorlage angelegt. Ergänzen Sie zum Abschluss Datastore und Domäne.',

@@ -35,7 +35,6 @@ return [
     'err_email_invalid' => 'E-Mail muss eine gültige Adresse sein.',
     'err_password_min' => 'Passwort muss mindestens :min Zeichen lang sein.',
     'err_self_deactivate' => 'Sie können Ihr eigenes Konto nicht deaktivieren.',
-    'err_last_admin' => 'Der letzte aktive Administrator kann nicht deaktiviert oder herabgestuft werden.',
     'err_last_local_admin' => 'Der letzte aktive lokale Administrator kann nicht deaktiviert oder herabgestuft werden.',
     'err_local_action_only' => 'Diese Aktion ist nur für ein lokales Konto verfügbar.',
     'err_user_missing' => 'Das Benutzerkonto wurde nicht gefunden.',
@@ -47,5 +46,4 @@ return [
     'flash_email_unchanged' => 'E-Mail-Adresse unverändert.',
     'flash_password_reset' => 'Passwort zurückgesetzt.',
     'flash_lock_cleared' => 'Sperre aufgehoben.',
-    'flash_check_input' => 'Prüfen Sie Ihre Eingaben.',
 ];

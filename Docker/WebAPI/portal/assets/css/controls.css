@@ -318,13 +318,15 @@ label > .muted {
    refuses when empty, so the mark for the eye and the one for assistive
    technology cannot differ. Absolutely positioned: in a subgrid field (G9)
    every in-flow child takes a row of the band, and the mark must not. The RAM
-   group labels its input by `for`, so its label is marked through the group.
+   group labels its input by `for`, so its label is marked through the group; the
+   API address form does the same, its button shares the input's row.
 
    The mark stands in the gap to the left of the field: at the end of the
    caption line it stood closer to the next field's caption than to its own. The
    padding, taken back by the margin, keeps the field on its line and the mark
    inside the WebKit clip of a subgrid field (below), which clips at 4px. */
 label:not(.checkbox-item):has(> :is(input, select, textarea)[aria-required="true"]),
+.settings-url-form > label:has(+ .settings-url-input-row > [aria-required="true"]),
 .ram-control-group:has(> .ram-field > [aria-required="true"]) {
     position: relative;
     padding-inline-start: 10px;
@@ -332,6 +334,7 @@ label:not(.checkbox-item):has(> :is(input, select, textarea)[aria-required="true
 }
 
 label:not(.checkbox-item):has(> :is(input, select, textarea)[aria-required="true"])::before,
+.settings-url-form > label:has(+ .settings-url-input-row > [aria-required="true"])::before,
 .ram-control-group:has(> .ram-field > [aria-required="true"])::before {
     content: "*";
     content: "*" / "";

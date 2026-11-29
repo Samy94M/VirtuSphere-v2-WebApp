@@ -27,7 +27,7 @@ return [
     'phases_link_title' => 'Open the VM list sorted by phase',
     'attention_badge_one' => ':count VM',
     'attention_badge_many' => ':count VMs',
-    'err_prefix_reserved' => 'Normal mission names must not start with the template prefix.',
+    'err_prefix_reserved' => 'Normal mission names must not start with the template prefix ":prefix".',
     'err_mission_id_required' => 'Mission ID is required.',
     'flash_created_mission' => 'Mission created. Add datastore and domain to finish setup.',
     'flash_created_template' => 'Template created. Add datastore and domain to finish setup.',

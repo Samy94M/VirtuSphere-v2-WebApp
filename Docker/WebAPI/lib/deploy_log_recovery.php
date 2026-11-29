@@ -106,20 +106,21 @@ function deploy_log_render_recovery(array $job, ?array $execution, array $user):
 
         <h3><?php echo h(__t('deploy.recovery_document_heading')); ?></h3>
         <p class="muted"><?php echo h(__t('deploy.recovery_document_hint')); ?></p>
+        <?php echo form_required_legend(); ?>
         <form class="form-grid" method="post" action="deploy.php">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="remote_review_document">
             <input type="hidden" name="job_id" value="<?php echo h((string) $jobId); ?>">
             <input type="hidden" name="execution_id" value="<?php echo h((string) $execution['id']); ?>">
             <label for="recovery-resolution"><?php echo h(__t('deploy.recovery_label_code')); ?>
-                <select id="recovery-resolution" name="resolution_code" required>
+                <select id="recovery-resolution" name="resolution_code"<?php echo form_required_attr('recovery_document', 'resolution_code'); ?> required>
                     <?php foreach (VIRTUSPHERE_RECOVERY_RESOLUTION_CODES as $code) { ?>
                         <option value="<?php echo h($code); ?>"><?php echo h(__t('deploy.recovery_code_' . $code)); ?></option>
                     <?php } ?>
                 </select>
             </label>
             <label for="recovery-reason"><?php echo h(__t('deploy.recovery_label_reason')); ?>
-                <textarea id="recovery-reason" name="reason" rows="3" required></textarea>
+                <textarea id="recovery-reason" name="reason" rows="3"<?php echo form_required_attr('recovery_document', 'reason'); ?> required></textarea>
             </label>
             <label for="recovery-reference"><?php echo h(__t('deploy.recovery_label_reference')); ?>
                 <input id="recovery-reference" name="reference" maxlength="255">
