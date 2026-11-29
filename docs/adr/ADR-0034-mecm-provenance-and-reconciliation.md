@@ -1,5 +1,8 @@
 # ADR-0034: MECM-Provenienz und sichere Reconciliation
 
+Status: accepted (2026-07-27). Entscheidungen 1-3 der Härtungskampagne 2026-07,
+präzisiert durch Amendment 4 / Auditentscheidung D-01.
+
 ## Amendment 12 (28.11.2026): Contentauftrag nur für eine neue Version (AV-R01, MECM-B)
 
 Der Autoimporter fordert je neuer Version höchstens eine Erstverteilung an;
@@ -446,9 +449,6 @@ lokalen Löschungen keinen einzelnen veralteten Remove-Eintrag. Ein isolierter
 Remove wird nur bei erfolgreich gelesener aktueller Abwesenheit replayt;
 `present` oder `unknown` hält ihn dauerhaft als `uncertain` zur Klärung fest.
 Live-Präsenz begründet dabei keine Adoption oder neue Ownership.
-
-Status: accepted (2026-07-27). Entscheidungen 1-3 der Härtungskampagne 2026-07,
-präzisiert durch Amendment 4 / Auditentscheidung D-01.
 
 ## Kontext
 

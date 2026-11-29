@@ -2,6 +2,7 @@
 paths:
   - Docker/mysql/**
   - Docker/WebAPI/lib/migrate.php
+  - Docker/WebAPI/lib/migrations/**
 ---
 
 # database contract routing

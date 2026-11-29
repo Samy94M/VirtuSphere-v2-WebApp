@@ -231,7 +231,7 @@ final class InventoryErrorVocabularyContractTest extends TestCase
             'an `deploy.run` und die Aufbewahrung des Auftrags gebunden',
             'keinen sicheren Backfill',
             'Ein gezielter erfolgreicher Einzelabruf',
-            'erneute Speichern des ESXi-Zugangsdatums',
+            'erneute Speichern des ESXi-Zugangs die historische Pause auf',
             '`ON DELETE SET NULL`',
             'Es gibt bewusst keine zweite Detailkopie in `last_error_detail`',
         ];

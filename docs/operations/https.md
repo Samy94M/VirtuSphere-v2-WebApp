@@ -19,7 +19,7 @@ Entscheidungen: ADR-0012 (Mechanik), ADR-0027 (Schalter, Upload, HSTS).
    virtusphere-v2-webapp-webserver-1 | grep init.sh`). Im Browser prüfen:
    `https://<host>:<WEB_HTTPS_PORT>`.
 5. Erst danach "Umleitung aktivieren"; HTTP-Portalaufrufe werden nun mit
-   301/308 auf HTTPS geleitet. Die Maschinen-Schnittstelle (MECM,
+   301/308 auf HTTPS geleitet. Die Machine-API (MECM,
    PowerShell, `db_importMAC.php`, `mecm_report.php`, `mecm_client_ack.php`) und `health.php`
    bleiben grundsätzlich auf HTTP erreichbar.
 6. HSTS erst aktivieren, wenn HTTPS dauerhaft bleiben soll: Browser merken
@@ -81,7 +81,7 @@ unberührt; ohne generierte Datei (HTTPS aus) geschieht nichts.
   funktionsfähig bleiben oder betroffene Browser müssen die Richtlinie
   manuell löschen (Chrome: `chrome://net-internals/#hsts`).
 
-## Maschinen-API auf HTTPS: was ausgeliefert ist
+## Machine-API auf HTTPS: was ausgeliefert ist
 
 Dieser Abschnitt beschrieb die Maschinenkette lange als „Ausblick nach E3" und
 schickte den Administrator dabei zum falschen Registry-Wert. Beides war unwahr:
@@ -89,7 +89,7 @@ die Kette kann TLS, und die Umstellung ist konfigurierbar.
 
 HTTPS bleibt optional. Der Standard `http` einschließlich Client-Ready-ACK
 funktioniert ohne CA, Zertifikat oder Thumbprint; der Portal-Redirect erfasst die
-Maschinenendpunkte nicht. Die folgenden Schritte gelten nur für den bewussten
+Machine-API-Endpunkte nicht. Die folgenden Schritte gelten nur für den bewussten
 Wechsel auf HTTPS.
 
 **Was schon vorher da war:** `Get-VsConfig` liest den Registry-Wert `Scheme`, der
@@ -106,10 +106,10 @@ Installer bietet `-Scheme https`, und die Client-Skripte haben mit
   bewies etwas, das seine Aufgaben nicht konnten. `Initialize-VsTls` in
   `mecm\VirtuSphere-Common.ps1` (Zwilling der Client-Funktion, ADR-0029) wird
   jetzt von allen vier Aufgaben und vom Installer über dieselbe Funktion gerufen.
-- **Der MAC-Rückruf kann TLS.** `Ansible/upload_mac_list.py` hatte kein
+- **Der MAC-Upload kann TLS.** `Ansible/upload_mac_list.py` hatte kein
   `import ssl` und ein nacktes `urlopen`. Gegen ein selbstsigniertes Zertifikat
   wäre also genau der Kanal gescheitert, der allein über Erfolg oder Misserfolg
-  eines Deploys entscheidet, und zwar mit der Meldung „Netzwerkfehler".
+  einer Bereitstellung entscheidet, und zwar mit der Meldung „Netzwerkfehler".
 - **Ein selbstsigniertes Zertifikat wird über den hinterlegten Fingerabdruck
   vertraut, nicht durch abgeschaltete Prüfung.** Niemand hatte entschieden, wie
   ihm zu vertrauen ist, und „Prüfung aus" auf dem Kanal, der die MAC-Adressen
@@ -126,8 +126,13 @@ Installer bietet `-Scheme https`, und die Client-Skripte haben mit
 
 ### Umstellen
 
+Schritt 2 ist auf diesem Stand nicht ausführbar. Die Schritte 1, 3 und 4 gelten;
+die MECM-Kette bleibt bis zur Freigabe auf HTTP, deshalb HTTP nicht abschalten.
+
 1. HTTPS im Portal einschalten (Abschnitte oben).
-2. Auf dem MECM-Server:
+2. **Bis zum Core-/Reporter-Cutover gesperrt (`MC01`):** Der Installer bricht
+   diesen Aufruf vor jeder Änderung ab, und `-Upgrade -ServerOnly` nimmt keine
+   Konfigurationsparameter an. Nach der Freigabe auf dem MECM-Server:
    `install-VirtuSphere-MECM.ps1 -Scheme https -CertThumbprint <SHA-1 ohne Trennzeichen> ...`.
    Der Fingerabdruck ist der, den `certlm.msc` beim Portal-Zertifikat anzeigt,
    allerdings **ohne Leerzeichen und Doppelpunkte**: der Installer validiert
@@ -137,7 +142,7 @@ Installer bietet `-Scheme https`, und die Client-Skripte haben mit
    einer PKI, der der Server schon vertraut, den Parameter weglassen: dann gilt
    die normale Kettenprüfung, und die ist die stärkere Antwort. Ein Re-Run des
    Installers ohne diese Parameter behält beide Werte.
-3. Auf dem Ansible-Host nichts. Der Deploy-Worker trägt den SHA-256-Fingerabdruck
+3. Auf dem Ansible-Host nichts. Der Bereitstellungsdienst trägt den SHA-256-Fingerabdruck
    des Portal-Zertifikats bei jedem Auftrag selbst in `upload_mac_list.py` ein
    (`cert_sha256`), sofern die API-Basis-URL `https://` ist und ein Zertifikat
    installiert ist; das gilt **immer**, auch für ein CA-signiertes Zertifikat
@@ -151,8 +156,8 @@ Installer bietet `-Scheme https`, und die Client-Skripte haben mit
    pinnen neue Aufträge automatisch das neue Zertifikat, ein Handgriff auf dem
    Ansible-Host entfällt.
 4. **API-Basis-URL im Portal auf `https://...` umstellen** (Einstellungen →
-   Bereitstellung). Ohne diesen Schritt schreibt der Worker weiterhin eine
-   http-Rückrufadresse in jedes Deploy-Artefakt.
+   Bereitstellung). Ohne diesen Schritt schreibt der Bereitstellungsdienst weiterhin eine
+   API-Basis-URL mit http in jedes Auftragsartefakt.
 
-Unberührt bleiben in jedem Fall: Worker→Ansible (SSH/SFTP, kein TLS-Bezug)
+Unberührt bleiben in jedem Fall: Bereitstellungsdienst→Ansible (SSH/SFTP, kein TLS-Bezug)
 und Ansible→ESXi (ESXis eigenes API-Zertifikat).

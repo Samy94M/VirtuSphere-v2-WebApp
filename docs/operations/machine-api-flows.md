@@ -1,16 +1,16 @@
-# Maschinen-API: Abläufe
+# Machine-API: Abläufe
 
-Die Maschinen-API ist der Rückkanal von Ansible-Host, MECM-Server und Windows-Clients ins Portal. Ihre Endpunkte liegen als einzelne Dateien in `Docker/WebAPI/`, antworten nur mit JSON und sind ein eingefrorener Leitungsvertrag (ADR-0019, ADR-0035, ADR-0043, ADR-0044). Dieses Dokument zeigt, was die Serverseite mit einem Aufruf tut. Was die MECM-Serveraufgaben senden, steht in den [MECM-Serveraufgaben](mecm-scheduled-tasks.md), was die Clients senden, in den [Clientabläufen](client-flows.md); die Freigabeliste und ihre Rollen beschreibt die [MECM-Integration](mecm-integration.md). Einstieg: [Abläufe](flows.md).
+Die Machine-API ist der Rückkanal von Ansible-Host, MECM-Server und Windows-Clients ins Portal. Ihre Endpunkte liegen als einzelne Dateien in `Docker/WebAPI/`, antworten nur mit JSON und sind ein eingefrorener Leitungsvertrag (ADR-0019, ADR-0035, ADR-0043, ADR-0044). Dieses Dokument zeigt, was die Serverseite mit einem Aufruf tut. Was die MECM-Serveraufgaben senden, steht in den [MECM-Serveraufgaben](mecm-scheduled-tasks.md), was die Clients senden, in den [Clientabläufen](client-flows.md); die IP-Freigaben und ihre Rollen beschreibt die [MECM-Integration](mecm-integration.md). Einstieg: [Abläufe](flows.md).
 
 Die Diagramme beschreiben den ausgelieferten Code. Wer einen Endpunkt, eine Aktion, ein Gate oder die Reihenfolge der Prüfungen ändert, zieht dieses Dokument im selben Commit nach; `MachineApiFlowsDocContractTest` leitet Endpunkte, Aktionen, Gates, Rollen und Fence-Ergebnisse aus dem Code ab.
 
 ## Endpunkte und Rollen
 
-Jeder Eintrag der Freigabeliste trägt eine Rolle; ein Gate lässt nur IPs seiner Rollen durch (`machine_api_ip_allowed()`, Zuordnung in `VIRTUSPHERE_MACHINE_API_GATE_ROLES`). Ein Eintrag ohne Rolle (Bestand vor Migration 0063) öffnet weiter jedes Gate, bis ein Administrator eine Rolle setzt. Drei Clientwege nehmen statt der IP auch eine MAC an, die das Portal schon kennt (`machine_api_mac_allowed()`). Eine Ablehnung antwortet immer mit demselben 403-Text und schreibt eine gedrosselte Auditzeile `machine_api.access_denied` mit der Ursache `ip_not_allowlisted` oder `ip_role_not_permitted` (`machine_api_forbidden()`).
+Jeder Eintrag der IP-Freigaben trägt eine Rolle; ein Gate lässt nur IPs seiner Rollen durch (`machine_api_ip_allowed()`, Zuordnung in `VIRTUSPHERE_MACHINE_API_GATE_ROLES`). Ein Eintrag ohne Rolle (Bestand vor Migration 0063) öffnet weiter jedes Gate, bis ein Administrator eine Rolle setzt. Drei Clientwege nehmen statt der IP auch eine MAC-Adresse an, die das Portal schon kennt (`machine_api_mac_allowed()`). Eine Ablehnung antwortet immer mit demselben 403-Text und schreibt eine gedrosselte Auditzeile `machine_api.access_denied` mit der Ursache `ip_not_allowlisted` oder `ip_role_not_permitted` (`machine_api_forbidden()`).
 
 | Endpunkt | Aktion | Gate | Rolle | Bekannte MAC genügt | Schreibt |
 |---|---|---|---|---|---|
-| `db_importMAC.php` | `updateInterface` | `mac_import` | `ansible_host` | nein | MACs, Bindung und Zustand der VMs, Ergebnis des Auftrags |
+| `db_importMAC.php` | `updateInterface` | `mac_import` | `ansible_host` | nein | MAC-Adressen, Bindung und Zustand der VMs, Ergebnis des Auftrags |
 | `deploy_vm_touch.php` | – | `vm_touch` | `ansible_host` | nein | nur das Journal des Auftrags (`esxi_touched`) |
 | `mecm-api.php` | `getDeviceList` | `device_list` | `mecm_server` | nein | nichts |
 | `mecm-api.php` | `getDeviceInfos` | `device_infos` | `client` | ja | nichts |
@@ -21,11 +21,11 @@ Jeder Eintrag der Freigabeliste trägt eine Rolle; ein Gate lässt nur IPs seine
 | `mecm_report.php` | `reportRun` | `server_report` | `mecm_server` | nein | Laufbericht der Serveraufgabe |
 | `mecm_report.php` | `reportDeviceCauses` | `server_report` | `mecm_server` | nein | Wartegrund je VM aus dem Devices Sync zur Anzeige |
 | `mecm_report.php` | `reportUnownedMemberships` | `server_report` | `mecm_server` | nein | MECM-Regeln ohne Provenienz je VM aus dem Devices Sync zur Anzeige im VM-Editor |
-| `mecm_report.php` | `reportPackageRun` | `package_report` | `client` | nein | Diagnose eines Paketlaufs |
+| `mecm_report.php` | `reportPackageRun` | `package_report` | `client` | nein | Paketbericht |
 | `mecm_updateid.php` | `updateDevice` | `device_update` | `mecm_server` | nein | ResourceID, Lebenszyklus `os_installing`, MECM `registered`, Stufenwert 4/5 |
 | `mecm_updateid.php` | `reportMembership` | `device_update` | `mecm_server` | nein | Herkunft der Collection-Mitgliedschaften |
 
-`heartbeat`, `reportRun`, `reportDeviceCauses` und `reportUnownedMemberships` verlangen zusätzlich den Berichtstoken im Kopf `X-VirtuSphere-Token`, sobald einer eingestellt ist (`machine_api_report_token_ok()`). Die übrigen Dateien in `Docker/WebAPI/` (`function.php`, `index.php`, `intern.php`, `mysql.php`) sind Einbindungen oder Weiterleitungen, keine Endpunkte. Die Liste der Endpunkte führt `VIRTUSPHERE_MACHINE_API_ENDPOINTS`.
+`heartbeat`, `reportRun`, `reportDeviceCauses` und `reportUnownedMemberships` verlangen zusätzlich den Report-Token im Kopf `X-VirtuSphere-Token`, sobald einer eingestellt ist (`machine_api_report_token_ok()`). Die übrigen Dateien in `Docker/WebAPI/` (`function.php`, `index.php`, `intern.php`, `mysql.php`) sind Einbindungen oder Weiterleitungen, keine Endpunkte. Die Liste der Endpunkte führt `VIRTUSPHERE_MACHINE_API_ENDPOINTS`.
 
 ## Rollout-Fence
 
@@ -111,7 +111,7 @@ Der ACK lässt den MECM-Zustand und das Flag `updated` stehen; `registered` schr
 
 ```mermaid
 flowchart TD
-    post["POST mecm_report.php?action=…"] --> token{"heartbeat, reportRun, reportDeviceCauses oder reportUnownedMemberships: Berichtstoken gültig, falls eingestellt?"}
+    post["POST mecm_report.php?action=…"] --> token{"heartbeat, reportRun, reportDeviceCauses oder reportUnownedMemberships: Report-Token gültig, falls eingestellt?"}
     token -->|nein| denied["401 und Auditzeile mecm.report_token_rejected"]
     token -->|ja oder andere Aktion| body{"Body innerhalb der Grenze und JSON-Objekt?"}
     body -->|nein| bad["413 oder 400; 400 Invalid action specified bei unbekannter Aktion"]
@@ -135,7 +135,17 @@ flowchart TD
     class denied,bad blocked;
 ```
 
-Die Grenze ist `VIRTUSPHERE_CLIENT_EVENT_MAX_BODY_BYTES`, für `reportPackageRun` `VIRTUSPHERE_PACKAGE_REPORT_MAX_BODY_BYTES`, für `reportDeviceCauses` `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_BODY_BYTES` und für `reportUnownedMemberships` `VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_BODY_BYTES`. Ein abgelehntes Gate ergibt 403. `reportPhase` prüft MAC, Phase und Ereignis vor dem Gate; eine unbekannte MAC ist 404. Duplikat, Tagesgrenze (24 Stunden gleitend) und Einfügen teilen sich eine Transaktion (`repo_client_event_record_once()`); eine erreichte Tagesgrenze schreibt eine je VM gedrosselte Auditzeile `mecm.client_event_cap_reached`. `reportRun` prüft den Bericht gegen die geschlossene Liste der Ursachen (`run_report_validate()`) und speichert ihn (`repo_record_run_report()`); einzelne Läufe werden nicht auditiert. `reportPackageRun` prüft das Ereignis (`package_run_report_validate()`), löst die MACs zu genau einer VM auf (`repo_package_report_resolve_vm()`) und speichert es (`repo_package_report_record()`); eine identische Wiederholung wird bestätigt, ohne Zeitstempel oder Ablauf zu erneuern, eine widersprüchliche abgelehnt. Paketberichte ändern weder Lebenszyklus noch Statuszeilen noch Katalog und schreiben keine Auditzeilen. `reportDeviceCauses` prüft den geschlossenen Bericht (`device_sync_causes_validate()`, höchstens `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_ENTRIES` Einträge, eine Ursache je VM) und speichert ihn (`repo_vm_sync_causes_record()`). Die Rollout-Fence entscheidet hier je Eintrag statt mit 409 für den ganzen Bericht: Eine ältere oder höhere Revision und eine VM, die nicht mehr auf der Geräteliste steht, zählen als `stale`, eine gelöschte VM als `unknown_vm`; beides schreibt nichts und keine Auditzeile (ADR-0043 Nachtrag). Nur `complete = true` entfernt die Ursachen anderer Läufe; eine identische Wiederholung ändert nichts und meldet `deduplicated`. Der Bericht schreibt nie in `deploy_vms`. `reportUnownedMemberships` (ADR-0034 Nachtrag 11) prüft den geschlossenen Bericht (`mecm_unowned_report_validate()`: je VM die geprobten CollectionIDs und darunter die gewünschten, vorhandenen Regeln ohne Provenienz) und speichert ihn (`repo_mecm_unowned_record()`). Die Fence entscheidet je Eintrag wie bei `reportDeviceCauses`, ohne die Geräteliste; ersetzt werden nur die geprobten Collections der VM. Der Bericht schreibt weder `deploy_vms` noch Provenienz noch Auditzeilen; übernehmen kann eine Regel nur ein Mensch im VM-Editor.
+Die Grenze ist `VIRTUSPHERE_CLIENT_EVENT_MAX_BODY_BYTES`, für `reportPackageRun` `VIRTUSPHERE_PACKAGE_REPORT_MAX_BODY_BYTES`, für `reportDeviceCauses` `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_BODY_BYTES` und für `reportUnownedMemberships` `VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_BODY_BYTES`. Ein abgelehntes Gate ergibt 403.
+
+**Phasen der Clients.** `reportPhase` prüft MAC-Adresse, Phase und Ereignis vor dem Gate; eine unbekannte MAC-Adresse ist 404. Duplikat, Tagesgrenze (24 Stunden gleitend) und Einfügen teilen sich eine Transaktion (`repo_client_event_record_once()`); eine erreichte Tagesgrenze schreibt eine je VM gedrosselte Auditzeile `mecm.client_event_cap_reached`.
+
+**Laufberichte.** `reportRun` prüft den Bericht gegen die geschlossene Liste der Ursachen (`run_report_validate()`) und speichert ihn (`repo_record_run_report()`); einzelne Läufe werden nicht auditiert.
+
+**Paketberichte.** `reportPackageRun` prüft das Ereignis (`package_run_report_validate()`), löst die MAC-Adressen zu genau einer VM auf (`repo_package_report_resolve_vm()`) und speichert es (`repo_package_report_record()`); eine identische Wiederholung wird bestätigt, ohne Zeitstempel oder Ablauf zu erneuern, eine widersprüchliche abgelehnt. Paketberichte ändern weder Lebenszyklus noch Statuszeilen noch Katalog und schreiben keine Auditzeilen.
+
+**Wartegründe je VM.** `reportDeviceCauses` prüft den geschlossenen Bericht (`device_sync_causes_validate()`, höchstens `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_ENTRIES` Einträge, eine Ursache je VM) und speichert ihn (`repo_vm_sync_causes_record()`). Die Rollout-Fence entscheidet hier je Eintrag statt mit 409 für den ganzen Bericht: Eine ältere oder höhere Revision und eine VM, die nicht mehr auf der Geräteliste steht, zählen als `stale`, eine gelöschte VM als `unknown_vm`; beides schreibt nichts und keine Auditzeile (ADR-0043 Nachtrag). Nur `complete = true` entfernt die Ursachen anderer Läufe; eine identische Wiederholung ändert nichts und meldet `deduplicated`. Der Bericht schreibt nie in `deploy_vms`.
+
+**Regeln ohne Provenienz.** `reportUnownedMemberships` (ADR-0034 Nachtrag 11) prüft den geschlossenen Bericht (`mecm_unowned_report_validate()`: je VM die geprobten CollectionIDs und darunter die gewünschten, vorhandenen Regeln ohne Provenienz) und speichert ihn (`repo_mecm_unowned_record()`). Die Fence entscheidet je Eintrag wie bei `reportDeviceCauses`, ohne die Geräteliste; ersetzt werden nur die geprobten Collections der VM. Der Bericht schreibt weder `deploy_vms` noch Provenienz noch Auditzeilen; übernehmen kann eine Regel nur ein Mensch im VM-Editor.
 
 ## Paketkatalog
 
@@ -165,4 +175,8 @@ Die Bremse (`packages_retire_guard()`) läuft vor jedem Schreiben. Die Schwelle 
 
 ## Rückrufe des Ansible-Hosts
 
-Der Ansible-Host ruft zwei Endpunkte. `deploy_vm_touch.php` lässt eine VM für den nächsten ESXi-Zugriff von Power-Cycle oder Export zu: Der geschlossene Request `{job_id, vm_id, attempt, generation, phase}` muss zum aktiven Auftrag, seinem Versuch, der Laufzeitgeneration, dem Umfang und einem Playbook des Modus passen (`repo_deploy_job_vm_touch_refusal()`). Dann setzt er nur die Markierung im Journal; eine Ablehnung ist 409 mit einer Ursache aus `VIRTUSPHERE_DEPLOY_TOUCH_REFUSAL_CAUSES` und einer gedrosselten Auditzeile `machine_api.touch_refused`, und das Playbook bricht vor der ESXi-Abfrage dieser VM ab. Das beendet den ganzen Lauf: Beim Export werden bereits gelesene Ergebnisse früherer VMs nicht hochgeladen, der Export ist neu zu starten. Eine formal falsche Anfrage ist 400, 405 oder 413 mit `reason_code: touch_refused` und schreibt keine Auditzeile. `db_importMAC.php` nimmt das MAC-Ergebnis des Exports an; unter Sperre von Mission, Auftrag und Laufzeit entscheidet er, ob der Auftrag (`running` oder `cancelling`) es noch annehmen darf, und schreibt MACs, VM-Zustand und Ergebnis in einer Transaktion. Eine identische Wiederholung bekommt die gespeicherte Antwort; eine Ablehnung ist 409 mit einem Code aus `VIRTUSPHERE_MAC_IMPORT_CALLBACK_REASON_META`. Was der Worker aus dem Ergebnis macht, steht im Diagramm [„Worker: ein Auftrag“](deploy-flows.md#worker-ein-auftrag), was die VM danach zeigt, im [Lebenszyklus einer VM](vm-lifecycle.md).
+Der Ansible-Host ruft zwei Endpunkte.
+
+**Freigabe vor jedem ESXi-Zugriff.** `deploy_vm_touch.php` lässt eine VM für den nächsten ESXi-Zugriff beim Ein- und Ausschalten oder beim MAC-Export zu: Der geschlossene Request `{job_id, vm_id, attempt, generation, phase}` muss zum aktiven Auftrag, seinem Versuch, der Laufzeitgeneration, dem Umfang und einem Playbook des Modus passen (`repo_deploy_job_vm_touch_refusal()`). Dann setzt er nur die Markierung im Journal; eine Ablehnung ist 409 mit einer Ursache aus `VIRTUSPHERE_DEPLOY_TOUCH_REFUSAL_CAUSES` und einer gedrosselten Auditzeile `machine_api.touch_refused`, und das Playbook bricht vor der ESXi-Abfrage dieser VM ab. Das beendet den ganzen Lauf: Beim Export werden bereits gelesene Ergebnisse früherer VMs nicht hochgeladen, der Export ist neu zu starten. Eine formal falsche Anfrage ist 400, 405 oder 413 mit `reason_code: touch_refused` und schreibt keine Auditzeile.
+
+**MAC-Übernahme.** `db_importMAC.php` nimmt das MAC-Ergebnis des Exports an; unter Sperre von Mission, Auftrag und Laufzeit entscheidet er, ob der Auftrag (`running` oder `cancelling`) es noch annehmen darf, und schreibt MAC-Adressen, VM-Zustand und Ergebnis in einer Transaktion. Eine identische Wiederholung bekommt die gespeicherte Antwort; eine Ablehnung ist 409 mit einem Code aus `VIRTUSPHERE_MAC_IMPORT_CALLBACK_REASON_META`. Was der Bereitstellungsdienst aus dem Ergebnis macht, steht im Diagramm [„Bereitstellungsdienst: ein Auftrag“](deploy-flows.md#bereitstellungsdienst-ein-auftrag), was die VM danach zeigt, im [Lebenszyklus einer VM](vm-lifecycle.md).

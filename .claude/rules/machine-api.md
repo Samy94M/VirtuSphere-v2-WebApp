@@ -2,6 +2,7 @@
 paths:
   - Docker/WebAPI/mecm*
   - Docker/WebAPI/db_importMAC.php
+  - Docker/WebAPI/deploy_vm_touch.php
 ---
 
 # machine-api contract routing

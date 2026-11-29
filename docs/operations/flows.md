@@ -1,17 +1,17 @@
 # Abläufe: Einstieg
 
-VirtuSphere rendert das Portal in PHP, speichert Aufträge in MySQL und lässt den Bereitstellungsdienst (`deploy-worker`) über den Ubuntu-Ansible-Host mit ESXi arbeiten. MAC-Ergebnisse und MECM-Berichte gehen über die Machine-API zurück. Die [Bereitstellungskette](deploy-chain.md) beschreibt die Gesamtkette und ihre Übergaben; jeder Detailablauf hat einen Ort in der folgenden Landkarte.
+VirtuSphere rendert das Portal in PHP, speichert Aufträge in MySQL und lässt den Bereitstellungsdienst (`deploy-worker`) über den Ansible-Host mit ESXi arbeiten. MAC-Ergebnisse und MECM-Berichte gehen über die Machine-API zurück. Die [Bereitstellungskette](deploy-chain.md) beschreibt die Gesamtkette und ihre Übergaben; jeder Detailablauf hat einen Ort in der folgenden Landkarte.
 
 | Thema | Dokument |
 |---|---|
-| Einreihen, Worker, Auftragszustände, Bereinigung verwaister Aufträge, Wiederholen und Playbooks | [Bereitstellung: Abläufe](deploy-flows.md) |
-| Phasen, Lebenszyklus und MECM-Abgleich einer VM | [Lebenszyklus einer VM](vm-lifecycle.md) |
+| Einreihen, Bereitstellungsdienst, Auftragszustände, Bereinigung verwaister Aufträge, Wiederholen und Playbooks | [Bereitstellung: Abläufe](deploy-flows.md) |
+| Phasen, Lebenszyklus und MECM-Sync einer VM | [Lebenszyklus einer VM](vm-lifecycle.md) |
 | Statusprüfungen | [Systemstatus: Prüfungen](system-status-checks.md) |
 | Serveraufgaben in MECM | [MECM-Serveraufgaben: Abläufe](mecm-scheduled-tasks.md) |
-| Endpunkte, Rollout-Fence und Rückkanäle der Maschinen-API | [Maschinen-API: Abläufe](machine-api-flows.md) |
-| Clientphasen, Paketwrapper und Reporter | [Clientabläufe](client-flows.md) |
+| Endpunkte, Rollout-Fence und Rückkanäle der Machine-API | [Machine-API: Abläufe](machine-api-flows.md) |
+| Client-Phasen, Paketwrapper und Reporter | [Clientabläufe](client-flows.md) |
 | Jobs, Takt und Aufbewahrung des Wartungsdienstes | [Wartungsdienst: Abläufe](maintenance-flows.md) |
-| SSH-/SFTP-Vertrauensanker zum Ubuntu-Host | [Verbindungen und Vertrauensanker](trust-flows.md) |
+| SSH-/SFTP-Vertrauensanker zum Ansible-Host | [Verbindungen und Vertrauensanker](trust-flows.md) |
 | ESXi-Inventar und Zertifikatsvertrauen | [ESXi-Inventar](esxi-inventory.md) |
 
 ## Gemeinsame Legende
@@ -31,7 +31,7 @@ classDef blocked fill:#fef2f2,stroke:#b91c1c,color:#0f172a;
 
 ## Begriffe und Auswahl der Darstellung
 
-**Pin** ist der gespeicherte Vertrauensanker, **Beobachtung** der zuletzt gelesene Schlüssel und **Bestätigung** die bewusste Entscheidung des Administrators nach unabhängigem Vergleich. Eine Beobachtung ist keine Bestätigung. Ein erfolgreiches Login ist kein vollständiger Ansible-Volltest.
+**Angehefteter Schlüssel** ist der gespeicherte Vertrauensanker, **Beobachtung** der zuletzt gelesene Schlüssel und **Bestätigung** die bewusste Entscheidung des Administrators nach unabhängigem Vergleich. Eine Beobachtung ist keine Bestätigung. Ein erfolgreiches Login ist kein vollständiger Ansible-Volltest.
 
 | Frage | Darstellung |
 |---|---|

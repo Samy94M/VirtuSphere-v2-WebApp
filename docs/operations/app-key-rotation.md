@@ -52,7 +52,7 @@ Seite.
 - **Audit.** Ein Lauf mit `--apply`, der mindestens einen Wert neu verschlüsselt,
   schreibt eine Audit-Zeile „Zugänge mit neuem APP_KEY verschlüsselt“ mit den
   Anzahlen, nie mit Werten. Revisionen der Zugänge und des Verzeichnisses bleiben
-  unverändert; ein vor dem Wechsel bestandener Zugangstest bleibt bestanden.
+  unverändert; ein vor dem Wechsel bestandener Test eines Zugangs bleibt bestanden.
 
 ## Ablauf
 
@@ -67,11 +67,11 @@ nicht.
    `sudo sh scripts/restore_test.sh` prüfen ([Backup und Restore](backup.md)). Das
    Werkzeug verlangt für `--apply`, dass die letzte Zeile der Backup-Statusdatei
    `ok` meldet und höchstens 2 Stunden alt ist; Schritt 3 bis 7 gehören deshalb in
-   ein Wartungsfenster. Bei verschlüsselten Backups läuft der Drill auf dem Rechner
+   ein Wartungsfenster. Bei verschlüsselten Backups läuft der Restore-Test auf dem Rechner
    mit dem privaten Schlüssel; die Zeit dafür gegen die 2 Stunden einplanen. Das
-   Config-Archiv dieses Backups enthält die alte `.env`; nur mit ihr lassen sich
+   Konfigurationsarchiv dieses Backups enthält die alte `.env`; nur mit ihr lassen sich
    ältere Backups später wieder lesen.
-3. **Alten Schlüssel sichern,** mit demselben `.env`-Leser wie Backup und Drill
+3. **Alten Schlüssel sichern,** mit demselben `.env`-Leser wie Backup und Restore-Test
    (erste Zeile, ohne Anführungszeichen), in eine Datei, die nur root lesen kann:
    ```sh
    ( umask 077; . scripts/lib/env_file.sh; env_file_value .env APP_KEY > /root/app_key_alt )
@@ -99,9 +99,9 @@ nicht.
    Compose übernimmt die `.env` nur beim
    Erzeugen eines Containers; ein `restart` behält den alten Schlüssel. Ab hier
    bis zum Ende von Schritt 7 gilt das Wartungsfenster:
-   - Aufträge, Inventarabrufe, Zugangstests und Anmeldungen über AD scheitern an
+   - Aufträge, Inventarabrufe, Tests der Zugänge und Anmeldungen über AD scheitern an
      der Entschlüsselung, sicher und ohne Folgeschaden.
-   - Keine Zugänge bearbeiten und nichts testen (Zugangstest, Ansible-Volltest,
+   - Keine Zugänge bearbeiten und nichts testen (ESXi-Test, Volltest,
      AD-Test): Ein Test im Fenster scheitert und bleibt als Fehlschlag gespeichert.
    - Kein Backup zwischen Schritt 4 und 7: Es enthielte die neue `.env` mit
      Chiffraten unter dem alten Schlüssel und taugt nicht als Rückweg. Die Zeit
@@ -127,7 +127,7 @@ nicht.
    Erwartet ist `[2/2] PASS re-encrypt (applied): …` mit denselben Anzahlen wie
    im Trockenlauf.
    Mit `--actor=<Benutzer-ID>` (etwa `--apply --actor=3`) nennt die Zeile
-   `credential.app_key_rotated` unter **Logs** den Benutzer, der den Wechsel
+   `credential.app_key_rotated` unter **Protokolle** den Benutzer, der den Wechsel
    ausgeführt hat; ohne die Angabe steht dort kein Benutzer. Eine ID, zu der es
    keinen Portalbenutzer gibt, lehnt das Werkzeug vor jedem Schritt ab (Exit 2).
 8. **Prüfen und fortsetzen.** Das AD-Suchkonto unter **Benutzer > Active
@@ -148,7 +148,7 @@ bei falschem Aufruf. Eine Ablehnung (`refused …`) hat nichts geschrieben.
 |---|---|
 | `backup_missing`, `backup_failed`, `backup_too_old` | Kein frisches erfolgreiches Backup. Schritt 2 wiederholen, dann Schritt 7. |
 | `active_jobs` | Ein Auftrag läuft noch oder wird abgebrochen. Warten, bis er endet, dann erneut. |
-| `same_key` | Der laufende Container hat noch den alten Schlüssel: `.env` prüfen und Schritt 5 wiederholen. Oder die Datei aus Schritt 3 enthält schon den neuen Schlüssel, weil Schritt 3 erst nach Schritt 4 lief: Den alten Wert dann aus der `.env` im Config-Archiv des Backups aus Schritt 2 holen. |
+| `same_key` | Der laufende Container hat noch den alten Schlüssel: `.env` prüfen und Schritt 5 wiederholen. Oder die Datei aus Schritt 3 enthält schon den neuen Schlüssel, weil Schritt 3 erst nach Schritt 4 lief: Den alten Wert dann aus der `.env` im Konfigurationsarchiv des Backups aus Schritt 2 holen. |
 | `unreadable` mit Zeilen wie `deploy_credentials:12` | Diese Werte lassen sich mit keinem der beiden Schlüssel lesen. Meist ist die Datei aus Schritt 3 falsch (aus einer anderen `.env`). Ist ein einzelner Wert wirklich verloren, sein Passwort im Portal neu eintragen; danach zählt er als `already`, und der Lauf geht durch. |
 | `FAIL re-encrypt` ohne `refused` | Ein Fehler, meist der Datenbank. Bricht die Verbindung genau beim Commit ab, ist offen, ob geschrieben wurde: Den Trockenlauf wiederholen. Er zeigt den Stand (`already`), danach bei Bedarf Schritt 7 erneut. |
 | Aufruf mit Exit 2 | STDIN leer, Datei aus Schritt 3 enthält keinen gültigen Schlüssel, oder ein unbekanntes Argument. |
@@ -169,7 +169,7 @@ Wechsel läuft wie oben, mit dem dann alten Schlüssel aus Schritt 4.
 - Der Wechsel macht abgeflossene Kopien nicht wertlos (siehe „Wann“). ESXi,
   Ansible-Host und AD behalten ihre Passwörter, solange sie dort nicht geändert
   werden.
-- Der Log-Export trägt im Audit einen Fingerprint des Filters, gebildet mit dem
-  `APP_KEY` (`log_filter_fingerprint()`). Fingerprints von vor und nach dem
+- Der Protokollexport trägt im Audit einen Fingerabdruck des Filters, gebildet mit dem
+  `APP_KEY` (`log_filter_fingerprint()`). Fingerabdrücke von vor und nach dem
   Wechsel lassen sich nicht miteinander vergleichen; neu berechnen lassen sie sich
   nicht.

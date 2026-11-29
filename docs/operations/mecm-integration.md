@@ -114,24 +114,24 @@ die ermittelten MAC-Adressen über `db_importMAC.php` meldet. Optional unter
 Den Token nie in ein Ticket, diese Dokumentation oder einen Kommandozeilenparameter
 kopieren; der Installer fragt ihn verdeckt ab.
 
-Der MAC-Rückkanal ist jobgebunden. Für einen neuen Resultat-V2-Callback müssen
-Mission, aktiver `running`/`cancelling`-Job, exportfähiger Modus, Attempt,
+Der MAC-Rückkanal ist auftragsgebunden. Für einen neuen Resultat-V2-Callback müssen
+Mission, aktiver `running`/`cancelling`-Auftrag, exportfähiger Modus, Attempt,
 Runtime-Generation und beim Remotevertrag das aktuelle Exporthandle
-zusammenpassen. Unter der Lockreihenfolge Mission, Job, Runtime, Remotehandle,
-VM, Interfaces wird der VM-Name exakt aufgelöst und ausschließlich die eine
+zusammenpassen. Unter der Lockreihenfolge Mission, Auftrag, Runtime, Remotehandle,
+VM, Netzwerkkarten wird der VM-Name exakt aufgelöst und ausschließlich die eine
 Netzwerkkarte akzeptiert, deren Portgruppe exakt dem Missionswert
 **WDS-Portgruppe (PXE)** entspricht. Eine beliebige DHCP-Karte ist kein
-Identitätsbeweis.
+Identitätsbeleg.
 
 Resultat V2 speichert für jede erwartete VM den WDS-Verdict und einen
-semantischen Callback-Fingerprint aus den sortierten erwarteten VM-IDs und den
+semantischen Callback-Fingerabdruck aus den sortierten erwarteten VM-IDs und den
 normalisierten semantischen Ergebniszeilen einschließlich ihrer Multiplizität.
 Reine Zeilen-/Keyreihenfolge, Modulmetadaten und Fehlerfreitext ändern ihn
 nicht. Derselbe Callback ist nur für dieselbe noch
 aktive Ausführung idempotent 200 ohne Domainwrite; ein abweichender,
 unlesbarer oder terminal wiederholter Callback ist 409. Nur eine erfolgreiche
-WDS-MAC aktualisiert Interface, VM-Identität und `deployed/pending`; alle
-anderen NICs und VMs bleiben atomar unverändert. Historische Resultate V1
+WDS-MAC aktualisiert Netzwerkkarte, VM-Identität und `deployed/pending`; alle
+anderen Netzwerkkarten und VMs bleiben atomar unverändert. Historische Resultate V1
 bleiben eingeschränkt lesbar. Request, persistiertes Resultat und Antwort sind
 begrenzt; Body, Token und Provider-Rohantworten werden nicht protokolliert.
 
@@ -236,7 +236,7 @@ Installer direkt aus diesem Verzeichnis starten. Der bestehende transaktionale
 Pfad staged und hasht den vollständigen Serverdateisatz und die Paketvorlage,
 stoppt die vier Aufgaben, aktiviert den neuen Stand und rollt bei einem Fehler
 auf Registry, Dateien, Vorlage und Aufgaben zurück. Exit-Code 0 plus laufende
-Aufgaben und frische Tageslogs bilden den Abschlussnachweis.
+Aufgaben und frische Tageslogs bilden den Abschlussbeleg.
 
 `VirtuSphere-Common.ps1` und der Autoimporter deklarieren denselben
 MECM-Serververtrag. Der Installer prüft ihn vor und nach der Aktivierung. Meldet
@@ -359,7 +359,7 @@ Paketfehler ab. Der fachliche Lauf bleibt dagegen aktiv, wenn ausschließlich da
 Zielverzeichnis vorübergehend nicht schreibbar ist.
 
 **Das muss man nicht erraten.** Jede abgewiesene Maschinenanfrage schreibt
-eine Zeile in die Logkategorie `machine_api` (Protokolle → Sicherheit), gedrosselt
+eine Zeile in die Protokollkategorie `machine_api` (Protokolle → Sicherheit), gedrosselt
 pro IP, mit der abgewiesenen IP und dem Endpunkt. Steht dort etwas, während die
 Systemstatus-Zeilen grau bleiben, ist die Antwort eindeutig: die Aufgaben laufen,
 ihre IP fehlt in der Freigabe. Der Systemstatus sagt das dann auch selbst, statt
@@ -378,7 +378,7 @@ Content-/MECM-Writes. Keine vier Applications oder Dependencies manuell aus dem
 Zielgraphen anlegen; den Cutover abwarten.
 
 Die früheren V22/V23-Re-Run- und Legacy-Übernahmeschritte sind keine Anleitung
-für den neuen Graphen. Der Preflight (MC02, Abschnitt „Client-Preflight“ unter
+für den neuen Graphen. Die Vorprüfung (MC02, Abschnitt „Client-Preflight“ unter
 „Client-Anwendungen“) inventarisiert bestehende Applications, Deployment Types,
 Dependencies, Rückwärtsreferenzen, RBAC-Sicht, Content und Deployment-Policy
 read-only. Erst ein freigegebener Cutover darf die vier Ziel-Applications
@@ -405,7 +405,7 @@ automatisch aus aktualisiertem Content.
 - [ ] Bereitgestellte Skriptversion dokumentiert
 - [ ] WebAPI vom MECM-Server und aus dem Deploy-VLAN erreichbar
 - [ ] DNS-Name oder befristeter IP-Fallback dokumentiert
-- [ ] MECM- und Ansible-IP im Portal freigeschaltet
+- [ ] MECM- und Ansible-IP im Portal freigegeben
 - [ ] Lokale Paketpfade und ihre exakten UNC-Gegenstücke dokumentiert
 - [ ] DP-Gruppe und optionaler Remote-SMS-Provider dokumentiert
 - [ ] Vier Server-Aufgaben laufen und schreiben Tageslogs
@@ -425,13 +425,13 @@ automatisch aus aktualisiertem Content.
 | Paket-Katalog (was existiert) | MECM → gespiegelt in `deploy_packages` (Portal read-only) |
 | MECM-Server-Konfiguration | Registry `HKLM:\SOFTWARE\VirtuSphere\MECM` (vom Installer geschrieben) |
 | Client-Laufzeitdaten | Registry `HKLM:\SOFTWARE\VirtuSphere` (von `client_getinfo` geschrieben) |
-| Deploy-Fortschritt (Ist-Zustand) | WebApp: `deploy_client_events` + Heartbeats |
-| Ersteller einer Mission / VM | WebApp-Session beim Anlegen; danach unveränderlich (`mission_creator`, `vm_creator`) |
+| Deploy-Fortschritt (Ist-Zustand) | WebApp: `deploy_client_events` + Lebenszeichen |
+| Ersteller einer Mission / VM | WebApp-Sitzung beim Anlegen; danach unveränderlich (`mission_creator`, `vm_creator`) |
 
 > **Wire-Hinweis (ADR-0019/E3):** Nur `getDeviceList` bettet für den MECM-Server
 > die Missionszeile ein und führt dort auch `mission_creator`. Das clientseitige
 > `getDeviceInfos` ist ein exakter Minimalvertrag: fünf Basisfelder plus neun
-> Interface-Felder, ohne Notizen, Ersteller, Pakete oder Lifecycle-Zustand.
+> Netzwerkkarten-Felder, ohne Notizen, Ersteller, Pakete oder Lifecycle-Zustand.
 > `getMissionName` ist entfernt; das ausgelieferte Device-Sync-Skript verwendete
 > schon vorher ausschließlich die eingebettete Mission.
 >
@@ -457,7 +457,7 @@ MECM ist der Single Point of Truth für das Lebensende eines Geräts. Die WebApp
 räumt in MECM **nicht** automatisch auf (bewusste Entscheidung, keine
 Verwaltungssuite). Vorgehen:
 
-1. VM im Portal löschen (entfernt DB-Eintrag, Interfaces, Paket-Verknüpfungen
+1. VM im Portal löschen (entfernt DB-Eintrag, Netzwerkkarten, Paket-Verknüpfungen
    und Status-Historie automatisch).
 2. In der MECM-Konsole das Device-Objekt löschen
    (`Assets and Compliance → Devices`).
@@ -468,16 +468,16 @@ Wird Schritt 2 vergessen, entsteht beim Neuanlegen einer VM mit gleichem Namen
 und neuer MAC ein MAC-Konflikt, den der Device-Sync im Log meldet.
 
 
-## Rückkanal & Heartbeats
+## Rückkanal und Lebenszeichen
 
 Der Endpoint `mecm_report.php` nimmt POST-Meldungen entgegen (JSON). Der optionale
 Header `X-VirtuSphere-Token` gilt für die Server-Aufgaben (`action=heartbeat`,
 `action=reportRun`, `action=reportDeviceCauses` und
 `action=reportUnownedMemberships`) und wird nur geprüft, wenn im Portal unter Einstellungen ein
 Token generiert wurde. `action=reportPhase` (Clients) authentifiziert ausschließlich
-über IP-Allowlist bzw. bekannte MAC und braucht nie einen Token.
+über IP-Freigaben bzw. bekannte MAC und braucht nie einen Token.
 
-### Heartbeat (MECM-Server, IP muss freigeschaltet sein)
+### Lebenszeichen (MECM-Server, IP muss in den IP-Freigaben stehen)
 
 ```powershell
 try {
@@ -491,13 +491,13 @@ try {
 
 Gültige `source`-Werte: `device-sync`, `packages-sync`, `autoimporter`.
 Antworten: `200 {"success":true,...}`, `400` bei ungültiger Quelle/Intervall,
-`403` wenn die Absender-IP nicht freigeschaltet ist (Portal → Einstellungen →
+`403` wenn die Absender-IP nicht freigegeben ist (Portal → Einstellungen →
 Machine-API → IP-Freigaben), `401` bei falschem Token.
 
-Die aktuellen Skripte senden statt eines Heartbeats einen **Ergebnisbericht**
-(`action=reportRun`, additiv; siehe „MECM-Server: Installation & Aufgabenplanung").
+Die aktuellen Skripte senden statt eines Lebenszeichens einen **Ergebnisbericht**
+(`action=reportRun`, additiv; siehe „MECM-Server: Installation und Aufgabenplanung“).
 Die Common-Funktion `Send-VsHeartbeat` ist entfernt, weil kein Skript sie mehr
-aufruft; es gibt keinen Heartbeat je Scan mehr, nur noch den Ergebnisbericht.
+aufruft; es gibt kein Lebenszeichen je Scan mehr, nur noch den Ergebnisbericht.
 `heartbeat` bleibt für Alt-Skripte kompatibel, erscheint im Portal dann aber gelb
 als „Alte Skriptversion: Ergebnis nicht bestätigt".
 
@@ -545,7 +545,7 @@ Phasen: `getinfo`, `hostname`, `staticip`, `disks`; Events: `started`,
 `finished`, `failed`. Empfehlung: `started` **vor** riskanten Aktionen senden
 (z. B. vor der IP-Umstellung), `finished` danach best effort; bleibt es aus,
 zeigt das Portal nach 15 Minuten „ausgeführt, Bestätigung ausstehend" (kein
-Erfolgs- oder Fehlernachweis). Schutzmechanismen: 8-KB-Body-Limit (413), Dedupe identischer
+Erfolgs- oder Fehlerbeleg). Schutzmechanismen: 8-KB-Body-Limit (413), Dedupe identischer
 Meldungen < 60 s, 300 Events/Tag pro VM (429), Aufbewahrung 30 Tage.
 
 ### Client-Ready-ACK (Windows-Client, verbindlich und idempotent)
@@ -589,12 +589,12 @@ rein anzeigend und best effort bleiben.
 - Abgewiesene Machine-API-Zugriffe erscheinen als historische Ereignisse im
   benannten Zeitfenster. Die Anzeige nennt die vollständige Zahl verschiedener
   IPs, eine begrenzte Liste und ausgelassene Einträge. Sie ordnet eine IP ohne
-  weitere positive Evidenz weder MECM noch Ansible zu und behauptet nach einer
+  weitere positive Belege weder MECM noch Ansible zu und behauptet nach einer
   späteren Erholung keine aktuelle Blockade.
 - **VM bearbeiten**: Abschnitt „Client-Phasen" mit den vier Phasen und den
   letzten 20 Roh-Ereignissen.
-- MECM-relevante Audit-Einträge stehen im Log unter der Kategorie
-  „MECM-Integration" (nur Admins); Heartbeats und Phase-Events werden dort
+- MECM-relevante Audit-Einträge stehen im Protokoll unter der Kategorie
+  „MECM-Integration" (nur Administratoren); Lebenszeichen und Phase-Events werden dort
   bewusst nicht dupliziert.
 
 ### Registry-Konvention (MECM-Server, vom Installer geschrieben)
@@ -644,7 +644,7 @@ liegt dort im Klartext (die SYSTEM-Tasks brauchen ihn zur Laufzeit), ist durch d
 ACL aber nicht mehr für normale Benutzer lesbar. Serverseitig speichert die WebApp
 nur den SHA-256-Hash. Den Token nicht als `-ReportToken`-Kommandozeilenargument
 übergeben (in History und Prozessliste sichtbar): den Installer ohne dieses Argument
-starten, dann fragt er ihn verdeckt ab. Der Token betrifft nur die Server-Heartbeats;
+starten, dann fragt er ihn verdeckt ab. Der Token betrifft nur die Server-Lebenszeichen;
 die Client-Phasen-Skripte senden keinen Token (Auth per bekannter MAC), daher muss auf
 den ausgerollten VMs kein `ReportToken` provisioniert werden.
 
@@ -656,13 +656,13 @@ zugehörige Freigabe müssen daher schreibgeschützt für normale Benutzer sein
 (nur `SYSTEM`/`Administratoren` schreibend), sonst ist beliebige Codeausführung als
 `SYSTEM` möglich. Der Installer warnt, falls der Ordner für Benutzer beschreibbar ist.
 
-## Überwachung & Wartungs-Worker
+## Überwachung und Wartungsdienst
 
 Der Datenfluss läuft ausschließlich in einer Richtung: **MECM → Portal**. Die vier
 SYSTEM-Aufgaben auf dem MECM-Server melden ihren Zustand per HTTP-POST an
 `mecm_report.php`; das Portal selbst baut **keine** ausgehende Verbindung zum
 MECM-Server auf. Einen TCP-Check auf Port 445 gibt es bewusst nicht (ADR-0018,
-Amendment 2026-07-23): Eine offene TCP-Verbindung beweist keine MECM-Anmeldung,
+Amendment 2026-07-23): Eine offene TCP-Verbindung belegt keine MECM-Anmeldung,
 WMI, Aufgabenplanung oder Katalog-Synchronisation. Den Zustand meldet die
 vierte Aufgabe „VirtuSphere MECM Site Health", die den offiziellen
 Site-Zustand aus `SMS_SummarizerSiteStatus` meldet.
@@ -671,19 +671,19 @@ Der Compose-Service `maintenance-worker` (Container
 `virtusphere-v2-webapp-maintenance-worker-1`) läuft dauerhaft neben dem
 Deploy-Worker und erledigt:
 
-1. **Eigen-Heartbeat** (alle 60 s): erscheint im Systemstatus unter
+1. **Eigen-Lebenszeichen** (alle 60 s): erscheint im Systemstatus unter
    „Interne Dienste" als „Wartungsdienst (Portal)". Fehlt er, läuft der
    Container nicht. Sein Zustand verändert den MECM-Gesamtzustand nicht.
 2. **Aufräumjobs** (stündlich): Client-Events älter als 30 Tage,
    Sicherheits-Protokolle (Anmeldung, Benutzer, Zugangsdaten) älter als 365 Tage,
-   übrige Portal-Logs älter als 90 Tage, Anmeldeversuchs-Zähler älter als 7 Tage
+   übrige Portal-Protokolle älter als 90 Tage, Anmeldeversuchs-Zähler älter als 7 Tage
    (gestaffelt nach Kategorie, siehe ADR-0026). Die Bereinigung läuft auch ohne
    Traffic.
 3. **Zustandswechsel-Audits**: die MECM-Quellen schreiben nur Übergänge von/nach
    problematisch in „MECM-Integration" (OK → Warnung/Fehler/Fehlt und zurück,
    Site healthy → warning/critical/unknown und zurück, sowie einmalig der Wechsel
-   eines Reporters von Legacy auf V2). Der Maintenance-Worker schreibt seine
-   eigenen Übergänge unter „System". Einzelne Läufe, Heartbeats und vollständige
+   eines Reporters von Legacy auf V2). Der Wartungsdienst schreibt seine
+   eigenen Übergänge unter „System". Einzelne Läufe, Lebenszeichen und vollständige
    SMS-Provider-Antworten werden bewusst nicht protokolliert.
 
 Der Wartungsdienst führt keine MECM-Erreichbarkeitsprobe mehr aus und hat kein
@@ -700,7 +700,7 @@ der Sync-Aufgaben) und der MECM-Site-Status sind getrennt zu lesen.
 | Integration grün, Site-Status rot „Kritisch“ | Datenfluss ok, MECM meldet Status 2 und ein Kernteil, ein nicht eingeordneter Teil oder eine unvollständige Liste ist betroffen | MECM-Konsole → Monitoring → System Status; das ist ein MECM-Problem, kein VirtuSphere-Problem |
 | Site-Status grau (unbekannt) | Providerfehler (nicht erreichbar oder Zugriff verweigert), **nicht** „MECM kritisch" | Providername und SYSTEM-Berechtigung prüfen (Remote-Provider siehe unten); ein „nicht erreichbar" nach MECM-Reboot löst sich von selbst |
 | Sync-Zeile gelb „Ergebnis: Warnung" | Lauf mit partiellem Fehler (ungültige MAC, fehlende Collection, 409-Schutzschwelle) | Detailtext der Zeile und MECM-Log lesen |
-| Sync-Zeile gelb „Alte Skriptversion: Ergebnis nicht bestätigt" | Alt-Skript sendet nur Heartbeats, kein Ergebnis | Installer/Skripte aktualisieren |
+| Sync-Zeile gelb „Alte Skriptversion: Ergebnis nicht bestätigt" | Alt-Skript sendet nur Lebenszeichen, kein Ergebnis | Installer/Skripte aktualisieren |
 | Wartungsdienst rot | interner Dienst steht | `docker compose ps` auf dem Ubuntu-Host, dann `docker compose up -d maintenance-worker` |
 
 **Dienst neustarten** (Ubuntu-Host, Repo-Verzeichnis):
@@ -731,7 +731,7 @@ Portal-Sollwert (vm_hostname)
 
 1. `vm_hostname` im Portal korrigieren.
 2. Altes Gerät in der MECM-Konsole löschen (VirtuSphere löscht dort nie).
-3. Bei neu erzeugter VM zuerst die neue PXE-MAC jobgebunden importieren lassen.
+3. Bei neu erzeugter VM zuerst die neue PXE-MAC auftragsgebunden importieren lassen.
 4. „MECM-ID zurücksetzen" ausführen.
 
 Der Reset ist der **einzige** Aktivierungspunkt. Kein Bereitstellungsmodus,
@@ -763,30 +763,30 @@ eine andere VM bekommt den alten erst im Reset-Commit.
 
 Was im Portal angelegt wird, muss später in MECM/Windows 1:1 funktionieren:
 
-- **Hostname (`vm_hostname`)**: Windows-Computername: höchstens 15 Zeichen,
+- **Hostname (`vm_hostname`)**: Windows-Hostname: höchstens 15 Zeichen,
   nur Buchstaben/Zahlen/Bindestriche im Inneren, keine Punkte. Grund: Der
-  Client kürzt und bereinigt beim Deploy stillschweigend; alles Laxere würde
+  Client kürzt und bereinigt bei der Bereitstellung stillschweigend; alles Laxere würde
   vom eingegebenen Namen abweichen. Bestands-VMs mit Alt-Hostnamen bleiben
   editierbar (Warnhinweis am Feld zeigt den Namen, den der Client erzeugen
   würde); erst eine Änderung muss die Regel erfüllen.
 - **VM-Name (`vm_name`)**: der VM-Name in ESXi, global eindeutig über alle
   normalen Missionen hinweg. Das ist eine Portal-/ESXi-Namenspolitik und
   **nicht** der MECM-Gerätename: MECM importiert den
-  Rollout-Snapshot des Windows-Hostnamens. Templates dürfen Namen doppeln;
-  beim Klonen eines Templates werden Kollisionen vorab als Liste gemeldet.
+  Rollout-Snapshot des Windows-Hostnamens. Vorlagen dürfen Namen doppeln;
+  beim Klonen einer Vorlage werden Kollisionen vorab als Liste gemeldet.
 - **Missionsname**: ist gleichzeitig der MECM-Collection-Name. Sobald VMs der
   Mission in MECM übermittelt/registriert sind, ist der Name gesperrt.
 - **MAC-Adressen**: kanonisches Format `AA:BB:CC:DD:EE:FF` (Großbuchstaben,
   Doppelpunkte). Lookups akzeptieren alle üblichen Schreibweisen; der
   Ansible-Import lehnt Dubletten (gleiche MAC an anderer VM) und mehrdeutige
-  Ziele (zwei NICs derselben VM mit demselben exakten Portgruppennamen) mit
+  Ziele (zwei Netzwerkkarten derselben VM mit demselben exakten Portgruppennamen) mit
   klarer Fehlermeldung ab. Portgruppennamen sind case-sensitive; die PXE-MAC
   stammt nur von der exakt passenden WDS-Portgruppe der Mission.
-  Eine fehlerhafte NIC verwirft alle MAC-Schreibplaene dieser VM, nicht aber
+  Eine fehlerhafte Netzwerkkarte verwirft alle MAC-Schreibplaene dieser VM, nicht aber
   vollstaendig valide VMs desselben Callbacks. Die alten Diagnosefelder
   `duplicate_macs`/`unmatched_interfaces` bleiben erhalten; Resultat V2 nennt
-  pro erwarteter VM Outcome, Updatezahl, WDS-Evidenz, feste Fehlercodes und den
-  semantischen Callback-Fingerprint.
+  pro erwarteter VM Outcome, Updatezahl, WDS-Belege, feste Fehlercodes und den
+  semantischen Callback-Fingerabdruck.
 
 ## Paket-Lebenszyklus
 
@@ -803,7 +803,7 @@ Lebenszyklus eines Katalogeintrags:
    eine neue Version um** (AV-R08): Die neue Version würde ihr
    `install.ps1` auf einem eingerichteten System erneut ausführen und
    überschreiben, was danach von Hand eingestellt wurde. Der Rückzug einer
-   Version, die noch VMs zugewiesen ist, steht im Log (Kategorie
+   Version, die noch VMs zugewiesen ist, steht im Protokoll (Kategorie
    „MECM-Integration“, „Zurückgezogene Paketversion weiter zugewiesen“) mit der
    Anzahl der VMs und Vorlagen-VMs und der höheren aktiven Version. Taucht der
    Name wieder auf, wird er automatisch reaktiviert.
@@ -814,7 +814,7 @@ Lebenszyklus eines Katalogeintrags:
 
 **Neue Version für eine VM:** Der VM-Editor zeigt „Update verfügbar“, sobald
 eine echt höhere Version desselben Pakets aktiv ist, auch solange die alte noch
-aktiv ist. Der Admin setzt den Haken auf die neue Version, entfernt den alten
+aktiv ist. Der Administrator setzt den Haken auf die neue Version, entfernt den alten
 und speichert. Eine bereits registrierte VM geht beim Speichern automatisch an
 MECM (AV-R12), auch mit Änderungen, die MECM aus früheren Bearbeitungen noch
 fehlen. Weicht ihr Betriebssystem von dem ab, das MECM hält, fragt der
@@ -837,13 +837,13 @@ Paket-Sync fallen.
 **Schutzschwelle:** Würde ein einzelner Sync mehr als X % (Standard 30 %,
 Portal → Einstellungen → Tab „Kataloge und Inventar") der aktiven Pakete zurückziehen (typisch bei
 WMI-Lesefehlern oder falschem Collections-Ordner), wird er mit HTTP 409
-abgelehnt und im Log vermerkt. Der Sync wiederholt sich dann sichtbar, statt
+abgelehnt und im Protokoll vermerkt. Der Sync wiederholt sich dann sichtbar, statt
 still den Katalog zu leeren. Ein Versionswechsel zählt nicht mit (AV-R14):
 Verschwindet eine Paketversion, weil derselbe Sync eine höhere Version desselben
 Basisnamens meldet, ist das kein Katalogausfall. Task Sequences (`deploy_os`)
 haben denselben Schutz, aber ohne diese Ausnahme. Der Betriebssystem-Katalog wird wie die Paketliste ausschließlich aus
-MECM gespeist; die Portalseite „Betriebssysteme" bietet nur Anzeige und ein
-Admin-Löschen als self-healende Aufräum-Aktion (existiert die Task Sequence noch
+MECM gespeist; die Portalseite „Betriebssysteme" bietet nur Anzeige und das
+Löschen durch Administratoren als self-healende Aufräum-Aktion (existiert die Task Sequence noch
 in MECM, legt der nächste Sync den Eintrag wieder an), aber kein Anlegen oder
 Bearbeiten mehr (ADR-0020).
 
@@ -889,7 +889,7 @@ Loopback-Fixture in `VirtuSphere.JsonTransport.Tests.ps1` die tatsächlich
 übertragenen Bytes unter Windows PowerShell 5.1 und PowerShell 7 direkt hinter
 dem HTTP-Header. Fehlerdiagnosen verwenden zuerst den bereits in
 `ErrorRecord.ErrorDetails.Message` vorhandenen Antworttext und lesen den Stream
-nur als Rückfall; extrahierter Text ist begrenzt und wird anschließend vom
+nur als Ausweichweg; extrahierter Text ist begrenzt und wird anschließend vom
 Logger redigiert.
 
 Bei HTTPS bleibt ein leerer Fingerabdruck normale PKI-Prüfung. Ein gesetzter
@@ -917,7 +917,7 @@ vier Aufgaben werden vor dem Integercast auf den Reportvertrag begrenzt; das
 Intervall bezeichnet den Schlafabstand zusätzlich zur Laufzeit und keine exakte
 Wanduhrkadenz.
 
-## MECM-Server: Installation & Aufgabenplanung
+## MECM-Server: Installation und Aufgabenplanung
 
 Die vier Server-Skripte liegen versioniert unter `Powershell-MECM/mecm/` und
 teilen sich `VirtuSphere-Common.ps1` (Konfiguration, Logging, Ergebnisberichte,
@@ -940,10 +940,10 @@ Die Abläufe der vier Aufgaben zeigen die Diagramme in [MECM-Serveraufgaben: Abl
 
 Wichtige Härtungen gegenüber den Altskripten:
 
-- **Konfiguration nur aus der Registry** `HKLM:\SOFTWARE\VirtuSphere\MECM` –
+- **Konfiguration nur aus der Registry** `HKLM:\SOFTWARE\VirtuSphere\MECM`:
   keine IPs, DNS-Namen, UNC-Pfade oder Site-Codes im Code.
 - **Kein Laufzeitlimit** für die Aufgaben (`ExecutionTimeLimit=PT0S`) plus
-  Auto-Neustart – das Standard-72h-Limit hätte die Endlosschleifen sonst
+  Auto-Neustart: Das Standard-72h-Limit hätte die Endlosschleifen sonst
   regelmäßig beendet.
 - **Zwei Trigger statt einem.** Mit `AtStartup` allein war eine Aufgabe nach
   ihren drei Neustartversuchen bis zum nächsten Reboot tot, und ein MECM-Server
@@ -989,7 +989,7 @@ Wichtige Härtungen gegenüber den Altskripten:
 - **Alt-Versionen im Autoimporter:** Der normale Importlauf erkennt bei
   `removeOldVersion` nur exakte `^Name-<Version>$`-Kandidaten und entfernt sie
   nach belegtem, unmittelbar revalidiertem Ersatz automatisch.
-  Name und Ordner sind kein Eigentums-, Referenz- oder Ersatznachweis;
+  Name und Ordner sind kein Eigentums-, Referenz- oder Ersatzbeleg;
   entfernt wird nur, was der Plan unter „Altversionen und automatische sichere
   Bereinigung“ belegt. Ein gesperrter Plan bleibt als offener Punkt
   `package_cleanup_failed` sichtbar, der Dateistand wird trotzdem gemerkt. `config.json` ohne
@@ -1002,8 +1002,8 @@ Wichtige Härtungen gegenüber den Altskripten:
 - Die drei Sync-Aufgaben senden je Lauf einen **Ergebnisbericht** (`started`
   vor der Arbeit, `completed` mit `ok`/`warning`/`fail`/`unknown` im `finally`);
   die Site-Health-Aufgabe meldet nur `completed`. Eine stark überfällige Meldung
-  wird im *Systemstatus* stale/rot, beweist aber allein keinen gestoppten Prozess.
-  Das lokale Tageslog zeigt den Fortschritt. Ein Alt-Skript, das nur Heartbeats
+  wird im *Systemstatus* stale/rot, belegt aber allein keinen gestoppten Prozess.
+  Das lokale Tageslog zeigt den Fortschritt. Ein Alt-Skript, das nur Lebenszeichen
   sendet, erscheint gelb als „Alte Skriptversion: Ergebnis nicht bestätigt".
 
 **Task neu starten** (MECM-Server): Zuerst den Task beenden, dann starten. Ein
@@ -1077,7 +1077,7 @@ vollständig ist und jeder kritische Teil unterstützend ist; sonst „Kritisch�
 | Komponente | `SMS_AD_SYSTEM_DISCOVERY_AGENT`, `SMS_AD_USER_DISCOVERY_AGENT`, `SMS_AD_SECURITY_GROUP_DISCOVERY_AGENT`, `SMS_AD_FOREST_DISCOVERY_MANAGER`, `SMS_NETWORK_DISCOVERY` | unterstützend | Erkennung neuer Objekte; bestehende Clients laufen weiter | [L-LOG] |
 | Komponente | `SMS_SERVICE_CONNECTOR`, `SMS_CLOUDCONNECTION`, `SMS_DMP_DOWNLOADER`, `SMS_DMP_UPLOADER`, `SMS_CLOUD_PROXYCONNECTOR` | unterstützend | Dienstverbindungspunkt, Clouddienste, Cloudgateway; im Air-Gap erwartbar gestört, wird gezeigt, nicht unterdrückt | [L-LOG], [KB-WSFB] |
 | Komponente | `SMS_WSUS_SYNC_MANAGER`, `SMS_WSUS_CONTROL_MANAGER`, `SMS_WSUS_CONFIGURATION_MANAGER`, `SMS_SRS_REPORTING_POINT`, `SMS_FALLBACK_STATUS_POINT`, `SMS_ENDPOINT_PROTECTION_MANAGER`, `SMS_SOFTWARE_METERING_PROCESSOR`, `SMS_INVENTORY_DATA_LOADER` | unterstützend | Softwareupdates, Berichte, Fallbackstatus, Endpoint Protection, Softwaremessung, Inventur | [L-LOG] |
-| Komponente | `SMS_SITE_BACKUP`, `SMS_SITE_VSS_WRITER`, `SMS_COMPONENT_STATUS_SUMMARIZER`, `SMS_SITE_SYSTEM_STATUS_SUMMARIZER` | unterstützend | Sicherung und Statuszusammenfassung; der Betrieb läuft weiter | [L-LOG], [L-STATUS] |
+| Komponente | `SMS_SITE_BACKUP`, `SMS_SITE_VSS_WRITER`, `SMS_COMPONENT_STATUS_SUMMARIZER`, `SMS_SITE_SYSTEM_STATUS_SUMMARIZER` | unterstützend | Backup und Statuszusammenfassung; der Betrieb läuft weiter | [L-LOG], [L-STATUS] |
 
 Nicht eingeordnet bleiben unter anderem `SMS Site System` und
 `SMS Component Server` (Basisrollen jedes Standortsystems, Zweck nicht belegt).
@@ -1133,7 +1133,7 @@ als Diagnoseheader mitgesendet; sie ist kein Authentisierungsmerkmal.
 > `client_getInfos → client_hostname → client_VMDisksOnline → client_staticip`
 > als Vertrag definiert; die Einstiegsskripte wurden entsprechend umbenannt.
 > Der mutierende Clientinstaller stoppt vor Content- und MECM-Änderungen, bis
-> der geordnete Cutover (MC03) umgesetzt ist; der Read-only-Preflight (MC02)
+> der geordnete Cutover (MC03) umgesetzt ist; die Read-only-Vorprüfung (MC02)
 > liefert für alle vier Prüfungen echte Befunde. Die nachfolgende
 > Beschreibung dokumentiert den Betrieb ohne Cutover, nicht eine Freigabe zur
 > Anwendung des neuen Graphen. `client_getinfo`/`client_getinfo_2.1` werden
@@ -1171,26 +1171,26 @@ Kernpunkte:
   `Tentative` wird begrenzt abgewartet, `Duplicate` und `Invalid` scheitern.
   Eine lokal bestätigte IP-Konfiguration behauptet nicht, dass das Portal aus
   dem neuen Netz erreichbar ist; die terminale Phasenmeldung bleibt best effort.
-- **Diskvertrag (disks):** Neue Offline-RAW-Platten erhalten vor dem ersten
+- **Diskvertrag (disks):** Neue Offline-RAW-Datenträger erhalten vor dem ersten
   Storage-Write ein versioniertes Eigentumsjournal unter
   `HKLM:\SOFTWARE\VirtuSphere\VMDiskManagement\Operations`. Die stabile
   Identität ist `UniqueId`, ersatzweise nur Seriennummer plus LocationPath plus
-  Größe; die Disknummer ist kein Eigentumsbeweis. Ein Retry löst jede offene
+  Größe; die Disknummer ist kein Eigentumsbeleg. Ein Retry löst jede offene
   Operation vor allen Writes eindeutig gegen das vollständige Inventar auf und
   setzt sie auch nach Online/Initialize/Partition/Format oder einer geänderten
   Disknummer fort. Tatsächliche Disk-, Partition- und Volumezustände werden
-  jeweils nachgelesen. Unbekannte online-RAW-Platten, fremde Partitionen,
+  jeweils nachgelesen. Unbekannte online-RAW-Datenträger, fremde Partitionen,
   Identitäts-/Größenkonflikte, Boot/System, Read-only, Cluster und Größe 0 sind
-  manuelle Blocker und werden nicht formatiert. Vorhandene GPT-/MBR-Datenplatten
+  manuelle Blocker und werden nicht formatiert. Vorhandene GPT-/MBR-Datenträger
   werden nur online geschaltet. `optional: no disk work required` bedeutet
-  ausschließlich, dass keine Zusatzplatte und keine offene eigene Operation
+  ausschließlich, dass kein zusätzlicher Datenträger und keine offene eigene Operation
   vorhanden ist und das Windows-Laufwerk nicht umbenannt wurde; dahinter steht
   das Token `system=kept` oder `system=skip:<Grund>`.
-- **Bezeichnung des Windows-Laufwerks (DN2):** Nach den Datenplatten setzt die
-  Phase einen eigenen Namen der Systemplatte (`label_custom` in
+- **Bezeichnung des Windows-Laufwerks (DN2):** Nach den Datenträgern für Daten setzt die
+  Phase einen eigenen Namen des Systemdatenträgers (`label_custom` in
   `getDeviceInfos`) als Bezeichnung des Volumes auf `%SystemDrive%`, nur auf der
   Boot-Partition der einen Bootplatte, nur bei Abweichung und mit Nachlesen. Sie
-  merkt sich die Rolloutrevision als Wert `SystemVolumeLabelRevision` am
+  merkt sich die Rollout-Revision als Wert `SystemVolumeLabelRevision` am
   Schlüssel `VMDiskManagement` (kein Journaleintrag unter `Operations`) und fasst
   das Laufwerk in derselben Revision nicht wieder an. Fehlt `label_custom`
   (älteres Portal), bleibt die Bezeichnung der Task Sequence. Ein Fehlschlag ist
@@ -1202,7 +1202,7 @@ Kernpunkte:
   Geschwisterverzeichnis und aktiviert sie mit einem atomaren Verzeichnis-Swap.
   Scheitert die Aktivierung, wird der vollständige Altstand zurückgerollt. Fehlt
   das Loggingmodul oder ist seine Vertragsversion falsch, beginnt die
-  Clientphase nicht mit einem halben Paket.
+  Client-Phase nicht mit einem halben Paket.
 
 **Disk-Recovery:** Bei einer fehlgeschlagenen `disks`-Phase zuerst die
 Tageslogzeile und anschließend die Unterschlüssel unter
@@ -1210,8 +1210,8 @@ Tageslogzeile und anschließend die Unterschlüssel unter
 bestätigten Schritt; maßgeblich bleibt die vom Skript nachgelesene reale
 Disk-/Partitions-/Volumeansicht. Ist genau dieselbe stabile Identität mit
 unveränderter Größe vorhanden, darf derselbe MECM-Anwendungslauf die Operation
-wiederaufnehmen. Fehlt sie, ist sie mehrfach vorhanden, enthält die Platte
-fremde Partitionen oder ist nur eine unbekannte online-RAW-Platte sichtbar,
+wiederaufnehmen. Fehlt sie, ist sie mehrfach vorhanden, enthält der Datenträger
+fremde Partitionen oder ist nur ein unbekannter online-RAW-Datenträger sichtbar,
 bleibt der Lauf rot und erfordert eine menschliche Storageentscheidung. Journal-
 Unterschlüssel nicht löschen, um eine Formatierung zu erzwingen.
 
@@ -1230,10 +1230,10 @@ eigener, später freizugebender Auftrag.
 
 1. **Bericht:** `.\retire-VirtuSphere-LegacyGetInfo.ps1` ohne Parameter ändert
    nichts. Er zeigt je Altanwendung Retired-Status, Deployments (davon aktiv),
-   abhängige Deployment Types und Tasksequenzen, Supersedence,
+   abhängige Deployment Types und Task Sequences, Supersedence,
    Application-Group-Mitgliedschaft, Geräte mit installierter Anwendung,
    verteilte Dateien, Skriptversion und ob die Detection `SetupState` liest.
-   Dazu kommen der Nachweis der neuen Kette und die Plan-ID.
+   Dazu kommen der Beleg der neuen Kette und die Plan-ID.
 2. **Stufe `DisableDeployments`:** nur nötig, wenn eine Altanwendung ein aktives
    Deployment hat. Bereit erst, wenn die neue Kette nachweislich läuft:
    `client_getInfos` und `client_staticip` tragen den Projektmarker,
@@ -1244,12 +1244,12 @@ eigener, später freizugebender Auftrag.
    Zielcollection **Clientbenachrichtigung → Computerrichtlinie herunterladen**
    auslösen und auf repräsentativen Clients in `PolicyAgent.log` und
    `AppDiscovery.log` prüfen, dass die alte Zuweisung weg ist. Eine Wartezeit
-   allein ist kein Nachweis.
+   allein ist kein Beleg.
 3. **Stufe `Retire`:** neuen Bericht erstellen (die Plan-ID ändert sich nach
    jeder Änderung) und `-Stage Retire -Apply -PlanId <Plan-ID>` ausführen; hatte
    die Anwendung Deployments, zusätzlich `-ConfirmPolicyConvergence`. Retire
    bleibt blockiert, solange ein aktives Deployment, eine abhängige Anwendung
-   (zum Beispiel `client_hostname` im alten Graphen), eine Tasksequenz, eine
+   (zum Beispiel `client_hostname` im alten Graphen), eine Task Sequence, eine
    Supersedence oder eine Application Group auf die Altanwendung zeigt. Eine
    ungenutzte Altanwendung ist sofort bereit, auch vor dem Cutover.
 
@@ -1313,7 +1313,7 @@ legt kein Laufwerk an.
 
 ### Client-Preflight (MC02, nur lesend)
 
-`install-VirtuSphere-Clients.ps1` beginnt jeden Lauf mit dem Preflight aus
+`install-VirtuSphere-Clients.ps1` beginnt jeden Lauf mit der Vorprüfung aus
 `mecm\VirtuSphere-ClientPreflight.ps1`; mit `-ValidateOnly` endet er danach.
 Der Bericht erscheint als JSON auf der Konsole (Schemaversion 2). Seit dem
 15.10.2026 beantwortet er vier Fragen mit Standortdaten statt mit pauschalen
@@ -1332,7 +1332,7 @@ der Provider kein Feld (siehe Deployment-Policy).
 |---|---|---|
 | `source_mapping` | `ContentShare` muss diesen Rechner nennen (NetBIOS- oder FQDN-Name, Groß-/Kleinschreibung egal). Die Freigabe aus `Get-SmbShare` ergibt mit dem Restpfad den lokalen Pfad, der genau `PackagesBase` sein muss. Dazu der Quellmarker, auf beiden Wegen gleich zurückgelesen. | `pass` nur mit allen drei Belegen. Freigabe fehlt oder führt woandershin: `fail`. Fremder Host, nicht lesbare Freigaben oder unbestätigter Marker: `unknown`. |
 | `rbac_scope` | Die `SMS_Admin`-Zeilen des Aufrufers über die eigene SID und alle Gruppen-SIDs. `Categories` und `Permissions` sind Lazy-Felder und werden je Zeile nachgeladen. Bereiche der Zielanwendungen aus `SMS_SecuredCategoryMembership`, die Limiting-Kette jeder Zielsammlung aus `SMS_Collection`. | Eine Anwendung ist abgedeckt, wenn der Aufrufer den Bereich `All` oder einen ihrer Bereiche hält. Eine Sammlung ist abgedeckt, wenn er sie oder eine Sammlung ihrer Limiting-Kette hält. Bereiche der Site außerhalb seiner Sicht: `warn`. Nur wenn er jeden Bereich sieht, belegt eine nicht sichtbare verwaltete Anwendung ihr Fehlen (`application_absent`); sonst bleibt es `application_absence_unverified`. |
-| `references` | Siteweit `SMS_AppDependenceRelation` über alle Revisionen der Zielanwendungen, auch abgelaufene, dazu `SMS_TaskSequenceAppReferencesInfo`, die Definitionen aller Application Groups und `SMS_CIRelation` auf Anwendungen und Deployment Types der Zielanwendungen (nach Schlüssel abgefragt, nicht die ganze Klasse). Die Gegenseite löst `SMS_Application`, `SMS_DeploymentType` oder `SMS_ApplicationGroup` per CI_ID auf. | Kante innerhalb der Clientkette: `pass`. Abgelaufene Revision, die noch verweist: `warn`. Aktuelle fremde Anwendung, Tasksequenz oder Application Group: `fail`. Nicht auflösbares CI: `unknown`. Der Relationstyp aus `SMS_CIRelation` steht als Zahl im Grund und wird nicht gedeutet. |
+| `references` | Siteweit `SMS_AppDependenceRelation` über alle Revisionen der Zielanwendungen, auch abgelaufene, dazu `SMS_TaskSequenceAppReferencesInfo`, die Definitionen aller Application Groups und `SMS_CIRelation` auf Anwendungen und Deployment Types der Zielanwendungen (nach Schlüssel abgefragt, nicht die ganze Klasse). Die Gegenseite löst `SMS_Application`, `SMS_DeploymentType` oder `SMS_ApplicationGroup` per CI_ID auf. | Kante innerhalb der Clientkette: `pass`. Abgelaufene Revision, die noch verweist: `warn`. Aktuelle fremde Anwendung, Task Sequence oder Application Group: `fail`. Nicht auflösbares CI: `unknown`. Der Relationstyp aus `SMS_CIRelation` steht als Zahl im Grund und wird nicht gedeutet. |
 | `deployment_policy` | `SMS_ApplicationAssignment` der Phasen, auch versionierter Kopien einer Phase auf denselben Sammlungen, die Wartungsfenster aus `SMS_CollectionSettings.ServiceWindows` (Lazy-Feld) und die Maximum Runtime aus dem Deployment-Type-Manifest. | Siehe nächster Absatz. |
 
 **Deployment-Policy nach Q1, Variante A (Entscheidung vom 15.10.2026).** Das vom
@@ -1371,7 +1371,7 @@ Den regulären Ablauf jeder Aufgabe zeigt [MECM-Serveraufgaben: Abläufe](mecm-s
 
 Alle Fälle schreiben ins Tageslog (`%ProgramFiles%\VirtuSphere\Logs\<datum>_<komponente>.log`),
 sofern nicht anders vermerkt. „Still" heißt: bewusst ohne Log-Eintrag, um Spam
-im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Heartbeat/Portal).
+im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Lebenszeichen/Portal).
 
 **Alle drei Skripte gemeinsam**
 
@@ -1381,7 +1381,7 @@ im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Heartbeat/Porta
 | WebApp/MECM-Fehler im Durchlauf | Devices und Packages Sync: Backoff 30 s, ab 3 Fehlern in Folge 60 s + Site-Drive-Neuinitialisierung. Autoimporter: immer 60 s und sofortige Neuinitialisierung, der nächste Lauf scannt voll | ERROR je Versuch |
 | Berichts-Zustellung scheitert | Lauf läuft weiter (der Bericht bricht ihn nie ab); lokal gedrosselt protokolliert | gedrosselt (WARN); Portal-Ampel wird stale/rot |
 | Registry-Änderung zur Laufzeit | greift erst nach Task-Neustart (Konfig wird beim Start gelesen; Installer-Re-Run startet die Tasks neu) | — |
-| Dateilog selbst nicht schreibbar | Sync läuft weiter (Logging stoppt nie den Prozess); derselbe Fehler warnt pro Prozess und Störung höchstens einmal, eine Erholung genau einmal | lokale PowerShell-Warnung `Log-Sink gestört` / `Log-Sink wieder verfügbar`; kein zusätzlicher Heartbeat, `reportRun` oder Auditeintrag |
+| Dateilog selbst nicht schreibbar | Sync läuft weiter (Logging stoppt nie den Prozess); derselbe Fehler warnt pro Prozess und Störung höchstens einmal, eine Erholung genau einmal | lokale PowerShell-Warnung `Log-Sink gestört` / `Log-Sink wieder verfügbar`; kein zusätzliches Lebenszeichen, `reportRun` oder Auditeintrag |
 
 **Device-Sync**
 
@@ -1394,11 +1394,11 @@ im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Heartbeat/Porta
 | Rolloutname ungültig (`device_name_invalid`) | kein Import; im VM-Editor korrigieren | ERROR |
 | Name mit fremder MAC oder MAC mit fremdem Namen (`mac_conflict`) | nie automatisch ändern; VM **bleibt in der Warteschlange** (ResourceID wird nicht gemeldet). Die MACs eines MECM-Geräts liest der Sync als Liste oder als Text mit mehreren MACs, wie ihn `Get-CMDevice -Fast` liefert (MC-MAC1, 04.11.2026); bis 2026.11.3 fiel ein solcher Text durch, und jede VM, deren Gerät zwei Karten meldet, blockierte hier oder als `resource_mac_conflict`. Vor jedem Löschen in der MECM-Konsole die MACs des gleichnamigen Geräts mit den Karten der VM im Portal vergleichen: Trägt es die PXE-MAC der VM, gehört es zu ihr; nichts löschen, die Serverskripte aktualisieren | ERROR „Identitaet nicht aufloesbar" |
 | Gebundene ResourceID fehlt in MECM (`resource_id_missing`) | blockiert; kein Ersatzdatensatz wird adoptiert. „MECM-ID zurücksetzen" | ERROR |
-| Gebundene ResourceID mit fremder MAC (`resource_mac_conflict`) | blockiert; Handentscheidung. Fremd heißt ab `device-sync/2.1` (MECM-ID1, 15.10.2026): keine der MACs, die das Portal für diese VM kennt; vorher zählte nur die DHCP-Karte. Meldet dieselbe VM in MECM nur noch ihre statische Karte, weil die DHCP-Karte nach dem Betanken abgeschaltet wurde, läuft sie damit durch. Vor jedem Löschen in der MECM-Konsole die MACs des Geräts mit allen Karten der VM im Portal vergleichen; das Log nennt die Portal-MACs. Trägt das Gerät eine davon, ist es die lebende Maschine und kein Altgerät: nicht löschen, nicht zurücksetzen, sondern die Serverskripte aktualisieren (bis 2026.11.3 erkannte der Sync ein Gerät mit zwei Karten nicht, MC-MAC1). Trägt es nur fremde MACs, ist es meist die alte Maschine einer neu erstellten VM: altes Gerät in MECM löschen, dann im Portal „MECM-ID zurücksetzen“. Die VM bleibt in der Warteschlange, die übrigen VMs laufen weiter | ERROR |
+| Gebundene ResourceID mit fremder MAC (`resource_mac_conflict`) | blockiert; Handentscheidung. Fremd heißt ab `device-sync/2.1` (MECM-ID1, 15.10.2026): keine der MACs, die das Portal für diese VM kennt; vorher zählte nur die DHCP-Karte. Meldet dieselbe VM in MECM nur noch ihre statische Karte, weil die DHCP-Karte nach dem Betanken abgeschaltet wurde, läuft sie damit durch. Vor jedem Löschen in der MECM-Konsole die MACs des Geräts mit allen Karten der VM im Portal vergleichen; das Log nennt die Portal-MACs. Trägt das Gerät eine davon, ist es die lebende Maschine und kein Altgerät: nicht löschen, nicht zurücksetzen, sondern die Serverskripte aktualisieren (bis 2026.11.3 erkannte der Sync ein Gerät mit zwei Karten nicht, MC-MAC1). Trägt es nur fremde MACs, ist es meist die alte Maschine einer neu angelegten VM: altes Gerät in MECM löschen, dann im Portal „MECM-ID zurücksetzen“. Die VM bleibt in der Warteschlange, die übrigen VMs laufen weiter | ERROR |
 | Mehrere Treffer nach Name, MAC oder ResourceID (`device_identity_ambiguous`) | blockiert; das Skript wählt bewusst keinen aus | ERROR |
 | Vorgängergerät noch vorhanden (`previous_resource_present`) | blockiert bis zum Löschen in der MECM-Konsole | ERROR |
 | Abweichender **Anzeigename** bei gültiger ResourceID und MAC | **kein Befund**: Windows/Discovery darf umbenennen; kein Reimport, kein Rename, keine Warnung | DEBUG |
-| Rückmeldung mit veralteter Rolloutrevision (`stale_rollout_revision`, HTTP 409) | Portal weist ab; bestätigte Journaleinträge tragen die alte Revision, der nächste Scan klärt sie aus der gelesenen Mitgliedschaft (ohne Nachmeldung der Provenienz) und läuft mit der aktuellen Revision durch | WARN |
+| Rückmeldung mit veralteter Rollout-Revision (`stale_rollout_revision`, HTTP 409) | Portal weist ab; bestätigte Journaleinträge tragen die alte Revision, der nächste Scan klärt sie aus der gelesenen Mitgliedschaft (ohne Nachmeldung der Provenienz) und läuft mit der aktuellen Revision durch | WARN |
 | Import-Race (paralleler Scan) | toleriert; nach dem Import werden Name UND MAC erneut eindeutig gelesen, kein Fehlertext-Parsing und kein `-MergeIfExist` | still |
 | Mehrere Netzwerkkarten auf der WDS-Portgruppe einer VM (`pxe_nic_ambiguous`) | übersprungen; genau eine Karte muss der Portgruppe zugeordnet sein (Portalregel) | WARN |
 | ResourceID fehlt noch (Import noch nicht sichtbar) | Retry im nächsten Scan | WARN |
@@ -1406,15 +1406,15 @@ im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Heartbeat/Porta
 | Zuweisung zu einer Collection scheitert | dito: VM bleibt in der Warteschlange. Der Journaleintrag steht als ungeklärt; der nächste Lauf liest die Mitgliedschaft, klärt ihn und plant neu | ERROR |
 | Eigene Regel nicht mehr zugewiesen (Provenienz, ADR-0034) | wird nur bei erfolgreich gelesenem Live-Bestand entfernt und mit ID, autoritativem Namen und Typ an `reportMembership` gemeldet; Hand-Regeln in MECM sind ohne Provenienzzeile unantastbar | INFO |
 | Entfernen der eigenen Regel scheitert | VM bleibt in der Warteschlange; nächster Lauf konvergiert: Er liest die Mitgliedschaft, klärt den ungeklärten Journaleintrag und plant neu | ERROR |
-| Eigene Regel wurde in MECM von Hand entfernt | Bleibt sie im Portal ausdrücklich gewünscht, stellt der Sync sie unter aktueller Revision wieder her. Bestätigtes Add unter derselben exakten CollectionID erhält die Provenienz; eine ersetzte CollectionID zieht nur den alten Nachweis zurück. Ohne bestätigtes Add bleibt der alte Nachweis zur Klärung erhalten. Ein nicht mehr gewünschtes Ziel wird als `removed` gemeldet. Fremde/manuelle Regeln bleiben unberührt (ADR-0034 Amendment 4, D-01). | INFO/WARN |
+| Eigene Regel wurde in MECM von Hand entfernt | Bleibt sie im Portal ausdrücklich gewünscht, stellt der Sync sie unter aktueller Revision wieder her. Bestätigtes Add unter derselben exakten CollectionID erhält die Provenienz; eine ersetzte CollectionID zieht nur den alten Beleg zurück. Ohne bestätigtes Add bleibt der alte Beleg zur Klärung erhalten. Ein nicht mehr gewünschtes Ziel wird als `removed` gemeldet. Fremde/manuelle Regeln bleiben unberührt (ADR-0034 Amendment 4, D-01). | INFO/WARN |
 | Membership-Abfrage fehlschlägt oder ein Collectionname ist mehrdeutig | VM bleibt in der Warteschlange; keine Membership-Mutation und kein Provenienzrückzug | ERROR |
 | Provenienz-Meldung (`reportMembership`) scheitert | Ein `remote_confirmed`-Journaleintrag bleibt erhalten und wird mit derselben VM-, Revisions-, Resource- und Collectionidentität idempotent wiederholt; die VM bleibt bis zum erfolgreichen Replay in der Warteschlange. | WARN |
 | Altes Journal enthält Add und Remove für dieselbe VM, Revision, ResourceID und CollectionID | Das bestätigte Add erhält die Provenienz; sein ACK entfernt das zusammengehörige Paar atomar aus dem Journal. Ein einzelner Remove braucht vor dem Replay eine erfolgreich gelesene aktuelle Abwesenheit. Bei vorhandener Regel oder unbekanntem Live-Bestand bleibt er `uncertain`, ohne Adoption oder Provenienzlöschung, und wird im nächsten Lauf geklärt. | WARN/ERROR |
 | Journal enthält `intent` oder `uncertain`, passt nicht mehr zu Revision/ResourceID oder erhielt beim Replay 409 oder ein 404 ohne die Antwort `Unknown VM id` | Der Sync klärt den Eintrag im nächsten Lauf selbst aus der gelesenen Mitgliedschaft (ADR-0034 Amendment 9): kein erneuter MECM-Write aus dem Eintrag, keine Adoption, keine Meldung; danach plant der Lauf aus Portal und MECM neu. Gesperrt bleibt die VM nur, solange die Mitgliedschaft nicht lesbar ist (Ursache `membership_query_failed`; Providerfehler beheben, der Lauf wiederholt sich selbst) oder solange bei geänderter ResourceID das alte MECM-Gerät noch besteht und die Regel trägt (Ursache `previous_resource_present`; altes Gerät in der MECM-Konsole löschen). Ist das Journal nicht schreibbar, gilt die nächste Zeile. Die Datei nie nur wegen des Alters löschen. | INFO/WARN „Journaleintrag …“ |
 | VM im Portal gelöscht, Journal hält noch Einträge | Lehnt das Portal einen Replay mit 404 und genau `{"error":"Unknown VM id"}` ab, entfernt der Sync alle Einträge dieser VM, je Eintrag eine Logzeile (ADR-0034 Amendment 10). VMs, die `getDeviceList` nicht mehr liefert, prüft er höchstens einmal je Stunde für höchstens fünf VMs und liest dabei die Mitgliedschaft in MECM (Amendment 11): Ohne Regel in MECM verlässt der Eintrag das Journal. Ein bestätigtes Add meldet er nur, wenn die Regel am Gerät des Eintrags noch besteht; lehnt das Portal es mit 409 ab, klärt er die Einträge ebenfalls aus MECM. Hält MECM die Regel, bleibt der Eintrag mit WARN-Zeile; VirtuSphere entfernt die Regel nie. Handgriff: Zuordnung in der MECM-Konsole prüfen und, wenn sie nicht mehr gebraucht wird, dort entfernen; der nächste Durchgang klärt den Eintrag. Ist MECM nicht lesbar, bleibt alles, der nächste Durchgang liest erneut. | WARN `Journaleintrag entfernt, VM im Portal geloescht …`, `… ohne bestaetigtes Add; kein Replay moeglich …`, INFO `… aus MECM geklaert, keine Regel vorhanden …`, WARN `… bleibt, Regel in MECM vorhanden … Handgriff …` |
 | Journaleintrag geklärt, Regel bleibt ohne Provenienz (`add_present_unowned`) | Die Regel ist in MECM vorhanden, aber nicht als eigene Operation belegt; VirtuSphere beansprucht sie nicht und entfernt sie ohne Übernahme nie. Der VM-Editor zeigt sie nach dem nächsten Sync (Meldung `reportUnownedMemberships`, Token und IP-Freigabe wie `reportRun`) unter „Nicht verwaltete Mitgliedschaften in MECM“. Soll VirtuSphere sie verwalten, dort „Übernehmen“ wählen; ist sie im Portal nicht mehr gewünscht, heißt der Knopf „Übernehmen und entfernen“, und der nächste Sync entfernt die VM aus der Collection (keine Deinstallation). Ohne Übernahme bleibt sie stehen oder wird in der MECM-Konsole von Hand entfernt. Die WARN-Zeile im Device-Sync-Log nennt Operation, Collection und Revision; das Journal liegt als `membership-journal.json` im Ordner der Serverskripte. | WARN |
-| Journal ist voll, nicht schreibbar oder beschädigt | Mutierender Device-Sync blockiert vor dem nächsten MECM-Write. Beschädigte Evidenz bleibt als `membership-journal.json.quarantine.*.json` erhalten und sperrt auch spätere Starts sowie ein ersetztes Hauptjournal. Speicher/ACL reparieren, Evidenz und Logs sichern; Operationen gegen aktuelle Rolloutrevision, ResourceID und exakte CollectionID in MECM und Portal klären. Quarantäne erst nach dokumentierter Ownership-Entscheidung entfernen, niemals lediglich als Neustartmaßnahme. | ERROR |
-| Client-Snapshot nicht veröffentlicht oder ACK ausstehend | `client_getinfo` entfernt zuerst `SetupState`, schreibt einen neuen versionierten Snapshot, liest Identität und Interfaceanzahl nach und veröffentlicht ihn über `ActiveSnapshot`. Folgephasen lesen nur diesen vollständigen Stand. Erst ein bestätigter Client-Ready-ACK setzt `SetupState=complete`; ein Retry erzeugt einen neuen Snapshot und der ACK bleibt idempotent. | ERROR/Phase `failed` |
+| Journal ist voll, nicht schreibbar oder beschädigt | Mutierender Device-Sync blockiert vor dem nächsten MECM-Write. Beschädigter Beleg bleibt als `membership-journal.json.quarantine.*.json` erhalten und sperrt auch spätere Starts sowie ein ersetztes Hauptjournal. Speicher/ACL reparieren, Belege und Logs sichern; Operationen gegen aktuelle Rollout-Revision, ResourceID und exakte CollectionID in MECM und Portal klären. Quarantäne erst nach dokumentierter Ownership-Entscheidung entfernen, niemals lediglich als Neustartmaßnahme. | ERROR |
+| Client-Snapshot nicht veröffentlicht oder ACK ausstehend | `client_getinfo` entfernt zuerst `SetupState`, schreibt einen neuen versionierten Snapshot, liest Identität und Netzwerkkartenanzahl nach und veröffentlicht ihn über `ActiveSnapshot`. Folgephasen lesen nur diesen vollständigen Stand. Erst ein bestätigter Client-Ready-ACK setzt `SetupState=complete`; ein Retry erzeugt einen neuen Snapshot und der ACK bleibt idempotent. | ERROR/Phase `failed` |
 | Client-Application vorhanden, Deployment Type oder Abhängigkeit fehlt | Im MC01-Zwischenstand keine automatische Reparatur: Client- und Serverinstaller sind vor Writes gesperrt. Den Bestand im MC02-Preflight read-only erfassen; jede Änderung wartet auf den geordneten Cutover. | Blocker vor Mutation |
 | Collection angelegt, Ordner-Verschub/Ordner-Anlage scheitert | Collection bleibt im Wurzelordner, funktional ok; der Lauf meldet trotzdem „warning“ mit Ursache `collection_folder_failed` | WARN |
 | Collection-Update nicht anstoßbar | Mitgliedschaft greift erst beim nächsten MECM-Zyklus | WARN |
@@ -1545,7 +1545,7 @@ kein Ziel sichtbar. Hat MECM ihn angenommen, wird der Intent ohne zweiten Aufruf
 bestätigt.
 
 Das Dateimanifest umfasst alle Dateien des Paketordners einschließlich der
-`config.json`. Es dient seit AV-R01 nur noch dem Nachweis, dass eine Version
+`config.json`. Es dient seit AV-R01 nur noch dem Beleg, dass eine Version
 ihren importierten Inhalt behält. Ein angenommener Updateauftrag eines älteren
 Autoimporters (`autoimporter/2.4`) wird als Stand übernommen; ein stehender
 Updateintent ohne Annahme bleibt eingefroren wie jede andere Änderung ohne
@@ -1584,7 +1584,7 @@ Groß- und Kleinschreibung, bearbeitet der Autoimporter keinen der beiden
 `package_definition_drift` mit dem Collection-Namen. Ob eine Application oder
 Collection im Ordner `VirtuSphere_Applications` liegt, prüft der Autoimporter am
 ganzen Pfadsegment, nicht an der Endung (F-14); eine eigene Application außerhalb
-des Ordners verschiebt er bei jedem Abgleich dorthin (F-13).
+des Ordners verschiebt er bei jedem Scan dorthin (F-13).
 
 **Abschlusszeile je Scan (AUT1, F-9).** Jeder Scan schreibt eine Zeile „Scan #n
 fertig (Vollscan|Wiederholung)“ mit bearbeiteten, neuen und entfernten Paketen,
@@ -1603,7 +1603,7 @@ läuft unabhängig von `generateOwnDeviceColletion`.
 
 Ruhige Läufe ohne Dateiänderung melden die Verteilhinweise des letzten Scans
 weiter und lesen ihren Stand höchstens alle 30 Minuten neu. Das ist kein
-Abgleich und ändert nichts in MECM; ein erledigter Hinweis verschwindet.
+Scan und ändert nichts in MECM; ein erledigter Hinweis verschwindet.
 
 **Neu angelegte Application gleichen Namens.** Wurde die Application in MECM
 gelöscht und neu angelegt, passt die gespeicherte Identität nicht mehr. Trägt
@@ -1623,7 +1623,7 @@ weiter.
 zählen nur Manifest und Identität; die alte DP-Baseline und die gebundene
 ContentId spielen keine Rolle mehr. Ein bestätigter Altstand gilt als
 angenommener Auftrag für sein Manifest, ein unbestätigter Intent durchläuft den
-Annahmenachweis, ein Altstand ohne Identität die Eigentumsprüfung. Ein
+Annahmebeleg, ein Altstand ohne Identität die Eigentumsprüfung. Ein
 unlesbarer Altstand zählt als kein Auftrag (höchstens ein neuer). Ein Rückweg auf
 eine ältere Serverversion findet `ContentTracking` unverändert vor. Handarbeit
 ist nicht nötig.
@@ -1631,7 +1631,7 @@ ist nicht nötig.
 **Drei getrennte Bereiche.** Die Autoimporter-Karte zeigt Laufzustand, letztes Scanergebnis und DP-Verteilung getrennt. Verteilhinweise stammen aus dem letzten Scan und werden höchstens alle 30 Minuten aufgefrischt. Der Bericht liefert keine DP-Zahlen je Paket; den genauen Stand je DP zeigt die MECM-Konsole. Offene Punkte werden niemals als Anzahl fehlgeschlagener DPs oder als DP-Quote ausgegeben. Jeder `package_`-Code aus der Tabelle oben hat auf der Karte eine Erklärung und in der Portalhilfe (Systemstatus, MECM) einen Eintrag mit Maßnahme.
 
 **Status lesen.** Die Karte beginnt mit einer Fazitzeile („Keine Handlung nötig.“ oder „Handlung nötig.“), die das letzte Scanergebnis und die Verteilhinweise an Distribution Points (DP) getrennt nennt (SY3). „Abschluss offen“ zeigt eine Startmeldung ohne Abschluss; darunter steht „Läuft seit … (letzter Lauf …)“, und erst nach der Laufschonfrist der Hinweis „Länger als üblich“.
-Der Laufzustand bleibt neutral und beschreibt nur die empfangene Meldung; er beweist keinen laufenden oder gestoppten Prozess. Dauer, Zähler und
+Der Laufzustand bleibt neutral und beschreibt nur die empfangene Meldung; er belegt keinen laufenden oder gestoppten Prozess. Dauer, Zähler und
 Fehlerdetails gehören währenddessen zum letzten abgeschlossenen Lauf.
 Ein offener Lauf darf die feste Frist und, wenn das länger ist, bis zum Doppelten
 der größeren von zwei Dauern brauchen, höchstens 6 Stunden: der Dauer, die sein
@@ -1646,11 +1646,11 @@ gemeldeter Vollscan deckt seine Dauer ab. Ohne eine solche Meldung (erster Lauf
 überschreiten, und die Karte meldet ihn bis zu seinem Abschluss als verspätet.
 „Sync-Lauf fehlgeschlagen“ kann auch einen abgebrochenen
 Dateiscan bezeichnen; der historische Wire-Code `mecm_unavailable` bleibt
-kompatibel, ist aber kein Beweis für einen MECM-Ausfall. Die Ampel nennt
+kompatibel, ist aber kein Beleg für einen MECM-Ausfall. Die Ampel nennt
 solche Läufe mit den Wörtern des Statusvokabulars („Kritisch“, „Warnung“);
 die Legende grenzt ihre Aussage auf Bericht und Laufergebnis ein.
-Ein nachfolgender Legacy-Heartbeat verwirft die Herkunftszuordnung eines
-früheren Scanabschlusses. Er darf dessen Ergebnis, Zeit, Zähler oder Details
+Ein nachfolgendes Legacy-Lebenszeichen verwirft die Herkunftszuordnung eines
+früheren Scanabschlusses. Es darf dessen Ergebnis, Zeit, Zähler oder Details
 nicht zu einer neuen Beobachtung zusammensetzen.
 
 **Versionen und erhaltene Altobjekte.** Namen und Versionen sind
@@ -1662,7 +1662,7 @@ unverändert, und die Bereinigungsplanung verlangt kanonische Zahlen mit Punkten
 `1` und `1.0` sind numerisch gleich und kein eindeutiger Zielstand.
 Weiterhin gelieferte Quellversionen und höhere vorhandene Versionen werden
 nicht als Altobjekt zur Bereinigung gemeldet. Tatsächliche Altobjekte bleiben
-bis zum geprüften Eigentums-, Referenz- und Ersatznachweis erhalten. Ein von
+bis zum geprüften Eigentums-, Referenz- und Ersatzbeleg erhalten. Ein von
 MECM angenommener Ersatzauftrag mit begonnener Verteilung und geprüftem
 Deployment genügt; der DP-Stand spielt keine Rolle. Fordert
 mindestens eine Quelle des Produkts `removeOldVersion=true`, entfernt der
@@ -1672,7 +1672,7 @@ Altobjekte in der Reihenfolge Deployment, Application, Collection.
 **Teilwissen zu Altobjekten.** Die optionale Collection-/Application-Suche kann
 unvollständig sein. Ihr Fehler liefert keine Cleanupentscheidung und beendet
 nicht den ganzen Scan: Content und weitere Pakete werden weiter geprüft, soweit
-ihre eigene Identitäts- und Providerevidenz trägt. Bei gesperrter, mehrdeutiger
+ihre eigenen Identitäts- und Providerbelege tragen. Bei gesperrter, mehrdeutiger
 oder nicht numerisch ordnungsfähiger Auswahl werden nur strikt belegbar ältere
 Bestände als erhaltene Altobjekte gemeldet; gleiche oder höhere Bestände erhalten
 keine Altklassifikation. Aus diesem Teilwissen folgt in keinem Fall eine Löschung.
@@ -1741,7 +1741,7 @@ nicht.
 | `PackagesShare` fehlt in Registry | wartet in 60-s-Schleife auf den Installer | ERROR einmalig |
 | files-Baum unverändert (SHA-256-Manifest) | kein Scan. Gehasht werden nur neue Dateien und solche mit geänderter Größe, Änderungszeit oder NTFS-ChangeTime (auch bei zurückgesetzter Änderungszeit); die übrigen Hashes merkt sich der laufende Prozess je Datei, höchstens 12 bis 24 Stunden lang (AL1). Der erste Lauf nach einem Neustart der Aufgabe hasht einmal alles | still |
 | files-Pfad fehlt | Scan übersprungen, Stamp wird nicht gemerkt (`package_source_missing`) | WARN |
-| Alt-Version erkannt und `removeOldVersion=true` | automatische Entfernung von altem Deployment, Application und Collection nach Eigentums-, vollständigem Referenz- und Ersatznachweis. Ein von MECM angenommener Ersatzauftrag, eine sichtbar begonnene Verteilung und das neue Deployment genügen; der DP-Stand spielt keine Rolle. Eine gesperrte oder fehlgeschlagene Einheit meldet `package_cleanup_failed` | INFO je entfernter Einheit, WARN bei Sperre/Fehler |
+| Alt-Version erkannt und `removeOldVersion=true` | automatische Entfernung von altem Deployment, Application und Collection nach Eigentums-, vollständigem Referenz- und Ersatzbeleg. Ein von MECM angenommener Ersatzauftrag, eine sichtbar begonnene Verteilung und das neue Deployment genügen; der DP-Stand spielt keine Rolle. Eine gesperrte oder fehlgeschlagene Einheit meldet `package_cleanup_failed` | INFO je entfernter Einheit, WARN bei Sperre/Fehler |
 | Alt-Version ohne eigene Collection | wird über die Application als Kandidat erkannt und ebenfalls erhalten | WARN je Kandidat |
 | Vorlagen-install.ps1 nicht kopierbar oder beide install.ps1-Dateien fehlen | Keine Application-/DT-/Contentmutation für dieses Paket; Kopie muss den SHA-256-Vergleich bestehen. Ein vorhandenes lesbares Paketskript bleibt auch ohne Vorlage zulässig. Retry im nächsten Durchlauf (`package_template_failed`). | WARN |
 | Deployment/Collection fehlt (auch nach früherem Teilfehler) | wird idempotent nachgezogen; bei Fehlschlag Wiederholung mit Abstand (`package_deploy_failed`, `collection_folder_failed`) | WARN |
@@ -1792,16 +1792,16 @@ Schritt eine Aufgabe hängen bleibt, zeigen die Diagramme in
    Netzwerkkarte auf der WDS-Portgruppe der Mission, nicht die DHCP-Karte. Ohne
    ihre MAC überspringt der Sync die VM (der Ansible-MAC-Import muss vorher
    gelaufen sein); mehrere Karten dort ergeben `pxe_nic_ambiguous`.
-3. Gehört die VM zu einer Mission (nicht Template)? Templates werden bewusst
+3. Gehört die VM zu einer Mission (nicht Vorlage)? Vorlagen werden bewusst
    nicht synchronisiert.
 4. Log auf dem MECM-Server: `%ProgramFiles%\VirtuSphere\Logs\<datum>_device-sync.log`.
 
-**Deployment hängt auf dem Client**
+**Bereitstellung hängt auf dem Client**
 1. VM bearbeiten im Portal → Abschnitt „Client-Phasen": Wo steht die Kette
    (getinfo/hostname/staticip/disks)?
 2. Phasenmeldungen sind best effort. „Ausgeführt, Bestätigung ausstehend"
    bedeutet nur, dass `started` ankam und kein terminales Event gespeichert ist;
-   auch eine vollständig fehlende Phase beweist weder Erfolg noch PXE-Fehler.
+   auch eine vollständig fehlende Phase belegt weder Erfolg noch PXE-Fehler.
    Bei einer echten Umbenennung sendet `hostname` den Abschluss vor dem Reboot.
    `staticip` kann durch die neue Windows-IP-/Subnetzkonfiguration die
    Portalverbindung verlieren, verschiebt aber keine ESXi-Portgruppe. Deshalb
@@ -1809,7 +1809,7 @@ Schritt eine Aufgabe hängen bleibt, zeigen die Diagramme in
    `C:\Program Files\VirtuSphere\Logs` gemeinsam prüfen.
 
 **Pakete verschwinden / Sync abgelehnt (409)**
-1. Im Log (Kategorie „MECM-Integration") nach „Katalog-Sync abgewiesen" suchen:
+1. Im Protokoll (Kategorie „MECM-Integration") nach „Katalog-Sync abgewiesen" suchen:
    Der Paket-Sync hätte mehr als die Schutzschwelle zurückgezogen, meist ein
    WMI-Aussetzer oder falscher Collections-Ordner auf dem MECM-Server.
 2. Katalogquelle prüfen; notfalls Schwelle temporär anheben (Portal →

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Field comparison after a refused editor save (QL-01/QL-03 B,
- * docs/operations/edit-concurrency.md). Pure: it compares two arrays the
+ * docs/ai/reference/edit-concurrency.md). Pure: it compares two arrays the
  * editors hand in (the operator's input and the stored row) and writes
  * nothing. The editors own the reads; the save path stays the only writer.
  */

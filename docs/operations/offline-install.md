@@ -71,9 +71,12 @@ Schritt 1. Der Bundle-Build beweist vor der Ausgabe, dass jeder Kern-Tag in
 ## Schritt 3: Quellcode und Abhängigkeiten entpacken
 
 ```bash
-mkdir -p virtusphere && tar xzf source.tar.gz -C virtusphere
-tar xzf deps/vendor.tar.gz -C virtusphere/Docker/WebAPI
+mkdir -p VirtuSphere-v2-WebApp && tar xzf source.tar.gz -C VirtuSphere-v2-WebApp
+tar xzf deps/vendor.tar.gz -C VirtuSphere-v2-WebApp/Docker/WebAPI
 ```
+
+Der Ordner heißt genau so: Compose leitet daraus die Containernamen ab, und
+`scripts/backup.sh` erwartet `virtusphere-v2-webapp-mysql-1`.
 
 Beide Befehle als das Konto ausführen, das den Projektordner später betreibt,
 **nicht mit `sudo`**: Als `root` entpackte Dateien gehören `root`, und jedes
@@ -106,10 +109,10 @@ Vor dem Wheelhouse hieß „BEFORE the network is air-gapped" in
 frisch aufzusetzenden Air-Gap-Host war das ein Widerspruch in sich.
 
 Danach den Aufräum-Timer einmal als root installieren. Er liegt im Bundle unter
-`virtusphere/Ansible/host-cleanup/`; die Installation braucht weder Netz noch Paket:
+`VirtuSphere-v2-WebApp/Ansible/host-cleanup/`; die Installation braucht weder Netz noch Paket:
 
 ```bash
-sudo sh virtusphere/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-konto>
+sudo sh VirtuSphere-v2-WebApp/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-konto>
 ```
 
 `<ansible-konto>` ist das Linux-Konto des Ansible-Zugangs, also der
@@ -117,7 +120,7 @@ Benutzername, den der Ansible-Zugang im Portal unter **Zugangsdaten** trägt,
 nicht das eigene Anmeldekonto. Was der Timer tut und warum er empfohlen ist, steht in
 [Go-Live, Abschnitt Ansible-Host vorbereiten](go-live.md#ansible-host-vorbereiten-vor-schritt-4).
 
-Der Host-Schlüssel des Ansible-Hosts wird im Portal bestätigt. Dafür liegt im Bundle unter `virtusphere/Ansible/host-identity/` das Werkzeug `virtusphere-host-identity.sh`; es liest nur die öffentlichen Host-Schlüssel dieses Hosts, schreibt nichts und braucht kein Netz. Es gibt die Zeile je Schlüssel aus, die das Portal akzeptiert; Ablauf und Grenzen stehen in [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
+Der Host-Schlüssel des Ansible-Hosts wird im Portal bestätigt. Dafür liegt im Bundle unter `VirtuSphere-v2-WebApp/Ansible/host-identity/` das Werkzeug `virtusphere-host-identity.sh`; es liest nur die öffentlichen Host-Schlüssel dieses Hosts, schreibt nichts und braucht kein Netz. Es gibt die Zeile je Schlüssel aus, die das Portal akzeptiert; Ablauf und Grenzen stehen in [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
 
 ## Schritt 4: deaktivierten Durable Runner installieren und prüfen (Ansible-Host)
 
@@ -141,11 +144,11 @@ python3 ~/.local/libexec/virtusphere/virtusphere_remote_preflight.py \
 ```
 
 Ein Exitcode ungleich null oder `"ready": false` ist ein Abbruch der
-Standortabnahme. Das JSON enthält einen gehashten Hostfingerprint und keine
-Credentials. Es aktiviert aus sich selbst keinen Modus; ohne den noch offenen,
+Standortabnahme. Das JSON enthält einen gehashten Host-Fingerabdruck und keine
+Zugangsdaten. Es aktiviert aus sich selbst keinen Modus; ohne den noch offenen,
 revisions- und bundlegebundenen 8R-S-Import bleibt jeder neue Remote-Modus
-`disabled`. Auf Entwicklungs- oder Ersatzhosts erzeugte Ergebnisse sind keine
-Standortevidenz.
+`disabled`. Auf Entwicklungs- oder Ersatzhosts erzeugte Ergebnisse sind kein
+Beleg für den Standort.
 
 `create` und `full` laufen unabhängig davon über den direkten
 SSH-Weg, mit einem Aufruf je VM. Dafür gilt offline dasselbe
@@ -160,18 +163,18 @@ Collections. Eine fehlende, zusätzliche ungepinnte Abhängigkeit oder abweichen
 Version wird abgelehnt, nicht stillschweigend verwendet.
 
 Ein kurzer Selbsttest der Async-Naht ohne ESXi lohnt sich hier, weil sie das
-einzige Stück des Create-Wegs ist, das vom Host und nicht von VirtuSphere abhängt:
+einzige Stück des Wegs zum Anlegen ist, das vom Host und nicht von VirtuSphere abhängt:
 Ein `command`-Aufruf mit `async` und `poll: 0` muss eine Job-ID hinterlassen, die
 eine spätere, eigene Abfrage im selben Verzeichnis wiederfindet. Findet sie nichts,
 fehlt dem Konto das Schreibrecht im Heimatverzeichnis oder `/tmp` wird je Sitzung
-neu eingehängt; beides macht einen unterbrochenen Create-Auftrag unauflösbar.
+neu eingehängt; beides macht einen unterbrochenen Auftrag zum Anlegen unauflösbar.
 
 ## Schritt 5: `.env` anlegen
 
-Vorlage ist `virtusphere/.env.example`:
+Vorlage ist `VirtuSphere-v2-WebApp/.env.example`:
 
 ```bash
-cp virtusphere/.env.example virtusphere/.env
+cp VirtuSphere-v2-WebApp/.env.example VirtuSphere-v2-WebApp/.env
 ```
 
 Die geladenen Runtime-Tags stehen bereits fest in `docker-compose.yml`; es gibt
@@ -182,9 +185,9 @@ kann. In `.env` dann zwingend selbst setzen:
 |---|---|
 | `APP_KEY` | EnvBoot bricht ohne oder mit schwachem Wert hart ab |
 | `DB_PASS` | EnvBoot und der MySQL-Bootstrap lehnen einen fehlenden oder schwachen Wert ab |
-| `MYSQL_ROOT_PASSWORD` | ausschließlich MySQL/Host-Backup; der MySQL-Bootstrap lehnt einen fehlenden oder schwachen Wert vor dem Serverstart ab, PHP und Worker erhalten ihn nicht |
+| `MYSQL_ROOT_PASSWORD` | ausschließlich MySQL/Host-Backup; der MySQL-Bootstrap lehnt einen fehlenden oder schwachen Wert vor dem Serverstart ab, PHP und Hintergrunddienste erhalten ihn nicht |
 | `APP_BIND_IP` | die LAN-Adresse des Hosts (oder `0.0.0.0`). Der Vorlagenwert `127.0.0.1` bindet nur an Loopback: der Stack ist gesund, jede hostlokale Probe antwortet, und aus dem LAN ist das Portal trotzdem nicht erreichbar |
-| `APP_PUBLIC_BASE_URL` | die Rückrufadresse, die der Ansible-Host für die MAC-Meldung benutzt. Ohne auflösbaren Namen die IP eintragen, sonst läuft der Deploy sauber durch und die MACs kommen nie an |
+| `APP_PUBLIC_BASE_URL` | die API-Basis-URL, die der Ansible-Host für die MAC-Meldung benutzt. Ohne auflösbaren Namen die IP eintragen, sonst läuft die Bereitstellung sauber durch und die MAC-Adressen kommen nie an |
 
 `openssl` steht auf dem Host meist zur Verfügung (`openssl rand -base64 32`);
 falls nicht, die Werte auf der Build-Maschine erzeugen und mit übertragen.
@@ -197,21 +200,21 @@ Vor dem ersten Start (siehe `docs/operations/go-live.md`, Schritt 1a, dort mit
 Begründung):
 
 ```bash
-chmod 0777 virtusphere/Docker/WebAPI/logs
+chmod 0777 VirtuSphere-v2-WebApp/Docker/WebAPI/logs
 ```
 
 Auf einem echten Linux-Host außerdem eine lokale `docker-compose.override.yml`
 für das Netz-Subnetz und die Proxy-Variablen (Begründung und Inhalt in
 `docs/operations/go-live.md`, Schritt 1a). Diese Datei ist gitignored und liegt
 deshalb **nicht** im Bundle: sie beschreibt diesen einen Host, nicht das Produkt.
-Sobald sie einmal existiert, nimmt `scripts/backup.sh` sie ins Config-Archiv auf,
-und der Restore-Drill prüft, dass der archivierte Compose-Satz auflösbar ist. Beim
+Sobald sie einmal existiert, nimmt `scripts/backup.sh` sie ins Konfigurationsarchiv auf,
+und der Restore-Test prüft, dass der archivierte Compose-Satz auflösbar ist. Beim
 **ersten** Aufbau eines Hosts gibt es sie noch nicht, also hier von Hand anlegen.
 
 ## Schritt 7: Stack starten und Migrationen
 
 ```bash
-cd virtusphere
+cd VirtuSphere-v2-WebApp
 docker compose config --quiet
 docker compose up -d --wait
 docker compose exec -T php php /var/www/html/lib/migrate.php --check
@@ -224,7 +227,7 @@ nicht hoch, zuerst Schritt 6 prüfen.
 ## Schritt 8: Weiter im Go-Live-Runbook
 
 Ab hier ist nichts mehr offline-spezifisch. `docs/operations/go-live.md` führt
-weiter: Backup einrichten (Schritt 3), **erstes Admin-Konto anlegen und das
+weiter: Backup einrichten (Schritt 3), **erstes Administratorkonto anlegen und das
 Portal im Browser öffnen** (Schritt 4.1 und 4.2), IP-Freigaben füllen, MECM
 anbinden.
 
@@ -244,7 +247,7 @@ und Image werden vor dem Ersetzen geprüft. Entfernen stoppt und löscht nur den
 Werkzeugcontainer, nicht MySQL oder das Portal:
 
 ```bash
-cd virtusphere
+cd VirtuSphere-v2-WebApp
 docker compose --profile tools rm -sf phpmyadmin
 ```
 
@@ -256,12 +259,12 @@ autorisiert noch keine gemischten Portal-/Schema-/Workerstände.
 
 Ein Update folgt dem [Update-Runbook](update.md), nicht den Schritten dieses
 Dokuments. Es unterscheidet sich an mehreren Stellen von der Erstinstallation:
-Backup und Restore-Drill kommen zuerst; die laufenden Images werden vor dem
+Backup und Restore-Test kommen zuerst; die laufenden Images werden vor dem
 Laden gesichert, weil `docker load` ihre Namen auf die neuen Images umhängt;
-Worker und Webserver werden vor dem Quellwechsel gestoppt; Dateien, die das neue
+Hintergrunddienste und Webserver werden vor dem Quellwechsel gestoppt; Dateien, die das neue
 Release entfernt hat, müssen nach dem Entpacken über den alten Baum gelöscht
-werden; migriert wird vor dem Start der Worker. Ein `docker compose up -d --wait`
-vor der Migration, wie in Schritt 7 der Erstinstallation, würde die neuen Worker
+werden; migriert wird vor dem Start der Hintergrunddienste. Ein `docker compose up -d --wait`
+vor der Migration, wie in Schritt 7 der Erstinstallation, würde die neuen Hintergrunddienste
 gegen das alte Schema starten.
 
 Der Runner-Installer ist bewusst kein In-place-Updater. Solange 8R-S offen ist,

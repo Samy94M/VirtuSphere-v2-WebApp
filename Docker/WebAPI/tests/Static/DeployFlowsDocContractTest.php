@@ -32,7 +32,7 @@ final class DeployFlowsDocContractTest extends TestCase
 {
     private const MODES_SECTION = 'Modi auf einen Blick';
     private const PLAYBOOKS_SECTION = 'Playbooks';
-    private const CREATE_TOKEN = 'Create je VM';
+    private const CREATE_TOKEN = 'Anlegen je VM';
 
     public function testEveryModeHasItsRowWithTheCodePlaybooksInOrder(): void
     {
@@ -68,7 +68,7 @@ final class DeployFlowsDocContractTest extends TestCase
     public function testModeProseSeparatesPlaybookDerivedFactsFromFixedModeLists(): void
     {
         $doc = self::loadDoc();
-        self::assertStringContainsString('MAC-Erwartung und Create-Zeilen werden aus den Playbooks abgeleitet', $doc);
+        self::assertStringContainsString('MAC-Erwartung und Anlegen-Zeilen werden aus den Playbooks abgeleitet', $doc);
         self::assertStringContainsString('VIRTUSPHERE_DEPLOY_STAGGER_MODES', $doc);
         self::assertStringContainsString('VIRTUSPHERE_DEPLOY_INVENTORY_REFRESH_MODES', $doc);
         // The worker finds the create unit through the playbooks too; the doc
@@ -78,6 +78,7 @@ final class DeployFlowsDocContractTest extends TestCase
         self::assertStringContainsString('`ansible_mode_creates_vms()`', $doc);
         self::assertStringNotContainsString('Modusliteral `create`', $doc);
         self::assertStringNotContainsString('Staffelung, Wartezeitsperren im Formular, MAC-Erwartung und Create-Zeilen werden daraus abgeleitet', $doc);
+        self::assertStringNotContainsString('Staffelung, Wartezeitsperren im Formular, MAC-Erwartung und Anlegen-Zeilen werden daraus abgeleitet', $doc);
     }
 
     public function testClosedFlowchartVocabularyIsCoveredOrHasAReasonedException(): void
@@ -101,7 +102,7 @@ final class DeployFlowsDocContractTest extends TestCase
             . self::between($deploy, '## Playbooks', '### powercycleVMs')
             . $supervision
             . $retry;
-        $workerChunk = self::sectionBody($deploy, 'Worker: ein Auftrag') . $supervision;
+        $workerChunk = self::sectionBody($deploy, 'Bereitstellungsdienst: ein Auftrag') . $supervision;
         $exceptions = self::documentedVocabularyExceptions($deploy);
         self::assertSame([], self::closedVocabularyProblems(
             VIRTUSPHERE_CREATE_ERROR_CODES,
@@ -166,7 +167,7 @@ final class DeployFlowsDocContractTest extends TestCase
 
     public function testGuardRejectsMissingModeRow(): void
     {
-        $doc = self::fixtureModes(['`full` (A) | Create je VM, dann `powercycleVMs`']);
+        $doc = self::fixtureModes(['`full` (A) | Anlegen je VM, dann `powercycleVMs`']);
         $problems = self::modeTableProblems(['full', 'export'], ['full' => ['c-create.yml', 'powercycleVMs-ESXi_playbook.yml'], 'export' => ['exportVMs-Informations-ESXi_playbook.yml']], ['full' => 'A', 'export' => 'A'], 'c-create.yml', $doc);
 
         self::assertSame(['Mode `export` has no table row.'], $problems);
