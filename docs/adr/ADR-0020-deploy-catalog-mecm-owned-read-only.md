@@ -36,6 +36,8 @@ overwritten on the next sync).
 The `createOS`/`updateOS`/`deleteOS` repo functions (and their VLAN and package
 siblings) stay, because the legacy token API (`access.php`) still calls them; that
 surface remains legacy-only until the E3 retirement decision (ADR-0009, ADR-0019).
+(2026-11-29, NB-A: the token API is gone since ADR-0035, and `createOS`, `updateOS`
+and `createVLAN` with it; `deleteOS` and `deleteVLAN` stay for the admin cleanup.)
 
 ## Consequences
 

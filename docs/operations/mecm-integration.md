@@ -1790,7 +1790,7 @@ Schritt eine Aufgabe hängen bleibt, zeigen die Diagramme in
    auf dem MECM-Server, Task „VirtuSphere MECM Devices Sync" starten.
 2. Hat die VM eine MAC? Im Portal an der VM prüfen: Maßgeblich ist genau eine
    Netzwerkkarte auf der WDS-Portgruppe der Mission, nicht die DHCP-Karte. Ohne
-   ihre MAC überspringt der Sync die VM (der Ansible-MAC-Import muss vorher
+   ihre MAC überspringt der Sync die VM (die MAC-Übernahme vom Ansible-Host muss vorher
    gelaufen sein); mehrere Karten dort ergeben `pxe_nic_ambiguous`.
 3. Gehört die VM zu einer Mission (nicht Vorlage)? Vorlagen werden bewusst
    nicht synchronisiert.

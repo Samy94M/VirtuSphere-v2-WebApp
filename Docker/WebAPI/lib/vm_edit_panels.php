@@ -75,27 +75,14 @@ declare(strict_types=1);
     <?php if (vm_edit_shows($editMode, 'package_reports')) { vm_edit_render_package_reports($packageRuns, $missionId, $vmId, $workContext); } ?>
     <?php require_once __DIR__ . '/vm_mecm_unowned.php'; echo vm_mecm_unowned_panel_html($connection, $missionId, $vmId, $isTemplate, $canWrite, $workContext); ?>
 
-    <?php if ($error !== '') { ?>
-        <?php
-        // R5/G32: the summary names EVERY field error, each linked to its
-        // control (vm_edit_error_target_id()); it used to show the first one only
-        // and list the rest only when they had no inline place. A message that is
-        // not a field error (a conflict, a refused write) stands as its own line.
-        $errorCount = count($fieldErrors);
-        $errorIsFieldError = in_array($error, $fieldErrors, true);
-        ?>
-        <div class="alert alert-error" role="alert">
-            <?php if ($errorCount > 0) { ?>
-                <p><?php echo h(__t($errorCount === 1 ? 'common.form_errors_one' : 'common.form_errors_many', ['count' => $errorCount])); ?></p>
-                <?php if (!$errorIsFieldError) { ?><p><?php echo h($error); ?></p><?php } ?>
-                <ul>
-                    <?php foreach ($fieldErrors as $field => $message) { ?><li><a href="#<?php echo h(vm_edit_error_target_id((string) $field)); ?>"><?php echo h($message); ?></a></li><?php } ?>
-                </ul>
-            <?php } else { ?>
-                <?php echo h($error); ?>
-            <?php } ?>
-        </div>
-    <?php } ?>
+    <?php if ($error !== '') {
+        // R5/G32: the summary names EVERY field error, each linked to its control.
+        $errorTargets = [];
+        foreach (array_keys($fieldErrors) as $errorField) {
+            $errorTargets[$errorField] = vm_edit_error_target_id((string) $errorField);
+        }
+        echo form_error_summary_html($error, $fieldErrors, $errorTargets);
+    } ?>
 
     <?php if ($editConflict !== null) { edit_conflict_render($editConflict, 'vm-editor-form'); } ?>
 

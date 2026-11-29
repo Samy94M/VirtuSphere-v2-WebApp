@@ -367,8 +367,8 @@ Alle Schritte laufen ohne Internetzugang.
 2. Images laden: `for f in images/*.tar.gz; do gunzip -c "$f" | docker load; done`
    Danach muss `docker images` jedes Image MIT Namen und Tag zeigen. Kein
    `docker image prune`: es wuerde die eben geladenen Images entfernen.
-3. Quellcode entpacken: `mkdir virtusphere && tar xzf source.tar.gz -C virtusphere`
-4. PHP-Abhaengigkeiten: `tar xzf deps/vendor.tar.gz -C virtusphere/Docker/WebAPI`
+3. Quellcode entpacken: `mkdir VirtuSphere-v2-WebApp && tar xzf source.tar.gz -C VirtuSphere-v2-WebApp`
+4. PHP-Abhaengigkeiten: `tar xzf deps/vendor.tar.gz -C VirtuSphere-v2-WebApp/Docker/WebAPI`
 5. Python-Pakete auf dem Ansible-Host (vor den Collections; ansible-core,
    pyvmomi und requests sind die dokumentierten Host-Voraussetzungen):
    `python3 -m pip install --no-index --find-links deps/wheels -r deps/requirements-ansible-host.txt`
@@ -383,7 +383,7 @@ Alle Schritte laufen ohne Internetzugang.
 6a. Den Aufraeum-Timer fuer verwaiste Zugangsdateien einmalig installieren
    (als root, auf dem Ansible-Host; `<ansible-konto>` ist das Linux-Konto des
    Ansible-Zugangs, unter dem die Auftraege laufen):
-   `sudo sh virtusphere/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-konto>`
+   `sudo sh VirtuSphere-v2-WebApp/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-konto>`
    Der Timer loescht nur `accounts.yml` unter `/tmp/virtusphere-job-*`, die
    aelter als 24 h ist, dem Ansible-Konto gehoert und in einem Auftragsordner
    dieses Kontos liegt. Den Schutz laufender Auftraege leistet das Alter von
@@ -393,9 +393,9 @@ Alle Schritte laufen ohne Internetzugang.
    Bereinigung durch die Auftraege bleibt unveraendert. Die Installation braucht
    kein Netz, installiert kein Paket und ist wiederholbar. Status:
    `systemctl status virtusphere-secret-cleanup.timer`.
-7. Weiter mit `virtusphere/docs/operations/offline-install.md` (.env anlegen,
+7. Weiter mit `VirtuSphere-v2-WebApp/docs/operations/offline-install.md` (.env anlegen,
    Log-Rechte, `docker compose up -d --wait`, Migrationen), danach ab Schritt 3
-   mit `virtusphere/docs/operations/go-live.md`. Der Kernlauf lädt und startet
+   mit `VirtuSphere-v2-WebApp/docs/operations/go-live.md`. Der Kernlauf lädt und startet
    phpMyAdmin nicht. Das separat verifizierte Teilbundle wird bei Bedarf aus dem
    entpackten Bundle-Verzeichnis (dort liegt `tools/install.sh`, nicht in der
    Projektwurzel) mit `sh tools/install.sh` installiert.
