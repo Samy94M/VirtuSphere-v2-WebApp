@@ -316,11 +316,11 @@ axe on every portal page in both themes and rejects duplicate IDs, dead
 references, visible unowned generated hints/errors and an invalid control with
 no error reference.
 
-Targeted debugging commands:
+Targeted debugging command for the unit and static cases; the browser spec runs
+in the gates `qa-stack,e2e-portal` of the Integration lane:
 
 ```powershell
 docker exec virtusphere-v2-webapp-php-1 vendor/bin/phpunit -c /var/www/html/phpunit.xml.dist --filter FormAccessibility
-Push-Location tests/e2e; npx playwright test specs/form-accessibility.spec.js --project=chromium; Pop-Location
 ```
 
 The browser spec disables native validation once to obtain a real server error,
@@ -831,12 +831,13 @@ Run the language catalog parity audit from the project image:
 docker run --rm -v C:\projekte\VirtuSphere-v2-WebApp:/repo -w /repo virtusphere-php:8.4-tooling php scripts/lang-audit.php --ci
 ```
 
-Der deaktivierte 8R-O-3-Inventarconsumer wird gezielt in drei Schichten geprüft:
+Der deaktivierte 8R-O-3-Inventarconsumer wird gezielt in drei Schichten geprüft.
+Die Integrationsschicht (`RemoteInventoryConsumerTest`) läuft nur am QA-Stack,
+über `scripts\check.ps1 -Lane Integration -Gate qa-stack,phpunit-full`:
 
 ```powershell
 docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Unit/RemoteExecutionProtocolTest.php
 docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Static/RemoteInventoryConsumerContractTest.php
-docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Integration/RemoteInventoryConsumerTest.php
 ```
 
 Die Tests beweisen die direkte JSON-Schema-SSoT, geschlossene Übergänge,
@@ -847,12 +848,12 @@ Secret-Sentinel und Cleanup-Barriere. Sie ersetzen ausdrücklich keine echten
 8R-S-Faults an SSH, User-Bus, Linger, cgroup, Hostrestart oder Ressourcenlimits.
 
 Die unverdrahtete O4-Recoverygrundlage besitzt zusätzlich Unit-, Static- und
-MySQL-Verträge:
+MySQL-Verträge; der MySQL-Vertrag (`RemoteRecoveryFoundationTest`) läuft in
+denselben Gates `qa-stack,phpunit-full`:
 
 ```powershell
 docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Unit/RemoteRecoveryPolicyTest.php
 docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Static/RemoteRecoveryFoundationContractTest.php
-docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Integration/RemoteRecoveryFoundationTest.php
 ```
 
 Sie beweisen die geschlossene Entscheidungsmatrix, dass nur ein beweisbarer
@@ -877,12 +878,13 @@ HA-/Lizenzlage oder Powercyclephase auf dem Air-Gap-Ziel.
 
 Der Mission-Import wird in vier Schichten geprüft. Die Unit- und Static-Fälle
 brauchen keine Datenbank, der Grenzvertrag muss das ganze Repo sehen (er liest
-`Docker/php/conf.d` und `Docker/nginx`):
+`Docker/php/conf.d` und `Docker/nginx`). Die Datenbankfälle
+(`MissionTransferRoundTripTest`, `MissionImportShapeContractTest`) laufen in den
+Gates `qa-stack,phpunit-full`:
 
 ```powershell
 docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Unit/MissionTransferDocumentTest.php tests/Unit/MissionImportPortalTest.php
 docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Static/MissionImportPreviewErrorContractTest.php
-docker compose exec -T php vendor/bin/phpunit --fail-on-skipped tests/Integration/MissionTransferRoundTripTest.php tests/Integration/MissionImportShapeContractTest.php
 docker run --rm -v C:\projekte\VirtuSphere-v2-WebApp:/repo -w /repo/Docker/WebAPI virtusphere-php:8.4-tooling php vendor/bin/phpunit --fail-on-skipped tests/Static/MissionImportUploadLimitContractTest.php
 ```
 
@@ -923,21 +925,9 @@ docker exec virtusphere-v2-webapp-php-1 php -r "echo ini_get('upload_max_filesiz
 Erwartet wird die Ausgabe `4M 20M`. Ein bloßes `docker compose restart` genügt
 nicht: es startet den alten Image-Stand mit den alten Grenzen.
 
-Run the migration preflight without mutating the database:
+The migration preflight, nginx and the live health/test exposure contract run against the QA stack in the gates `qa-stack,migrate-check,health-contract` (`scripts\check.ps1 -Lane Integration -Gate qa-stack,migrate-check,health-contract`).
 
-```powershell
-docker exec virtusphere-v2-webapp-php-1 php /var/www/html/lib/migrate.php --check
-```
-
-Check nginx and the live health/test exposure contract:
-
-```powershell
-docker exec virtusphere-v2-webapp-webserver-1 nginx -t
-curl.exe -s -S -i http://127.0.0.1:8021/portal/health.php
-curl.exe -s -S -i http://127.0.0.1:8021/tests/bootstrap.php
-```
-
-Expected results: PHPUnit and the Python client tests exit green, lang audit reports DE/EN parity clean, migration check ends with `check: ok`, the health endpoint returns HTTP 200, and `/tests/bootstrap.php` returns HTTP 403.
+Expected results: PHPUnit and the Python client tests exit green, lang audit reports DE/EN parity clean, the migration check ends with `check: ok`, the health endpoint returns HTTP 200, and `/tests/bootstrap.php` returns HTTP 403.
 
 ## Continuous Integration (GitHub Actions)
 
@@ -945,7 +935,7 @@ Expected results: PHPUnit and the Python client tests exit green, lang audit rep
 
 **No MySQL server** is provisioned: the Fast lane runs the unit + static suites without skips (`--fail-on-skipped`); the full suite including integration tests belongs to the Integration lane, which follows the ADR-0015 amendment and ADR-0028 revision. One step stays outside the lane on purpose: `lint-csp-patterns.sh --range <base> <head>` checks the pushed commit range (the lane's `csp-patterns` gate checks the worktree, which is always clean in CI; locally use `--worktree`). It runs after the Fast lane for pull requests and manual dispatch, and after the Integration lane for a push, even when that lane is red.
 
-End-to-end browser tests gate the Integration and Release lanes, never the PR-facing Fast lane (ADR-0028 revision); connected CI may fetch the Playwright tooling while the shipped artifact stays browser- and Node-free. PHPStan findings in analysed files are fixed, not re-baselined; the legacy machine-API root files join the scope after the E3 retirement decision. To confirm the pipeline actually fails on regressions, remove a `__t()` key from one locale and observe the `lang-parity` gate turn red.
+End-to-end browser tests gate the Integration and Release lanes, never the PR-facing Fast lane (ADR-0028 revision); connected CI may fetch the Playwright tooling while the shipped artifact stays browser- and Node-free. PHPStan findings in analysed files are fixed, not re-baselined. To confirm the pipeline actually fails on regressions, remove a `__t()` key from one locale and observe the `lang-parity` gate turn red.
 
 ## Phase C Regression Coverage
 
@@ -1180,17 +1170,15 @@ docker run --rm -v C:\projekte\VirtuSphere-v2-WebApp:/repo -w /repo/Docker/WebAP
 
 ## Browser E2E (dev-host only)
 
-A Playwright layer under `tests/e2e/` (ADR-0028). Dev-host tooling: `node_modules` is git-ignored and nothing is mounted into the containers. The same suite runs in three contexts: on demand against the local dev stack (this section), as the `e2e-portal` gate of the Integration lane (Chromium), and as the `e2e-browser-matrix`/`e2e-msedge` gates of the Release lane (Firefox, WebKit, Windows Edge) against the throwaway QA stack (ADR-0028 revision); the PR-facing Fast lane stays browser-free. `npm test` stays pinned to Chromium for the dev loop; `npm run test:matrix` runs the other engines after a one-time `npx playwright install firefox webkit` (Edge resolves through the installed browser). A portal session ends 3600 s after login however much the specs navigate, and the `setup` project logs in only once per run. Under load on a shared Docker instance one run of Firefox and WebKit took 67 to 75 minutes, and every WebKit spec after the hour failed behind the session-expiry dialog (finding M1, 2026-10-26). Specs therefore take `test` from `tests/e2e/lib/test.js`, not from `@playwright/test`: its automatic fixture signs both roles in again with the first test of every browser project and after 20 minutes in the same project, and rewrites the `storageState` files the specs load. `tests/e2e/tests/spec-imports.test.js` (run by the `visual-contract` gate) keeps new specs on that import. The `e2e-browser-matrix` gate additionally starts Firefox and WebKit as two separate Playwright runs, so one engine's failures stay apart from the other's.
+A Playwright layer under `tests/e2e/` (ADR-0028). Dev-host tooling: `node_modules` is git-ignored and nothing is mounted into the containers. The suite runs only against the throwaway QA stack (ADR-0028 revision): as the `e2e-portal` gate of the Integration lane (Chromium), and as the `e2e-browser-matrix`/`e2e-msedge` gates of the Release lane (Firefox, WebKit, Windows Edge); the PR-facing Fast lane stays browser-free. The package script `npm test` is pinned to Chromium, `npm run test:matrix` to the other engines. A portal session ends 3600 s after login however much the specs navigate, and the `setup` project logs in only once per run. Under load on a shared Docker instance one run of Firefox and WebKit took 67 to 75 minutes, and every WebKit spec after the hour failed behind the session-expiry dialog (finding M1, 2026-10-26). Specs therefore take `test` from `tests/e2e/lib/test.js`, not from `@playwright/test`: its automatic fixture signs both roles in again with the first test of every browser project and after 20 minutes in the same project, and rewrites the `storageState` files the specs load. `tests/e2e/tests/spec-imports.test.js` (run by the `visual-contract` gate) keeps new specs on that import. The `e2e-browser-matrix` gate additionally starts Firefox and WebKit as two separate Playwright runs, so one engine's failures stay apart from the other's.
 
 Fragment navigation moves the keyboard focus twice in some engines. The browser focuses a focusable fragment target itself during the navigation, and `core.js` focuses it again: synchronously while a tabbed page (`settings.php`, `help.php`) starts, one animation frame later on other pages and after a same-document jump (`hashchange`). Playwright's `fill()` focuses its field and inserts the text in a second protocol step into whatever is focused then, so the late `core.js` focus took the text of a field inside the target without any error. That emptied the certificate of the K19 backup test in the WebKit run of release lane 2026.11.2; Firefox lost 4 of 40 fills in the WK1 measurement (2026-11-03). `core.js` therefore leaves a focus that already sits on the target or inside it, and a spec may type into a field inside the fragment target right after the navigation. A field outside the target would still lose the focus to the late move; no spec types into one after a fragment navigation (WK1 inventory), and none may wait for time instead.
 
-```bash
-cd tests/e2e
-PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install   # once
-npm test                                          # all functional specs on Chromium (not the visual project)
-npx playwright test form-accessibility            # one spec
-npm run report                                    # last HTML report
+```powershell
+powershell -NoProfile -File scripts\check.ps1 -Lane Integration -Gate qa-stack,e2e-portal
 ```
+
+The packages are installed once with `npm ci` in `tests/e2e`; `npm run report` opens the last HTML report.
 
 ### Deploy service and the job log view (Etappe 13/13R)
 

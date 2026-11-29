@@ -2,9 +2,9 @@
 
 Für eine geplante Active-Directory-Aktivierung gelten zusätzlich das
 Betriebshandbuch `docs/operations/active-directory.md` und der zwingende
-Zielsystemnachweis in
+Zielsystembeleg in
 `docs/audits/2026-08-13-ldaps-target-ad-validation-protocol.md`. Ohne diesen
-Nachweis bleibt die Verzeichnisanmeldung deaktiviert.
+Beleg bleibt die Verzeichnisanmeldung deaktiviert.
 
 Dieses Dokument führt die **erste** produktive Inbetriebnahme der VirtuSphere-WebApp
 auf dem Ubuntu-Host durch. Zielgruppe sind Administratoren ohne tiefes Docker- oder
@@ -14,7 +14,7 @@ MECM-Vorwissen. Es ist von oben nach unten abarbeitbar (Abhängigkeitsreihenfolg
 
 Die Installation betrifft zwei Rollen. Der **Docker-Host** trägt Portal,
 Datenbank und Worker. Der **Ansible-Host** führt die Playbooks gegen ESXi aus und
-meldet die MACs an das Portal zurück. Beide Rollen können auf derselben
+meldet die MAC-Adressen an das Portal zurück. Beide Rollen können auf derselben
 Ubuntu-Maschine liegen; dann gelten alle Zeilen für diese eine Maschine. Jeder
 Schritt steht genau einmal in einem Runbook. Diese Tabelle sagt nur, wo.
 
@@ -24,52 +24,41 @@ Schritt steht genau einmal in einem Runbook. Diese Tabelle sagt nur, wo.
 | 2 | Docker-Host | Log-Rechte, Docker-Subnetz, Proxy-Variablen | [Schritt 1a](#schritt-1a-stolpersteine-auf-einem-echten-linux-host) | [Schritt 1a](#schritt-1a-stolpersteine-auf-einem-echten-linux-host), sobald es ein echter Linux-Host ist |
 | 3 | Ansible-Host | dediziertes Konto, Schreibrechte, Netzwege zu ESXi und Portal | [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4) | wie links |
 | 4 | Ansible-Host | Python-Pakete und Collections | [Offline-Installation](offline-install.md) Schritt 3 (Abschnitt „Auf dem Ansible-Host“) und Schritt 4 | `pip` und `ansible-galaxy` aus der Tabelle in [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4) |
-| 5 | Docker-Host | Backup, erstes Admin-Konto, Portal im Browser, IP-Freigaben | hier Schritt 3 und 4 | wie links |
+| 5 | Docker-Host | Backup, erstes Administrator-Konto, Portal im Browser, IP-Freigaben | hier Schritt 3 und 4 | wie links |
 | 6 | Portal | Ansible-Zugang anlegen und „Volltest“ starten | [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4), Absatz zum Volltest | wie links |
-| 7 | beide | ein echter `create`-Auftrag vor der Freigabe | [Create-Rauchtest](#create-rauchtest-vor-der-produktivfreigabe) | wie links |
+| 7 | beide | ein echter `create`-Auftrag vor der Freigabe | [Rauchtest beim Anlegen](#rauchtest-beim-anlegen-vor-der-produktivfreigabe) | wie links |
 
-Schritt 0 gilt vor allen Zeilen. Die Zeilen 1 bis 2 (Docker-Host) und 3 bis 4
+Schritt 0 ist erledigt. Die Zeilen 1 bis 2 (Docker-Host) und 3 bis 4
 (Ansible-Host) hängen nicht voneinander ab und können parallel laufen. Auf einem
 Linux-Host gehört Schritt 1a vor den ersten Stack-Start (Schritt 1, Punkt 3). Zeile 5
 braucht einen laufenden Stack, Zeile 6 beide Hosts. Fehlt die Ansible-Host-IP in
-der Freigabe-Liste aus Schritt 4.4 (IP-Freigaben), endet die Prüfung in Zeile 6 als Warnung mit
+den IP-Freigaben aus Schritt 4.4 (IP-Freigaben), endet die Prüfung in Zeile 6 als Warnung mit
 genau dieser IP. Danach geht es mit MECM in Schritt 5 weiter. Ein späteres
 Update einer laufenden Installation folgt dem [Update-Runbook](update.md), nicht
 dieser Tabelle.
 
-## Schritt 0: Kompromittiertes Alt-Credential rotieren (einmalig, vor allem anderen)
+## Schritt 0: Kompromittierter Alt-Zugang (erledigt)
 
 Bis zum 2026-07-13 lag im Repository eine Datei `functions.psm1` mit einem **Klartext-MySQL-Passwort** (festes Konto und fester Host, `SslMode=none`). Die Datei war toter WinForms-Code, von nirgends aufgerufen, und ist gelöscht.
 
-Das Passwort bleibt trotzdem kompromittiert: Die Datei stammt aus dem **Initial-Commit**, ein `git rm` entfernt sie also nicht aus der Historie, und jeder mit Repo-Zugriff kann sie weiterhin auslesen.
+Das Passwort bleibt kompromittiert: Die Datei stammt aus dem **Initial-Commit**, ein `git rm` entfernt sie also nicht aus der Historie, und jeder mit Repo-Zugriff kann sie weiterhin auslesen. Es darf deshalb nirgends wieder verwendet werden.
 
-- [ ] Existiert das in der Datei genannte Konto auf dem dort genannten MySQL-Host noch? Wenn ja: **löschen** oder Passwort rotieren.
-- [ ] Prüfen, ob dieses Passwort anderswo wiederverwendet wurde (der Wert steht in der Git-Historie, `git log -p -- functions.psm1`).
-- [ ] Erst danach ist die Frage erledigt. Ein Repo-Rewrite (`filter-repo`) ist nur sinnvoll, wenn das Repo den Kunden je verlässt; die Rotation ist in jedem Fall Pflicht.
+- [x] Das in der Datei genannte Konto existiert nicht mehr (28.11.2026).
+- [x] Das Passwort ist nirgends sonst in Gebrauch (Angabe des Betreibers, 29.11.2026).
 
 ## Wichtig vorab: „committet" heißt nicht „verifiziert"
 
-Der Anwendungskern (Portal, Deploy-Worker, Ansible-Anbindung) und die
-MECM-Integration sind gegen den lokalen Docker-Stack sowie in einer
-Erstinbetriebnahme des Stacks auf dem Produktionshost geprüft. Die
-PowerShell-Skripte (`Powershell-MECM/`) durchlaufen Parser-Check **und**
-Pester-Verhaltenstests (`VirtuSphere.RunReport.Tests.ps1`, Integration-Lane),
-wurden aber **nie auf einem echten MECM-Server oder Client ausgeführt**: die
-MECM-Cmdlets selbst sind offline nur als Argumentliste prüfbar. Dieses Runbook
-ist daher zugleich Inbetriebnahme **und** erste echte Verifikation der
-Maschinenkette.
-
-| Ebene | Stand | Erste echte Abnahme in |
-|---|---|---|
-| PHP-Code und alle Migrationen | lokal und auf dem Prod-Host grün | Schritt 1–2 |
-| MECM-Rückkanal, Ergebnisberichte, Statusseite | lokal grün | Schritt 5 |
-| Paket-Pipeline (Autoimporter/Sync) | lokal grün | Schritt 6 |
-| PowerShell MECM-Server-Skripte | Parser- und Pester-geprüft, nie gegen echtes MECM | Schritt 5 |
-| PowerShell Client-Skripte | Parser- und Pester-geprüft, nie auf echtem Client | Schritt 7 |
+Die MECM-Cmdlets sind offline nur als Argumentliste prüfbar, und kein Testlauf
+ersetzt das Verhalten eines echten ESXi-Hosts oder Clients. Dieses Runbook ist
+daher zugleich Inbetriebnahme **und** Verifikation der Maschinenkette am
+Standort: Schritt 1 und 2 für Portal und Datenbank, Schritt 5 für die
+MECM-Serverskripte, Schritt 6 für die Paket-Pipeline, Schritt 7 für die
+Client-Skripte. Welche Prüfungen ein Release bestanden hat, steht in seinem
+Release-Register unter `docs/register/` (Dateien `*-REL-*`).
 
 ## Was NICHT aus `git pull` kommt
 
-Fast alles läuft zur Deploy-Zeit auf dem Host. Nur wenige Dinge liegen außerhalb
+Fast alles läuft zur Bereitstellungszeit auf dem Host. Nur wenige Dinge liegen außerhalb
 des Repos und müssen separat bereitstehen:
 
 | Gebraucht | Wann | Herkunft |
@@ -78,7 +67,7 @@ des Repos und müssen separat bereitstehen:
 | SSH-/Konsolenzugang zum Ubuntu-Host | sofort | Infrastruktur |
 | MECM-Server-IP | Schritt 4 (ins Portal tippen) | bekannt sein |
 | IP des Ansible-Hosts | Schritt 4 (ins Portal tippen) | bekannt sein |
-| DNS-Eintrag `virtusphere.lan` oder dokumentierter IP-Fallback | erst Schritt 7 (Client-Rollout) | Netz-Admin; befristete IP-Variante im MECM-Admin-Runbook |
+| DNS-Eintrag `virtusphere.lan` oder dokumentierter IP-Fallback | erst Schritt 7 (Client-Rollout) | Netz-Administrator; befristete IP-Variante im MECM-Admin-Runbook |
 | Report-Token (optional) | Schritt 5 | im Portal generiert |
 
 `APP_KEY`, `DB_PASS` und `MYSQL_ROOT_PASSWORD` kommen bewusst nicht per `git pull`
@@ -90,20 +79,20 @@ nicht.
 
 Der Ansible-Host ist der Linux-Host, auf dem `ansible-playbook` gegen ESXi läuft;
 das Portal spricht ESXi nie direkt an, sondern immer über diesen Host (Inventar-
-Abruf und Deploy). Er kann dieselbe Ubuntu-Maschine wie der Docker-Stack sein.
+Abruf und Bereitstellung). Er kann dieselbe Ubuntu-Maschine wie der Docker-Stack sein.
 
 Nötig ist ein **dediziertes, unprivilegiertes Konto** (kein sudo/root): das Portal
 meldet sich per SSH/SFTP an, lädt die Playbooks pro Auftrag nach
 `/tmp/virtusphere-job-*`, führt sie aus und räumt wieder auf. Die Playbooks laufen
-gegen `localhost` und rufen nur die ESXi-API; lokale Adminrechte braucht das Konto
-nicht. Dieses Konto trägst du im Portal als **Ansible-Zugang** ein (Zugangsdaten).
+gegen `localhost` und rufen nur die ESXi-API; lokale Administratorrechte braucht das Konto
+nicht. Dieses Konto tragen Sie im Portal als **Ansible-Zugang** ein (Zugangsdaten).
 
 Dieser Zugang und die **API-Basis-URL** unter Einstellungen sind keine
-Alternativen: Der Zugang liefert SSH/SFTP zum Ausführungs-Host, die URL dessen
-Rückweg zur WebApp; ein Deploy verwendet beides gemeinsam. Ein im Portal
+Alternativen: Der Zugang liefert SSH/SFTP zum Ansible-Host, die URL dessen
+Rückweg zur WebApp; eine Bereitstellung verwendet beides gemeinsam. Ein im Portal
 gespeicherter URL-Wert hat Vorrang vor `APP_PUBLIC_BASE_URL` aus der `.env`.
 Nach einem Zurücksetzen gilt die `.env` wieder, und fehlt auch sie, starten keine
-Deploy-Jobs. Unter **Einstellungen → Bereitstellung** wird ein Portalwert im
+Aufträge. Unter **Einstellungen → Bereitstellung** wird ein Portalwert im
 URL-Feld mit dem direkt danebenstehenden Knopf gespeichert. Beispiele und
 Verbindungstest sind dort aufklappbar; **Auf .env-Fallback zurücksetzen** ist nur
 bei einem gespeicherten Portalwert sichtbar und entfernt ihn. Die Übersicht
@@ -116,7 +105,7 @@ Ansible-Zugang selbst wird beim Einreihen des Auftrags ausgewählt.
 Wartungsprozess (samt Aufsichtsprozess) sehen eine geänderte `.env` deshalb erst
 nach der Neuerzeugung; ein `restart` genügt nicht. Wer `APP_PUBLIC_BASE_URL` in
 der `.env` ändert, schreibt mit dem alten Container-Stand weiter die alte Adresse
-in die Auftragsdateien, und der MAC-Rückruf geht dorthin. Deshalb nach jeder
+in die Auftragsdateien, und die MAC-Übernahme geht dorthin. Deshalb nach jeder
 `.env`-Änderung wie in Schritt 3a neu erzeugen und den Webserver neu starten
 (`docker compose up -d --force-recreate --no-deps php deploy-worker maintenance-worker`,
 danach `docker compose restart webserver`). Bei der Supervisor-Form stehen alle
@@ -135,23 +124,23 @@ Netzwege gelten in beiden Fällen.
 
 | Braucht | Warum |
 |---|---|
-| SSH-Login für das Konto, Schreibrecht in `~` und `/tmp` | Job-Arbeitsverzeichnis unter `/tmp/virtusphere-job-*` |
+| SSH-Login für das Konto, Schreibrecht in `~` und `/tmp` | Auftragsarbeitsverzeichnis unter `/tmp/virtusphere-job-*` |
 | `ansible-playbook` (ansible-core) und `python3` | führt die Playbooks aus |
 | Python-Modul `pyvmomi` | vSphere-Anbindung (`pip install pyvmomi`) |
 | Python-Modul `requests` | jedes `community.vmware`-Modul importiert es (`pip install requests`); `pyvmomi` bringt es nicht mit, und ohne es scheitert **jeder** Playbook-Aufruf beim Import, bevor er ein Argument liest |
 | Collection `community.vmware` **in exakt der gepinnten Version** | die `vmware_guest`-Module (`ansible-galaxy collection install -r Ansible/requirements.yml`). Die Version steht ausschließlich in dieser Datei; der Preflight vergleicht die installierte Collection damit und lehnt eine andere ab, statt sie stillschweigend zu benutzen |
 | `ansible-core` mindestens in der Version, die diese Collection selbst fordert | Der Preflight liest den Wert aus der installierten Collection (`meta/runtime.yml`) statt ihn zu wiederholen und meldet einen zu alten Kern mit genau diesem Satz. Ohne diese Prüfung scheitert stattdessen jedes ESXi-Modul ohne erkennbaren Grund; genau so sah der Vorfall vom 13.08.2026 auf dem Kundenhost aus |
-| Schreibrecht im Heimatverzeichnis des Kontos und ein `/tmp`, das einen Worker-Neustart überlebt | Beim Anlegen der VMs legt jeder Auftrag unter seinem Arbeitsverzeichnis je VM ein eigenes Async-Verzeichnis (`create.vm.<Position>/async`, Modus 0700) an. Dort liegt die Job-ID des laufenden `vmware_guest`-Aufrufs; sie ist der einzige Weg, nach einem Verbindungsabbruch denselben Lauf weiterzuverfolgen statt eine zweite VM zu erzeugen. Ein `/tmp`, das je Sitzung neu eingehängt wird, zerstört genau diesen Beweis |
+| Schreibrecht im Heimatverzeichnis des Kontos und ein `/tmp`, das einen Worker-Neustart überlebt | Beim Anlegen der VMs legt jeder Auftrag unter seinem Arbeitsverzeichnis je VM ein eigenes Async-Verzeichnis (`create.vm.<Position>/async`, Modus 0700) an. Dort liegt die Job-ID des laufenden `vmware_guest`-Aufrufs; sie ist der einzige Weg, nach einem Verbindungsabbruch denselben Lauf weiterzuverfolgen statt eine zweite VM zu erzeugen. Ein `/tmp`, das je Sitzung neu eingehängt wird, zerstört genau diesen Beleg |
 | Ausgehend zu ESXi (Port 443) | die vmware_guest-Aufrufe |
-| Ausgehend zurück zum Portal (API-Basis-URL, z. B. Port 8021) | `upload_mac_list.py` meldet die MACs an `db_importMAC.php` |
+| Ausgehend zurück zum Portal (API-Basis-URL, z. B. Port 8021) | `upload_mac_list.py` meldet die MAC-Adressen an `db_importMAC.php` |
 
-**Aufräum-Timer (einmalig als root, empfohlen).** Bleibt nach einem abgebrochenen Auftrag eine `accounts.yml` mit dem ESXi-Passwort auf dem Host liegen, entfernt sie der nächste Auftrag oder Zugangstest desselben Zugangs, solange dieser auf dasselbe Ziel zeigt. Der Timer sichert Dateien, die kein solcher Kontakt mehr erreicht. Er entfernt nur `accounts.yml` unter `/tmp/virtusphere-job-*`, die älter als 24 Stunden ist, dem Ansible-Konto gehört und in einem Auftragsordner liegt, der ebenfalls diesem Konto gehört. Den Schutz laufender Aufträge übernimmt das Alter von 24 Stunden. Die Sperre des Auftragsordners schließt nur einen zweiten Lauf des Skripts aus, solange die Auftragsbefehle ihre Ordner nicht selbst sperren. Ein Administrator richtet ihn einmal aus dem entpackten Offline-Bundle ein:
+**Aufräum-Timer (einmalig als root, empfohlen).** Bleibt nach einem abgebrochenen Auftrag eine `accounts.yml` mit dem ESXi-Passwort auf dem Host liegen, entfernt sie der nächste Auftrag oder Volltest desselben Zugangs, solange dieser auf dasselbe Ziel zeigt. Der Timer sichert Dateien, die kein solcher Kontakt mehr erreicht. Er entfernt nur `accounts.yml` unter `/tmp/virtusphere-job-*`, die älter als 24 Stunden ist, dem Ansible-Konto gehört und in einem Auftragsordner liegt, der ebenfalls diesem Konto gehört. Den Schutz laufender Aufträge übernimmt das Alter von 24 Stunden. Die Sperre des Auftragsordners schließt nur einen zweiten Lauf des Skripts aus, solange die Auftragsbefehle ihre Ordner nicht selbst sperren. Ein Administrator richtet ihn einmal aus dem entpackten Offline-Bundle ein:
 
 ```bash
-sudo sh virtusphere/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-konto>
+sudo sh VirtuSphere-v2-WebApp/Ansible/host-cleanup/install-secret-cleanup.sh <ansible-konto>
 ```
 
-`<ansible-konto>` ist das Linux-Konto, mit dem sich der Ansible-Zugang anmeldet: im Portal unter **Zugangsdaten** in der Zeile des Ansible-Zugangs, Spalte Benutzername. Es ist nicht das eigene Anmeldekonto am Host; ein falsches Konto installiert den Timer für Ordner, die nie entstehen. Auf einem Host mit Git-Checkout liegt das Skript unter `Ansible/host-cleanup/` im Projektordner, auf einem eigenen Ansible-Host im entpackten `source.tar.gz` des Bundles. Die Installation braucht kein Netz und kein Paket und lässt sich wiederholen, auch um das Konto zu korrigieren; ein Root-Konto lehnt sie ab. Status: `systemctl status virtusphere-secret-cleanup.timer`; Ausgaben: `journalctl -t virtusphere-secret-cleanup`. Fehlt der Timer, nennt der Zugangstest das als Hinweis. Der Befehl ist auf Ubuntu 24.04 im Labor noch nicht geprüft.
+`<ansible-konto>` ist das Linux-Konto, mit dem sich der Ansible-Zugang anmeldet: im Portal unter **Zugangsdaten** in der Zeile des Ansible-Zugangs, Spalte Benutzername. Es ist nicht das eigene Anmeldekonto am Host; ein falsches Konto installiert den Timer für Ordner, die nie entstehen. Auf einem Host mit Git-Checkout liegt das Skript unter `Ansible/host-cleanup/` im Projektordner, auf einem eigenen Ansible-Host im entpackten `source.tar.gz` des Bundles. Die Installation braucht kein Netz und kein Paket und lässt sich wiederholen, auch um das Konto zu korrigieren; ein Root-Konto lehnt sie ab. Status: `systemctl status virtusphere-secret-cleanup.timer`; Ausgaben: `journalctl -t virtusphere-secret-cleanup`. Fehlt der Timer, nennt der Volltest das als Hinweis. Der Befehl ist auf Ubuntu 24.04 im Labor noch nicht geprüft.
 
 „Volltest" beim Ansible-Zugang prüft genau das (SSH-Login mit
 SFTP-Schreibtest, `ansible-playbook`, `python3`, `pyvmomi`, `requests`,
@@ -159,17 +148,17 @@ SFTP-Schreibtest, `ansible-playbook`, `python3`, `pyvmomi`, `requests`,
 0700-Async-Verzeichnis) und benennt bei
 einem Fehler die fehlende Komponente. Bei gesetzter API-Basis-URL prüft er
 zusätzlich den Rückweg: die Portal-Erreichbarkeit vom Host aus und ob die
-Host-IP in der Freigabe-Liste unter Einstellungen → Machine-API → IP-Freigaben steht; fehlt die Freigabe, warnt das
+Host-IP in den IP-Freigaben unter Einstellungen → Machine-API → IP-Freigaben steht; fehlt die Freigabe, warnt das
 Ergebnis inklusive der IP, die freizugeben ist (Schritt 4.4). Die eigentlichen vSphere-Rechte liegen im
-**separaten ESXi-Zugang** (VM anlegen/schalten/auslesen; eine freie ESXi-Lizenz
+**separaten ESXi-Zugang** (VM anlegen/schalten/auslesen; eine kostenlose ESXi-Lizenz
 erlaubt keine Schreibzugriffe, das meldet der Systemstatus als Warnung).
 
-**Host-Schlüssel bestätigen.** Der Fingerabdruck des Ansible-Hosts wird im Portal unter **Zugangsdaten** in der Zeile unter dem Ansible-Zugang mit **Geprüften Host-Schlüssel bestätigen** bestätigt, nachdem er auf dem Host selbst verglichen wurde. Auf dem Ansible-Host liefert `sh virtusphere/Ansible/host-identity/virtusphere-host-identity.sh` je öffentlichem Host-Schlüssel die Zeile, die das Feld akzeptiert; sie wird kopiert, nicht abgetippt. Ablauf, Abweichung und zweite Bestätigung beschreibt [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
+**Host-Schlüssel bestätigen.** Der Fingerabdruck des Ansible-Hosts wird im Portal unter **Zugangsdaten** in der Zeile unter dem Ansible-Zugang mit **Geprüften Host-Schlüssel bestätigen** bestätigt, nachdem er auf dem Host selbst verglichen wurde. Auf dem Ansible-Host liefert `sh VirtuSphere-v2-WebApp/Ansible/host-identity/virtusphere-host-identity.sh` je öffentlichem Host-Schlüssel die Zeile, die das Feld akzeptiert; sie wird kopiert, nicht abgetippt. Ablauf, Abweichung und zweite Bestätigung beschreibt [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
 
-Der Systemstatus benennt diesen Nachweis als **Volltest**. Nach dem
+Der Systemstatus benennt diesen Beleg als **Volltest**. Nach dem
 Gültigkeitsfenster steht dort „Veraltet“: Das ist kein gemeldeter Fehler,
-sondern fehlender aktueller Gesamtnachweis. Der letzte vom Worker bearbeitete
-Missionsauftrag steht mit Ausgang, Zeit und direktem Jobprotokoll getrennt
+sondern fehlender aktueller Gesamtbeleg. Der letzte vom Bereitstellungsdienst bearbeitete
+Missionsauftrag steht mit Ausgang, Zeit und direktem Auftragsprotokoll getrennt
 daneben und erneuert den Volltest nicht, weil sein Modus nur einen Teil der
 Prüfkette ausgeführt haben kann. Ein Auftrag, der vor dem Start aus der
 Warteschlange abgebrochen wurde, erscheint dort nicht. Der Volltest lässt sich direkt in derselben Zeile erneut
@@ -179,7 +168,7 @@ starten; sein Audit bleibt unter Protokolle → Sicherheit, Kategorie
 ### Stoppverhalten einmal messen
 
 Ein Container, der sein Stoppsignal nicht beantwortet, wird nach der Frist hart
-gekillt, und beim Deploy-Worker bedeutet das: mitten in einem Playbook, ohne
+gekillt, und beim Bereitstellungsdienst bedeutet das: mitten in einem Playbook, ohne
 letzte Protokollzeile und ohne Freigabe des Auftragsbesitzes. Ein Prozess als
 PID 1 ignoriert jedes Signal ohne eigenen Handler, und dieses Image erbt
 `STOPSIGNAL SIGQUIT`; deshalb einmal belegen, dass der Worker antwortet:
@@ -193,7 +182,7 @@ Erwartet wird ein Bruchteil einer Sekunde und Exitcode 0. Dauert es die volle
 Frist und steht dort 137, wurde das Kommando in eine Shell verpackt (dann ist die
 Shell PID 1) oder dem Image fehlt `pcntl`.
 
-### Create-Rauchtest vor der Produktivfreigabe
+### Rauchtest beim Anlegen vor der Produktivfreigabe
 
 Der Volltest belegt Zugang und Umgebung, nicht das Anlegen einer VM. Vor der
 Freigabe deshalb einmal einen echten `create`-Auftrag über eine Wegwerf-Mission
@@ -204,7 +193,7 @@ fahren und dabei drei Dinge belegen, nicht annehmen:
    Auftrag läuft, nicht erst an seinem Ende. Erscheint alles gesammelt am Schluss,
    ist die Ausgabe wieder gepuffert; dann nicht die Zeitbudgets erhöhen, sondern
    die Ursache suchen.
-2. **Eine lange Platte ist der interessante Fall.** Mindestens eine VM mit Eager
+2. **Ein langer Datenträger ist der interessante Fall.** Mindestens eine VM mit Eager
    Zeroed Thick in einer Größe, deren Anlegen deutlich über der Leerlaufgrenze
    liegt. Der Auftrag darf dabei nicht abbrechen, weil er weiterhin regelmäßig
    nachfragt.
@@ -212,7 +201,7 @@ fahren und dabei drei Dinge belegen, nicht annehmen:
    unter `/tmp/virtusphere-job-*` nichts von diesem Auftrag zurückbleibt.
    Bleibt etwas liegen, sagt das Protokoll auch, warum: Ein Schritt, der nie
    zurückgemeldet hat, wird bewusst nicht aufgeräumt, weil unter einem laufenden
-   Playbook zu löschen genau den Beweis zerstört, um den es geht.
+   Playbook zu löschen genau den Beleg zerstört, um den es geht.
 
 Danach die Wegwerf-VMs gezielt und einzeln am Host entfernen, niemals über ein
 Namenspräfix.
@@ -249,12 +238,12 @@ Namenspräfix.
 
    `APP_PUBLIC_BASE_URL` trägt in der Vorlage den
    Beispielhostnamen `virtusphere.lan`. Dieser Name ist nicht dekorativ: der
-   Ansible-Host baut daraus seine Rückrufadresse für die MAC-Meldung. Er muss im
-   DNS des Deploy-Netzes auflösbar sein, sonst läuft der Deploy sauber durch und
+   Ansible-Host baut daraus seine API-Basis-URL für die MAC-Meldung. Er muss im
+   DNS des Deploy-Netzes auflösbar sein, sonst läuft die Bereitstellung sauber durch und
    die MAC-Adressen kommen nie an. Wenn kein DNS-Eintrag existiert, hier die IP
    eintragen.
 
-   Das erste Admin-Konto entsteht in Schritt 4.1, **nach** den Migrationen. Wer
+   Das erste Administrator-Konto entsteht in Schritt 4.1, **nach** den Migrationen. Wer
    `SEED_ADMIN_USER` und `SEED_ADMIN_PASSWORD` schon hier in die `.env` schreibt,
    bekommt es von `Docker/scripts/setup.sh` gleich mit angelegt. Das Skript
    streicht `SEED_ADMIN_PASSWORD` danach aus der `.env` und erzeugt den Stack neu,
@@ -280,7 +269,7 @@ Auf Docker Desktop (Entwicklung) treten diese drei nicht auf, auf einem nackten
 Linux-Host schon. Der Fix lebt in einer lokalen `docker-compose.override.yml`
 (gitignored, nicht im Repo) plus einem `chmod`; ohne ihn startet der Stack nicht
 oder die SSH-Sitzung friert ein. Die Override-Datei ist ab ihrem ersten Bestehen
-Teil des Config-Archivs von `scripts/backup.sh`, denn ein Restore ohne sie bringt
+Teil des Konfigurationsarchivs von `scripts/backup.sh`, denn ein Restore ohne sie bringt
 genau diesen Host nicht hoch. Der `chmod` ist es **nicht**: Verzeichnisrechte sind
 Hostzustand, den kein Archiv trägt, und deshalb steht er in
 `docs/operations/backup.md` als Restore-Schritt.
@@ -298,7 +287,7 @@ Hostzustand, den kein Archiv trägt, und deshalb steht er in
    Lesen einer solchen Datei vom SSH-User aus braucht es `sudo cat`.
 2. **Docker-Default-Subnetz.** `docker compose up` legt jedes Netz des Stacks
    mit einem Subnetz aus Dockers Standardbereich (`172.x`) an. Liegt die IP, über
-   die du per SSH verbunden bist, in einem dieser Bereiche, routet der Host die
+   die Sie per SSH verbunden sind, in einem dieser Bereiche, routet der Host die
    Antwortpakete in die Docker-Bridge und die SSH-Sitzung friert ein. Der Stack
    hat zwei Netze: `default` (Datenbank, PHP, Worker, phpMyAdmin) und `front`
    (nur Webserver und PHP, Netztrennung C-07). In der Override für **beide** je
@@ -329,7 +318,7 @@ Hostzustand, den kein Archiv trägt, und deshalb steht er in
    (`~/.docker/config.json`) einen `HTTP_PROXY`, erben ihn alle Container. Der
    nginx-Healthcheck-`wget` schickt seinen Loopback-Aufruf dann durch den Proxy
    (`502`, webserver dauerhaft unhealthy, obwohl das Portal per `curl` mit `302`
-   antwortet); und Deploy-Worker → ESXi/MECM/Ansible (LAN!) liefen fälschlich
+   antwortet); und Bereitstellungsdienst → ESXi/MECM/Ansible (LAN!) liefen fälschlich
    über den Proxy. In der Override die vier Proxy-Variablen
    (`HTTP_PROXY`/`HTTPS_PROXY` groß und klein) je Service leeren und den
    webserver-Healthcheck-Test auf `wget -Y off` setzen.
@@ -344,8 +333,7 @@ weder MySQL noch die Worker.
 
 ## Schritt 2: Migrationen gegen die frische Produktions-DB
 
-Dies ist der am höchsten eingeschätzte ungetestete Pfad (`struktur.sql` und
-`migrate.php` müssen zur selben Zielform konvergieren).
+`struktur.sql` und `migrate.php` müssen zur selben Zielform konvergieren.
 
 Die Befehle laufen im Projektverzeichnis (dort liegt die `docker-compose.yml`);
 `docker compose exec` ist unabhängig vom Containernamen, der am Ordnernamen hängt.
@@ -359,7 +347,7 @@ docker compose exec -T php php /var/www/html/lib/migrate.php --check # muss saub
 Erwartet: `--check` meldet `migrations pending=0` und keine Drift. Die Anzahl
 steht hier bewusst nicht: sie wächst mit jeder Migration, und eine Zahl im
 Runbook lässt eine korrekte Installation falsch aussehen. Der Befehl ist die
-Aussage. (Auf ansible-host am 2026-07-22 einmal produktiv bestätigt.)
+Aussage.
 
 ## Schritt 3: Backup einrichten (vor dem ersten echten Datenbestand)
 
@@ -375,7 +363,7 @@ sh scripts/install-backup-schedule.sh --show   # Zeitplan steht
 
 Beide mit `sudo`: Der Zeitplan läuft als `root`, und `Docker/backups` gehört
 danach `root`; jeder spätere Lauf von Hand braucht deshalb ebenfalls `sudo`. Ohne
-Zeitplan gibt es kein automatisches Backup, auch wenn die Erstsicherung gelungen
+Zeitplan gibt es kein automatisches Backup, auch wenn das Erst-Backup gelungen
 ist; die Backup-Karte unter Einstellungen zeigt beim Zeitplan dann „Nicht gemeldet“.
 
 Verschlüsselung: Zertifikat im Portal hinterlegen (Einstellungen > System >
@@ -415,12 +403,12 @@ erwartungsgemäß HTTP 503; deshalb die folgenden Schritte ohne Pause ausführen
 5. Beim Rollback Passwort und `.env` in umgekehrter Reihenfolge zurücksetzen
    und anschließend dieselben Container erneut erzeugen bzw. neu starten.
 
-## Schritt 4: Admin & Portal-Grundfunktion
+## Schritt 4: Administrator und Portal-Grundfunktion
 
-1. **Erstes Admin-Konto anlegen.** Eine frische Datenbank enthält **keinen**
+1. **Erstes Administrator-Konto anlegen.** Eine frische Datenbank enthält **keinen**
    Benutzer, und das Portal legt von sich aus keinen an: ohne diesen Schritt gibt
    es niemanden, der sich anmelden kann. Es gibt genau zwei Wege, und bei beiden
-   setzt du das Passwort selbst.
+   setzen Sie das Passwort selbst.
 
    ```bash
    read -rs ADMIN_PW && printf '%s\n' "$ADMIN_PW" | docker compose exec -T php \
@@ -452,14 +440,14 @@ erwartungsgemäß HTTP 503; deshalb die folgenden Schritte ohne Pause ausführen
    aus, während `docker compose ps` alles gesund zeigt und `curl` auf dem Host
    antwortet, ist genau dieser Wert die Ursache.
 3. **Portal-Smoke-Test** (rein WebApp, noch ohne MECM) als vollständigen
-   Admin-Klickpfad ausführen: Erstanmeldung und Passwortwechsel → Dashboard →
+   Administrator-Klickpfad ausführen: Erstanmeldung und Passwortwechsel → Dashboard →
    Portal-Hilfe → Zugangsdaten → Einstellungen/Bereitstellung → Kataloge und
-   Inventar → Mission anlegen → VM anlegen → Paket verknüpfen → Deploy-Liste →
-   Systemstatus → Logs. Damit sind Navigation, Sessions, CSRF, RBAC und i18n
+   Inventar → Mission anlegen → VM anlegen → Paket verknüpfen → Bereitstellungsliste →
+   Systemstatus → Protokolle. Damit sind Navigation, Sitzungen, CSRF, RBAC und i18n
    einmal produktiv bestätigt. Die kontextsensitive Portal-Hilfe erklärt die
    Bedienung; die Betriebs-Runbooks liegen im Projektordner auf dem Server.
-4. **IP-Freigaben füllen** (Einstellungen → Machine-API → IP-Freigaben). Die Maschinen-
-   Schnittstelle ist per Allowlist gesperrt: MECM- und Ansible-Zugriffe von einer
+4. **IP-Freigaben füllen** (Einstellungen → Machine-API → IP-Freigaben). Die Machine-
+   API ist per IP-Freigaben gesperrt: MECM- und Ansible-Zugriffe von einer
    nicht freigegebenen IP bekommen **403**, ohne dass im Portal etwas kaputt aussieht.
    Eine frische Datenbank kennt keinen Eintrag. Eine migrierte Bestands-DB
    behält ihre Einträge ohne Rolle; einen Eintrag `127.0.0.1` aus früheren
@@ -467,15 +455,15 @@ erwartungsgemäß HTTP 503; deshalb die folgenden Schritte ohne Pause ausführen
 
    | IP und Rolle | Wofür | Sonst |
    |---|---|---|
-   | MECM-Server, Rolle MECM-Server | `mecm-api.php?action=getDeviceList`, `mecm_packages.php`, `mecm_updateid.php`, `mecm_report.php` (Heartbeat, Laufberichte) | Device-Sync, Paket-Sync, MECM-IDs und Heartbeats bleiben aus |
-   | Ansible-Host, Rolle Ansible-Host | `db_importMAC.php` (`upload_mac_list.py` meldet die MACs zurück), `deploy_vm_touch.php` | Deploy läuft, aber keine MAC kommt an, damit keine MECM-Übergabe |
-   | Client-VMs, die Paketberichte senden, Rolle Client | `mecm_report.php?action=reportPackageRun` (der Paketwrapper meldet jeden Paketlauf) | Paketberichte kommen nicht an (403); Konfiguration, Phasen und Bestätigung laufen über die MAC weiter |
+   | MECM-Server, Rolle MECM-Server | `mecm-api.php?action=getDeviceList`, `mecm_packages.php`, `mecm_updateid.php`, `mecm_report.php` (Lebenszeichen, Laufberichte) | Device-Sync, Paket-Sync, MECM-IDs und Lebenszeichen bleiben aus |
+   | Ansible-Host, Rolle Ansible-Host | `db_importMAC.php` (`upload_mac_list.py` meldet die MAC-Adressen zurück), `deploy_vm_touch.php` | Bereitstellung läuft, aber keine MAC-Adresse kommt an, damit keine MECM-Übergabe |
+   | Client-VMs, die Paketberichte senden, Rolle Client | `mecm_report.php?action=reportPackageRun` (der Paketwrapper meldet jeden Paketbericht) | Paketberichte kommen nicht an (403); Konfiguration, Phasen und Bestätigung laufen über die MAC-Adresse weiter |
 
    Die ausgerollten Client-VMs brauchen für Konfiguration, Phasenmeldungen und
    Bestätigung **keinen** Eintrag: `mecm-api.php?action=getDeviceInfos`,
    `mecm_report.php?action=reportPhase` und `mecm_client_ack.php` lassen dafür
    alternativ eine im Portal bekannte MAC-Adresse als Ausweis gelten. Paketberichte
-   gelten nur per IP, daher die Client-Zeile oben. Ob der Ansible-Host-Eintrag stimmt, beweist der Zugangstest
+   gelten nur per IP, daher die Client-Zeile oben. Ob der Ansible-Host-Eintrag stimmt, belegt der Volltest
    („Volltest" beim Ansible-Zugang): fehlt er, endet die Prüfung als Warnung mit der
    IP, die hier einzutragen ist. Jeder Eintrag erreicht nur die Endpunkte seiner Rolle (K20); Einträge ohne Rolle aus einem älteren Stand gelten bis zur Zuordnung für alle Endpunkte und werden im Systemstatus gezählt.
 5. **HTTP vs. HTTPS** entscheiden: Start ist HTTP-first im LAN; HTTPS läuft
@@ -511,7 +499,7 @@ funktionieren ohne MECM weiter.
    ohne `-ReportToken` starten, dann fragt er ihn verdeckt ab (nicht als Klartext-
    Argument übergeben). Ohne Token laufen die Skripte ungehindert. Der Token betrifft
    nur die Server-Berichte (`heartbeat`/`reportRun`); die Client-Phasen brauchen ihn
-   nicht (Auth per bekannter MAC), er muss also nicht auf die ausgerollten VMs.
+   nicht (Auth per bekannter MAC-Adresse), er muss also nicht auf die ausgerollten VMs.
    Absicherung: `docs/operations/mecm-integration.md`
    (Abschnitt „Absicherung des ReportToken").
 4. **Verifikation Systemstatus** (Portal → Systemstatus): Alle vier Aufgaben laufen
@@ -535,7 +523,7 @@ funktionieren ohne MECM weiter.
 > Migration `0025_mecm_result_reporting` deployen (der Maintenance-Worker wird dabei
 > neu erzeugt, damit kein alter Probe-Code weiterläuft), dann den aktualisierten
 > Installer ausführen. Zwischen Portal-Deploy und Installer-Lauf akzeptiert das
-> Portal noch alte Heartbeats und zeigt die betroffenen Sync-Quellen gelb als
+> Portal noch alte Lebenszeichen und zeigt die betroffenen Sync-Quellen gelb als
 > „Alte Skriptversion: Ergebnis nicht bestätigt". Erst nach Bestätigung der vier V2-Quellen und
 > der getrennten Badges eine eventuell vorhandene Firewallfreigabe
 > Portal → MECM:445 entfernen. Nicht „neue Skripte zuerst": ein altes Portal kennt
@@ -556,28 +544,10 @@ funktionieren ohne MECM weiter.
    `config.json` anheben) und
    prüfen, dass VM-Zuweisungen erhalten bleiben und nicht umgehängt werden, der
    VM-Editor „Update verfügbar“ zeigt, Vorlagen-VMs der neuen Version gefolgt
-   sind und das Log „Zurückgezogene Paketversion weiter zugewiesen“ enthält.
-4. **ACL der Content-Ordner prüfen (Abnahmepunkt, nicht nur Warnung).** Sowohl die
-   paketeigene `install.ps1` (Paket-Pipeline) als auch die vier Client-Skripte
-   laufen als SYSTEM mit `-ExecutionPolicy Bypass` aus ihrer ContentLocation. Ist
-   einer der Content-Ordner für normale Benutzer beschreibbar, ist das
-   Codeausführung als SYSTEM auf jedem Client. Betrifft **beide** Bereiche:
-   - Paket-Pipeline: `D:\VirtuSphere\Packages\files`
-   - Client-Content: `D:\VirtuSphere\Base\Packages`
-
-   Beide Installer *warnen* nur (sie fassen DP-Freigaben nicht automatisch an); die
-   Härtung ist ein manueller Go-live-Schritt. Schreibrechte auf Administratoren und
-   SYSTEM begrenzen, `Users`/`Authenticated Users`/`Everyone` höchstens auf Lesen,
-   und mit `icacls` gegenprüfen, dass keiner dieser drei ein `(W)`/`(M)`/`(F)` hat:
-
-   ```
-   icacls "D:\VirtuSphere\Packages\files"
-   icacls "D:\VirtuSphere\Base\Packages"
-   ```
-
-   Ist `D:\VirtuSphere` eine Freigabe, gilt effektiv die restriktivere der beiden
-   ACL-Ebenen (Freigabe *und* NTFS): eine „Everyone: Vollzugriff"-Freigabe ist
-   unkritisch, solange NTFS normale Benutzer auf Lesen beschränkt.
+   sind und das Protokoll „Zurückgezogene Paketversion weiter zugewiesen“ enthält.
+4. **Installer-Warnung zu den Content-Ordnern zur Kenntnis nehmen.** Beide
+   Installer warnen, wenn normale Benutzer in den Content-Ordnern schreiben
+   dürfen. Die Rechte bleiben unverändert.
 
 ## Schritt 7: Client-Deployment (erster echter Funktionstest)
 
@@ -600,25 +570,25 @@ NetBIOS-Hostname ≤15 Zeichen (Bestandsschutz greift), globale VM-Namen-
 Eindeutigkeit, MAC-Kanonisierung und Dubletten-Guard. Prüfen, ob Bestandsdaten
 Warnungen auslösen, und diese bereinigen.
 
-Vor der Freigabe kommt der Netzwerk-/MAC-Bestandsnachweis hinzu:
+Vor der Freigabe kommt der Netzwerk-/MAC-Bestandsbeleg hinzu:
 
 1. Backup und Restore-Check ausführen, alle Writer und externen MECM-Aufgaben
    drainieren beziehungsweise pausieren und Migration 0046 nur im gemeinsamen
    Wartungsfenster anwenden. Vorher/nachher Zeilenzahlen, DDL-Eigenschaften,
    freien Datenbankplatz und `migrate.php --check` dokumentieren.
 2. Jeden ESXi-Zugang neu inventarisieren. Je Datacenter, Datastore und
-   Portgruppe getrennt Semantik 2, positive Evidenz oder answered-empty sowie
+   Portgruppe getrennt Semantik 2, positive Belege oder answered-empty sowie
    den letzten Versuch im Systemstatus prüfen. Ein Gesamterfolg ersetzt keinen
-   fehlgeschlagenen Kindnachweis.
+   fehlgeschlagenen Kindbeleg.
 3. Das read-only Bestandsaudit über denselben Netzwerkowner ausführen. Es nennt
-   Mission, VM, exakten VLAN-Namen und Interface-IDs, aber keine MAC, IP oder
+   Mission, VM, exakten Portgruppen-Namen und Netzwerkkarten-IDs, aber keine MAC-Adresse, IP oder
    Zugangsdaten. Leere beziehungsweise exakt doppelte Namen und case-ähnliche
    WDS-Werte fachlich klären; nichts automatisch umschreiben.
-4. Im isolierten QA-Stack einen gültigen Zwei-NIC-Canary und einen
-   Duplicate-Canary ausführen. Beim negativen Fall müssen Queue und Worker null
-   Uploads, null SSH und null Jobzeilen einer gestaffelten Gruppe belegen.
+4. Im isolierten QA-Stack einen gültigen Zwei-Netzwerkkarten-Canary und einen
+   Duplicate-Canary ausführen. Beim negativen Fall müssen Queue und Bereitstellungsdienst null
+   Uploads, null SSH und null Auftragszeilen einer gestaffelten Gruppe belegen.
 5. Am autorisierten Standort nur die fachlich bestätigte betroffene VM mit dem
-   berechneten Export-Retry-Scope canaryen. Kein Create oder Powercycle der
+   berechneten Export-Retry-Scope canaryen. Kein Anlegen oder Ein- und Ausschalten der
    ganzen Mission. Identischer aktiver Zweitcallback muss 200/no-op,
    abweichender oder terminaler Zweitcallback 409 ohne Domainwrite liefern.
 
@@ -630,7 +600,7 @@ fail-closed.
 
 Dieser Abschnitt betrifft nur die **erste** Übertragung des Codes. Jedes spätere
 Release folgt dem [Update-Runbook](update.md): Dort stehen Reihenfolge,
-Backup, Image-Sicherung und Rückweg, die ein einfaches `git pull` mit Neustart
+Backup, Image-Backup und Rückweg, die ein einfaches `git pull` mit Neustart
 nicht abdeckt. Der verbindliche Kompatibilitätsvertrag steht in
 [Upgrade und Recovery](upgrade-recovery.md).
 
@@ -682,17 +652,16 @@ Update-Runbooks.
 Migration, dann die Skripte auf den Integrationsservern. Ein altes Portal lehnt
 neue Aktionen mit HTTP 400 ab, ein neues Portal nimmt alte Meldungen weiter an.
 
-## Offene Entscheidungen & Restrisiken
+## Offene Entscheidungen und Restrisiken
 
 | Punkt | Status |
 |---|---|
-| Alt-Credential aus der Git-Historie (Schritt 0) | **muss rotiert werden**, unabhängig vom Löschen der Datei |
-| Admin-Passwort (Schritt 4) | Entscheidung des Betreibers |
-| PowerShell (MECM-Server und Clients) | Restrisiko deutlich gesunken (ADR-0029: PSScriptAnalyzer + Pester in CI, MAC-Kanonisierung sprachübergreifend gepinnt), aber der erste echte MECM-Lauf bleibt die Bewährungsprobe: Collections, Task Sequences und WMI sind weiter ungetestet |
-| Portal auf HTTPS umstellen | Die PS-Skripte unterstützen es (`Scheme`-Registry-Wert, `-Scheme`-Parameter im Installer). Wer HTTP **abschaltet**, muss den Wert auf `https` setzen, sonst steht die MECM-Integration und die PXE-Client-Kette still |
-| Frische-DB-Migration (Schritt 2) | zweithöchstes Risiko: Konvergenz nie produktiv gelaufen |
-| Deploy-Worker/Ansible gegen echtes ESXi | Teil des ungetesteten Kerns, nicht nur MECM |
+| Alt-Zugang aus der Git-Historie (Schritt 0) | erledigt (28.11.2026); das Passwort steht weiter in der Historie und darf nirgends wieder verwendet werden |
+| Administrator-Passwort (Schritt 4) | Entscheidung des Betreibers |
+| Portal auf HTTPS umstellen | Die PS-Skripte unterstützen es (`Scheme`-Registry-Wert, `-Scheme`-Parameter im Installer); der Installerlauf dafür ist bis zum Core-/Reporter-Cutover gesperrt (`MC01`, [HTTPS](https.md)). Wer HTTP **abschaltet**, muss den Wert auf `https` setzen, sonst steht die MECM-Integration und die PXE-Client-Kette still |
 | Paket-Schwellwert 30 % | gegen reale Kataloggröße bestätigen (Schritt 6) |
+
+Den Prüfstand der Skripte, Migrationen und der ESXi-Anbindung nennt das Release-Register unter `docs/register/` (Dateien `*-REL-*`), nicht diese Tabelle.
 
 ## Verweise
 

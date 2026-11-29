@@ -20,7 +20,7 @@ GraphQL sind n. a. (Funktionalität existiert nicht).
 | Lockout: lokale Sperre je Name und Quell-IP, AD-Name je Name über alle IPs (SEC3, C-04c), Zähler nur mit Namensschlüssel (HMAC) + IP-weite Drossel (15 min) + nginx-Drossel nur auf `login.php` (5 r/s, Burst 20, SEC1) | automatisiert | `AuthAuditTest` (Integration, login_attempt/ip_locked-Pfade, andere Adresse bleibt frei, kein Name im Zähler); `DirectoryAuthStateTest` (AD-Budget über IPs); `HttpsConfigTest` (Drossel in beiden nginx-Blöcken, nur Login); Entsperr-Flow E2E `crud-users.spec.js` clear_lock |
 | Erstanmeldung erzwingt Passwortwechsel | automatisiert | `crud-users.spec.js` (must_change_password nach create/reset) |
 | Generische Fehlermeldung bei Login-Fehlschlag (kein User-Enumeration-Orakel), auch beim Fehlversuch, der die Sperre auslöst, und bei gleicher Vergleichszeit (SEC1) | automatisiert | `AuthAuditTest` (`testTheLimitAnswersAlikeForAKnownAndAnUnknownName`), `AuthBlindHashTest` (Blind-Hash mit Kosten von `PASSWORD_DEFAULT`), `PhaseCContractTest` (generische Envelope) |
-| Credential-Rotation des kompromittierten Alt-Kontos (functions.psm1-Fund) | **offen (Go-live-Blocker)** | `docs/operations/go-live.md`; Historie dokumentiert in `.gitleaks.toml` |
+| Credential-Rotation des kompromittierten Alt-Kontos (functions.psm1-Fund) | erledigt (28.11.2026) | Betreiberangabe vom 29.11.2026: Konto entfernt, Passwort nirgends sonst in Gebrauch (`docs/operations/go-live.md`, Schritt 0); Historie dokumentiert in `.gitleaks.toml` |
 
 ## V3 Session-Management
 

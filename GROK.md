@@ -90,7 +90,7 @@ Portal i18n is governed by ADR-0014. `Lang` and `__t()` are the SSoT for portal 
 
 The `data-confirm` attribute is the SSoT for portal confirmations (ADR-0013). It is the whole markup contract: a single `<dialog class="modal modal-confirm">` from `lib/layout_modals.php` (rendered once by `layout_footer()`) and one handler in `assets/core.js` build every prompt, and both portal modals (confirm, session expiry) share the `.modal` base in `feedback.css`. The accept button reuses the trigger's own localized label, so no translatable string lives in JavaScript; `data-confirm-action` overrides that label only when it would collide with the dialog's dismiss button.
 
-`portal_format_timestamp()` in `lib/layout.php` is the SSoT for rendering stored `created_at`/`updated_at`/`last_seen_at`/`locked_until` values in the portal (`d.m.Y H:i:s`). Route every new display-only timestamp through it instead of echoing the raw MySQL string. VM and mission editors use the raw `edit_version` counter for optimistic concurrency, independently of display timestamps. Portal writes require that version; the intentional legacy opt-out is documented in `docs/operations/edit-concurrency.md`.
+`portal_format_timestamp()` in `lib/layout_response.php` is the SSoT for rendering stored `created_at`/`updated_at`/`last_seen_at` values in the portal (via `portal_format_datetime()` in `lib/portal_time.php`; format from `portal_datetime_format()`: `d.m.Y H:i:s` in the German portal and without a loaded catalog, `Y-m-d H:i:s` in the English portal). Route every new display-only timestamp through it instead of echoing the raw MySQL string. VM and mission editors use the raw `edit_version` counter for optimistic concurrency, independently of display timestamps. Portal writes require that version; the intentional legacy opt-out is documented in `docs/ai/reference/edit-concurrency.md`.
 
 ## 3. Security Constraints
 
@@ -119,7 +119,9 @@ See `docs/adr/README.md`, the sole ADR index. Read the ADR a contract cites.
   result. The existing machine report contract remains unchanged.
 
 - Autoimporter DP distribution is MECM's business (AV2, ADR-0034 Amendment 7):
-  at most one accepted content request per manifest and application identity.
+  at most one accepted content request per application identity, the initial
+  distribution. New content needs a raised `version` (AV-R01, Amendment 12);
+  changed files without one end in `package_version_not_raised`, no MECM write.
   DP states are hints and never veto reconciliation, the manifest stamp or
   `removeOldVersion`. A recreated application is adopted only when owned.
   Owners: the content controller in `mecm_autoimporter.ps1` and its decision

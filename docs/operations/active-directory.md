@@ -130,7 +130,7 @@ Slowlog-Datei unter `logs/` gibt es nicht, weil der FPM-Master ohne
 Dateirechte-Übersteuerung und ohne ptrace läuft; deshalb enthält die Meldung
 auch keinen Backtrace. Die Grenze ist im `php`-Image des Release 2026.11.8
 enthalten; ein System mit älterem Image hat sie erst nach dem Update. Ein sehr langsamer Client beim Herunterladen eines großen
-Roh-Deploylogs kann sie ebenfalls erreichen; der Download bricht dann ab.
+vollständigen Auftragsprotokolls kann sie ebenfalls erreichen; der Download bricht dann ab.
 
 ## Sitzungsprüfung
 
@@ -201,6 +201,6 @@ docker compose exec -T php php /var/www/html/lib/directory_restore_converge.php
 laufen. Der Schritt deaktiviert die AD-Anmeldung, erhöht die Revision und macht
 alle früheren Controllerfreigaben unwirksam. Danach Konfiguration, CA,
 Zielumgebung und HTTPS prüfen, Controller neu testen und AD bewusst wieder
-aktivieren. `scripts/restore_test.sh` beweist diesen Schritt im isolierten Drill.
+aktivieren. `scripts/restore_test.sh` belegt diesen Schritt im isolierten Restore-Test.
 Der vollständige Restore-Ablauf in `backup.md` führt ihn vor dem Webserverstart
 aus und rotiert anschließend separat die Paketbericht-Annahmegeneration.

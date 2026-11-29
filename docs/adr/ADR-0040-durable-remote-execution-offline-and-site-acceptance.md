@@ -1,7 +1,7 @@
 # ADR-0040: Durable Remote Execution separates offline implementation from site acceptance
 
 Date: 2026-08-20
-Status: Accepted; revised 2026-08-29 (the portal reads one service snapshot, see below)
+Status: Accepted; revised 2026-08-29 (the portal reads one service snapshot, see below); amended 2026-11-29 (Create permanently runs on the worker path of ADR-0041, see below)
 
 ## Context
 
@@ -109,3 +109,12 @@ The anonymous health endpoint stays as terse as before and still answers 200 for
 `degraded`, never a 503: the database already answered, and turning an internal
 derivation fault into an address-probe failure would stop every client script in
 the deploy VLAN over a portal detail none of them read.
+
+## Amendment 2026-11-29: Create permanently runs on the worker path
+
+The sentence "Create and Full remain blocked until 14B regardless of 8R-S" above
+named 14B as the end of the block. 14B shipped as ADR-0041 and moved Create off
+this protocol instead of opening it: Create permanently runs on the worker path
+of ADR-0041, one VM at a time, over the worker's own SSH connection. `create` and the
+composed `full` pipeline therefore stay permanently outside the runner policy;
+no 8R-S result activates them. Nothing else in this ADR changes.

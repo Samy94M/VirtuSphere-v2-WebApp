@@ -29,7 +29,7 @@ final class VmLifecycleDocContractTest extends TestCase
     private const INDEX = 'docs/operations/flows.md';
     private const PATH_SECTION = 'Der Weg einer VM';
     private const LIFECYCLE_SECTION = 'Lebenszyklus';
-    private const MECM_SECTION = 'MECM-Abgleich';
+    private const MECM_SECTION = 'MECM-Sync';
     private const STAGE_SECTION = 'Stufenwert x/5';
     private const NODE_PATTERN = '/(?<![A-Za-z0-9_])([a-z][a-z0-9_]*)\[([^\]\n]*)\]/';
     private const FIXTURE_LEGEND = ['classDef step fill:#eef2ff,stroke:#475569,color:#0f172a;'];

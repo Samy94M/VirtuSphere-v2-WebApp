@@ -10,17 +10,16 @@ Für einen neuen Betreiber ist die Lesereihenfolge bewusst betrieblich, nicht na
 
 1. [Go-live](docs/operations/go-live.md): erste produktive Inbetriebnahme und Reihenfolge der Entscheidungen.
 2. [Störungsdiagnose](docs/operations/troubleshooting.md): vom Symptom zur Portal-Seite, Log-Kategorie und ersten Maßnahme.
-3. [Bereitstellungskette](docs/operations/deploy-chain.md): Übergaben und Rückkanäle von Portal über Ansible/ESXi und MECM bis zum Client. Die [Ablauf-Landkarte](docs/operations/flows.md) verlinkt die Teilabläufe: [Bereitstellungsmodi und Playbooks](docs/operations/deploy-flows.md), [Systemstatus-Prüfungen](docs/operations/system-status-checks.md), [Verbindungen und Vertrauensanker](docs/operations/trust-flows.md), [Lebenszyklus einer VM](docs/operations/vm-lifecycle.md), [Maschinen-API](docs/operations/machine-api-flows.md), [Clientabläufe](docs/operations/client-flows.md) und [Wartungsdienst](docs/operations/maintenance-flows.md).
+3. [Bereitstellungskette](docs/operations/deploy-chain.md): Übergaben und Rückkanäle von Portal über Ansible/ESXi und MECM bis zum Client. Die [Ablauf-Landkarte](docs/operations/flows.md) verlinkt die Teilabläufe: [Bereitstellungsmodi und Playbooks](docs/operations/deploy-flows.md), [Systemstatus-Prüfungen](docs/operations/system-status-checks.md), [Verbindungen und Vertrauensanker](docs/operations/trust-flows.md), [Lebenszyklus einer VM](docs/operations/vm-lifecycle.md), [Machine-API](docs/operations/machine-api-flows.md), [Clientabläufe](docs/operations/client-flows.md) und [Wartungsdienst](docs/operations/maintenance-flows.md).
 4. [Glossar](docs/GLOSSARY.md): Statusstufen, Auftragszustände, MECM-Provenienz, VM-Identität und Korrelations-ID.
 
 Danach führen die spezialisierten Betriebshandbücher weiter:
 
 - [Installation mit Netzzugang](docs/INSTALLATION-ANLEITUNG.md); für einen luftspaltgetrennten Produktionshost stattdessen [Offline-Installation](docs/operations/offline-install.md). Eine laufende Installation auf einen neueren Stand bringen: [Update-Runbook](docs/operations/update.md), Schritt für Schritt mit Rückweg. Die zulässigen Update-/Rückkehrkombinationen, die es umsetzt, stehen in [Upgrade und Recovery](docs/operations/upgrade-recovery.md).
-- [Gleichzeitige Bearbeitung](docs/operations/edit-concurrency.md): Versionsprüfung bei VM- und Missionsänderungen und Konflikte beim Speichern.
 - [ESXi-Inventar](docs/operations/esxi-inventory.md), [automatischer Ansible-Volltest](docs/operations/ansible-full-test.md), [MECM-Integration](docs/operations/mecm-integration.md) mit den [Abläufen der MECM-Serveraufgaben](docs/operations/mecm-scheduled-tasks.md), [Active Directory über LDAPS](docs/operations/active-directory.md), [VM-Fortschrittsbeobachtung](docs/operations/vm-progress-observation.md), [HTTPS](docs/operations/https.md), [Laufzeitprotokolle](docs/operations/logging.md), [Backup/Restore](docs/operations/backup.md) und [APP_KEY wechseln](docs/operations/app-key-rotation.md).
 - [Deployment- und Supportmatrix](docs/DEPLOYMENT.md), [QA-Bedienung](docs/QA.md), [Qualitätsgates](docs/QUALITY-GATES.md) und [Pre-Ship-Checkliste](PRE-SHIP-CHECKLIST.md).
 
-Für Entwicklung und Architektur folgen erst danach [AGENTS.md](AGENTS.md), [GROK.md](GROK.md) und der [ADR-Index](docs/adr/README.md). Die lokale Konfiguration beginnt mit `.env.example`; `.env` selbst ist bewusst ignoriert. Abgeschlossene Änderungen stehen im [Changelog](docs/CHANGELOG.md).
+Für Entwicklung und Architektur folgen erst danach [AGENTS.md](AGENTS.md), [GROK.md](GROK.md) und der [ADR-Index](docs/adr/README.md); die Versionsprüfung bei gleichzeitigen VM- und Missionsänderungen beschreibt [Edit concurrency](docs/ai/reference/edit-concurrency.md). Die lokale Konfiguration beginnt mit `.env.example`; `.env` selbst ist bewusst ignoriert. Abgeschlossene Änderungen stehen im [Changelog](docs/CHANGELOG.md).
 
 ## Funktionsumfang der Web-App
 

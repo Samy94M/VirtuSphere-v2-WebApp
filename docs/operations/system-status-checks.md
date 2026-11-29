@@ -6,16 +6,16 @@ Die Diagramme beschreiben den ausgelieferten Code. Wer eine Ampelregel, eine Que
 
 | Bereich | Quelle | Ampel je Zeile | Kachel in der Übersicht |
 |---|---|---|---|
-| Bereitstellungsdienst | Laufzeitidentität, Supervisor, Worker-Status, Warteschlange, Auftragsannahme, Prüffälle | Verfügbarkeit, Auftragsannahme und Aufmerksamkeit | Summe der Karte; eine Pause ist nie grün |
+| Bereitstellungsdienst | Laufzeitidentität, Supervisor, Status des Dienstes, Warteschlange, Auftragsannahme, Prüffälle | Verfügbarkeit, Auftragsannahme und Aufmerksamkeit | Summe der Karte; eine Pause ist nie grün |
 | Active Directory | LDAPS-Konfiguration und Domänencontroller | je Controller | Gesamtzustand |
 | MECM | Laufberichte der drei Sync-Aufgaben und des Site-Health-Reporters | je Aufgabe | zwei Zeilen: Datenfluss (schlechteste Sync-Zeile) und Standort (Site-Bewertung) |
 | Ansible-Volltest | Volltest je Ansible-Zugang, manuell oder geplant | je Zugang | schlechteste Zeile |
 | ESXi-Inventar | Inventarabruf je ESXi-Zugang | je Zugang | schlechteste Zeile |
-| Abweichungen | Missionen und VMs gegen den Inventar-Cache | Anzahl Befunde | Anzahl; null ist nur mit vollständigem, aktuellem Nachweis grün |
+| Abweichungen | Missionen und VMs gegen den Inventar-Cache | Anzahl Befunde | Anzahl; null ist nur mit vollständigem, aktuellem Beleg grün |
 | Host und Backup | Backup-Statuskanal des Docker-Hosts: Backup, Restore-Test, Prüfsummen, bei Befund Backup-Verschlüsselung, HTTPS-Zertifikat | je Prüfung | schlechteste Zeile; „Keine Daten“ ist nie grün |
-| Interne Dienste | Wartungsdienst und Deploy-Worker | je Dienst | schlechteste Dienstzeile |
+| Interne Dienste | Wartungsdienst und Bereitstellungsdienst | je Dienst | schlechteste Dienstzeile |
 
-Über der Übersicht stehen drei Hinweise, die keine Ampel haben und nur erscheinen, wenn sie zutreffen: Der Aufruf läuft über HTTP; Einträge der Machine-API-Freigabeliste haben keine Rolle und gelten deshalb für alle Maschinen-Endpunkte (`repo_api_access_without_role_count()`); offene ESXi-Zugangsdateien auf einem Ansible-Host (`repo_remote_secret_notice_groups()`). Der letzte Hinweis hat eine Gruppe je Zugang und Ziel. Sie erscheint, wenn eine ihrer Zeilen älter als `VIRTUSPHERE_REMOTE_SECRET_NOTICE_AFTER_SECONDS` ist, sofort bei einem gelöschten Zugang oder einem Ziel, das nicht mehr zum Zugang passt. Laufende Leases und aktive Aufträge zählen nicht. Die Gruppe nennt die vollständige Anzahl, die älteste Zeile, Host und Grund. Benutzer mit `credentials.manage` bestätigen dort eine Gruppe mit Begründung; das ist dieselbe Bestätigung wie unter dem Zugang auf der Seite Zugangsdaten. Für `system.config` verlinken die ersten beiden Hinweise die Einstellung, die sie behebt. Diese drei betreffen die ganze Installation (Transport, Freigabeliste) oder einen Ansible-Host außerhalb jeder Kachel und bleiben deshalb Hinweise. Unverschlüsselte Backups (`backup_encryption_finding()`) standen bis SY3 ebenfalls hier und ließen die Kachel „Host und Backup“ grün; sie sind jetzt eine Zeile dieses Bereichs (siehe dort).
+Über der Übersicht stehen drei Hinweise, die keine Ampel haben und nur erscheinen, wenn sie zutreffen: Der Aufruf läuft über HTTP; Einträge der IP-Freigaben haben keine Rolle und gelten deshalb für alle Machine-API-Endpunkte (`repo_api_access_without_role_count()`); offene ESXi-Zugangsdateien auf einem Ansible-Host (`repo_remote_secret_notice_groups()`). Der letzte Hinweis hat eine Gruppe je Zugang und Ziel. Sie erscheint, wenn eine ihrer Zeilen älter als `VIRTUSPHERE_REMOTE_SECRET_NOTICE_AFTER_SECONDS` ist, sofort bei einem gelöschten Zugang oder einem Ziel, das nicht mehr zum Zugang passt. Laufende Leases und aktive Aufträge zählen nicht. Die Gruppe nennt die vollständige Anzahl, die älteste Zeile, Host und Grund. Benutzer mit `credentials.manage` bestätigen dort eine Gruppe mit Begründung; das ist dieselbe Bestätigung wie unter dem Zugang auf der Seite Zugangsdaten. Für `system.config` verlinken die ersten beiden Hinweise die Einstellung, die sie behebt. Diese drei betreffen die ganze Installation (Transport, IP-Freigaben) oder einen Ansible-Host außerhalb jeder Kachel und bleiben deshalb Hinweise. Unverschlüsselte Backups (`backup_encryption_finding()`) standen bis SY3 ebenfalls hier und ließen die Kachel „Host und Backup“ grün; sie sind jetzt eine Zeile dieses Bereichs (siehe dort).
 
 Die Bereiche heißen hier wie die Kacheln der Übersicht auf der Seite und stehen in deren Reihenfolge; die Kacheln laufen in der Reihenfolge der Abschnitte auf der Seite. `SystemStatusChecksDocContractTest` leitet Namen und Reihenfolge aus der Kartenliste ab (`system_status_overview_cards()`).
 
@@ -78,7 +78,7 @@ Zeiten stehen in den Faktenlisten relativ und absolut in einem `<time datetime>`
 ```mermaid
 flowchart TD
   A{"Supervisor-Vertrag bekannt und Prozessform passend (keine Aufsicht unter worker_v1, kein Einzelprozess ohne Aufsicht unter supervisor_v1)?"} -->|nein| DG["Beeinträchtigt"]
-  A -->|ja| B{"Dienstprozess lebt? (Supervisor-Heartbeat frisch, sonst Worker-Status ok)"}
+  A -->|ja| B{"Dienstprozess lebt? (Supervisor-Lebenszeichen frisch, sonst Status des Dienstes ok)"}
   B -->|nein| OF["Nicht erreichbar"]
   B -->|ja| SV{"Läuft der Dienst unter Supervisor?"}
   SV -->|nein, Einzelprozess| E
@@ -108,7 +108,7 @@ flowchart TD
   P -->|nein| XN["Badge aus Verfügbarkeit: Arbeitet blau (Ton Läuft), Bereit grün (Ton OK)"]
 ```
 
-Die Schonfrist für einen nicht beanspruchten Auftrag ist `VIRTUSPHERE_DEPLOY_CLAIM_GRACE_SECONDS`. Ist die Annahme pausiert, sagt die Karte das ausdrücklich, statt einen Rückstand zu melden. Die Verfügbarkeit bleibt bei einer Pause unverändert, die Überblickskarte aber nicht: Ton (`deploy_service_badge_tone()`, die Farbe `deploy_service_badge_variant()` folgt daraus) und Wort (`deploy_service_summary_label()`) folgen derselben Rangfolge wie im Diagramm, und eine Pause heißt dort wie die Achse Auftragsannahme der Karte („Nimmt keine Aufträge an“ oder „Pausiert nach dem aktuellen Auftrag“). Unter den Achsen steht dann ein Satz, was die Pause kostet und wie sie endet (`deploy_service_claim_hint()`). Auf der Karte tragen alle drei Achsen ihr eigenes Wort mit dem Symbol ihres Tons; die Normalwerte „Nimmt Aufträge an“ und „Keine offene Klärung“ sind grün, nicht grau, denn grau heißt „kein Nachweis“.
+Die Schonfrist für einen nicht beanspruchten Auftrag ist `VIRTUSPHERE_DEPLOY_CLAIM_GRACE_SECONDS`. Ist die Annahme pausiert, sagt die Karte das ausdrücklich, statt einen Rückstand zu melden. Die Verfügbarkeit bleibt bei einer Pause unverändert, die Überblickskarte aber nicht: Ton (`deploy_service_badge_tone()`, die Farbe `deploy_service_badge_variant()` folgt daraus) und Wort (`deploy_service_summary_label()`) folgen derselben Rangfolge wie im Diagramm, und eine Pause heißt dort wie die Achse Auftragsannahme der Karte („Nimmt keine Aufträge an“ oder „Pausiert nach dem aktuellen Auftrag“). Unter den Achsen steht dann ein Satz, was die Pause kostet und wie sie endet (`deploy_service_claim_hint()`). Auf der Karte tragen alle drei Achsen ihr eigenes Wort mit dem Symbol ihres Tons; die Normalwerte „Nimmt Aufträge an“ und „Keine offene Klärung“ sind grün, nicht grau, denn grau heißt „kein Beleg“.
 
 Die Fazitzeile der Karte nennt den nächsten Schritt in derselben Rangfolge (`deploy_service_verdict_action()`, `lib/system_status_service_verdict.php`). Bis SY3 hatten „Nicht erreichbar“ und „Wartet vor Neustart“ keinen. Ein Satz, den die Fazitzeile schon trägt, steht nicht noch einmal darunter; ein zweiter Grund (nicht erreichbar und pausiert) behält seine eigene Zeile (R39). Die Lebenszeichen-Zeile „Bereitstellungsdienst (Portal)“ unter „Interne Dienste“ verweist auf diese Karte, statt einen zweiten Reparaturhinweis zu zeigen.
 
@@ -118,7 +118,7 @@ flowchart TD
   O -->|nein| M{"Handlung nötig: offener Klärungsfall?"}
   M -->|ja| M1["Auftragsprotokoll aus der Liste Offene Klärungsfälle öffnen und Ergebnis festhalten"]
   M -->|nein| D{"Beeinträchtigt?"}
-  D -->|ja| D1["Protokoll des aktuellen Auftrags und Zustand des Workers prüfen"]
+  D -->|ja| D1["Protokoll des aktuellen Auftrags und Zustand des Bereitstellungsdienstes prüfen"]
   D -->|nein| C{"Wartet vor Neustart?"}
   C -->|ja| C1["Die Aufsicht startet selbst neu; nächster Versuch mit Zeit (next_retry_at)"]
   C -->|nein| W{"Wiederherstellung läuft?"}
@@ -166,7 +166,7 @@ Das Zertifikat kennt die Seite aus dem letzten manuellen Test und aus dem tägli
 
 ## MECM
 
-Die drei Sync-Aufgaben (Devices Sync, Packages Sync, Package Import) und der Site-Health-Reporter melden jeden Lauf an `mecm_report.php?action=reportRun`. Sync und Site werden getrennt bewertet: Ein kritischer Site-Zustand beweist keinen ausgefallenen Datenfluss, und ein ausgefallener Sync behauptet nicht, MECM selbst sei kritisch. Die Kachel zeigt deshalb zwei Zeilen, „Datenfluss“ (schlechteste Sync-Zeile) und „Standort“ (Site-Bewertung), wie die Dashboard-Kachel (`system_status_mecm_overview_badge()`); nur die Kopfzeile nimmt die schlechtere der beiden (`system_status_mecm_overview_tone()`).
+Die drei Sync-Aufgaben (Devices Sync, Packages Sync, Package Import) und der Site-Health-Reporter melden jeden Lauf an `mecm_report.php?action=reportRun`. Sync und Site werden getrennt bewertet: Ein kritischer Site-Zustand belegt keinen ausgefallenen Datenfluss, und ein ausgefallener Sync behauptet nicht, MECM selbst sei kritisch. Die Kachel zeigt deshalb zwei Zeilen, „Datenfluss“ (schlechteste Sync-Zeile) und „Standort“ (Site-Bewertung), wie die Dashboard-Kachel (`system_status_mecm_overview_badge()`); nur die Kopfzeile nimmt die schlechtere der beiden (`system_status_mecm_overview_tone()`).
 
 ```mermaid
 flowchart TD
@@ -192,7 +192,7 @@ flowchart TD
   ST -->|ja| SD{"Auch über der Gefahrschwelle?"}
   SD -->|ja| RD
   SD -->|nein| YL
-  L -->|nur alter Heartbeat| LG{"Heartbeat frisch?"}
+  L -->|nur altes Lebenszeichen| LG{"Lebenszeichen frisch?"}
   LG -->|ja| LE["Warnung (legacy, gelb; der Reporterhinweis nennt die alte Skriptversion)"]
   LG -->|über Warnschwelle| YL
   LG -->|über Gefahrschwelle oder Status fail| RD
@@ -241,11 +241,11 @@ Schwellen: Die Warnschwelle liegt bei `VIRTUSPHERE_HEARTBEAT_WARN_MULTIPLIER` In
 
 ## Ansible-Volltest
 
-Nachweis ist der Volltest je Ansible-Zugang. Er läuft über **Volltest jetzt starten**, über **Volltest** (Zugangsdaten) oder geplant als Kindprozess des Deploy-Workers. Der letzte tatsächlich bearbeitete Missionsauftrag steht daneben, färbt die Ampel aber nicht.
+Beleg ist der Volltest je Ansible-Zugang. Er läuft über **Volltest jetzt starten**, über **Volltest** (Zugangsdaten) oder geplant als Kindprozess des Deploy-Workers. Der letzte tatsächlich bearbeitete Missionsauftrag steht daneben, färbt die Ampel aber nicht.
 
 Ein bestandener Volltest, manuell oder geplant, räumt danach liegengebliebene ESXi-Zugangsdateien dieses Ziels auf, soweit der Zugang noch darauf zeigt. Das Zeitbudget ist `VIRTUSPHERE_REMOTE_SECRET_TEST_SWEEP_BUDGET_SECONDS`; bricht das Aufräumen ab, bleibt der Rest für den nächsten Kontakt, und die Meldung sagt es. Das Ergebnis des Tests ändert der Aufräumlauf nicht. Fehlt der Aufräum-Timer auf dem Ansible-Host, nennt die Meldung ihn als Hinweis, ohne die Ampel zu verändern.
 
-Die getrennte Hostidentitätsanzeige zeigt Pin, Bestätigung und zuletzt beobachtete Abweichung. Sie ist kein Volltest und färbt dessen vorhandenen Nachweis nicht um. Jede SSH-/SFTP-Anmeldung geht über den [gemeinsamen Vertrauensablauf](trust-flows.md#ssh-und-sftp-zum-ubuntu-host); das gilt auch für die SFTP-Probe nach bestandenem SSH-Preflight.
+Die getrennte Hostidentitätsanzeige zeigt den angehefteten Schlüssel, Bestätigung und zuletzt beobachtete Abweichung. Sie ist kein Volltest und färbt dessen vorhandenen Beleg nicht um. Jede SSH-/SFTP-Anmeldung geht über den [gemeinsamen Vertrauensablauf](trust-flows.md#ssh-und-sftp-zum-ansible-host); das gilt auch für die SFTP-Probe nach bestandenem SSH-Preflight.
 
 ```mermaid
 flowchart TD
@@ -259,7 +259,7 @@ flowchart TD
   T3 -->|Komponente fehlt| TF3["fehlgeschlagen mit Name der Komponente"]
   T3 --> T4{"SFTP-Schreibprobe in /tmp?"}
   T4 -->|nein| TF4["fehlgeschlagen (SFTP)"]
-  T4 -->|ja| T5{"IP-Freigabe für den MAC-Rückruf (Eintrag ohne Rolle oder mit Rolle Ansible-Host)? Die Sonde läuft in der Werkzeugkette, hier wird ihr Urteil gelesen"}
+  T4 -->|ja| T5{"IP-Freigabe für die MAC-Übernahme (Eintrag ohne Rolle oder mit Rolle Ansible-Host)? Die Sonde läuft in der Werkzeugkette, hier wird ihr Urteil gelesen"}
   T5 -->|abgewiesen| TW["bestanden mit Einschränkung (warning)"]
   T5 -->|frei, ohne URL oder nicht feststellbar| TO["bestanden"]
   TF --> R
@@ -270,7 +270,7 @@ flowchart TD
   TW --> SW
   TO --> SW
   SW["Nur nach bestandenem Test: liegengebliebene Zugangsdateien dieses Ziels entfernen (Budget VIRTUSPHERE_REMOTE_SECRET_TEST_SWEEP_BUDGET_SECONDS, Abbruch lässt den Rest offen; das Ergebnis bleibt)"] --> R
-  R{"Zugang während des Tests geändert?"} -->|ja| RX["Ergebnis verworfen (discarded), Audit warning; bisheriger Nachweis bleibt unverändert"]
+  R{"Zugang während des Tests geändert?"} -->|ja| RX["Ergebnis verworfen (discarded), Audit warning; bisheriger Beleg bleibt unverändert"]
   R -->|nein| RS["Ergebnis mit Konfigurationsstand speichern"] --> A{"Ergebnis gehört zum aktuellen Stand des Zugangs?"}
   A -->|nein, Zugang seither geändert oder nie getestet| U["Keine Daten (unknown, grau)"]
   A -->|ja| B{"Ergebnis?"}
@@ -282,11 +282,11 @@ flowchart TD
   C -->|nein| O["bestanden: OK (ok, grün); eingeschränkt: Eingeschränkt (warning, gelb)"]
 ```
 
-Die Deploy-Seite übernimmt die Ansible-Volltest-Ampel und den Prüfzeitpunkt aus `integration_health_snapshot()`. Der gewählte Zugang zeigt dieselbe Evidenz wie seine Systemstatus-Karte; ohne JavaScript bleiben die beschrifteten Nachweise aller Zugänge sichtbar. Der Hinweis sperrt keinen Auftrag. Seine Karte bietet berechtigten Benutzern **Volltest jetzt starten**.
+Die Bereitstellungsseite übernimmt die Ansible-Volltest-Ampel und den Prüfzeitpunkt aus `integration_health_snapshot()`. Der gewählte Zugang zeigt dieselben Belege wie seine Systemstatus-Karte; ohne JavaScript bleiben die beschrifteten Belege aller Zugänge sichtbar. Der Hinweis sperrt keinen Auftrag. Seine Karte bietet berechtigten Benutzern **Volltest jetzt starten**.
 
 ## ESXi-Inventar
 
-Nachweis ist der Inventarabruf je ESXi-Zugang, ein Systemauftrag des Deploy-Workers. Er läuft im eingestellten Intervall, manuell über **Alle aktualisieren** oder den Einzelabruf, beim Speichern und Testen eines ESXi-Zugangs und nach jedem Endzustand eines `create`- oder `full`-Auftrags, sobald eine Create-Einheit ihre Ansible-Job-ID dauerhaft gespeichert hat, und nach jedem Auftrag, dessen Startschritt gelaufen ist (`deploy_worker_after_start_step()`), solange die Anmeldung des Zugangs nicht pausiert ist. Der Abruf ist fail-soft und wird durch den vorhandenen Systemauftrag-Writer dedupliziert.
+Beleg ist der Inventarabruf je ESXi-Zugang, ein Systemauftrag des Bereitstellungsdienstes. Er läuft im eingestellten Intervall, manuell über **Alle aktualisieren** oder den Einzelabruf, beim Speichern und Testen eines ESXi-Zugangs und nach jedem Endzustand eines `create`- oder `full`-Auftrags, sobald eine Anlegen-Einheit ihre Ansible-Job-ID dauerhaft gespeichert hat, und nach jedem Auftrag, dessen Startschritt gelaufen ist (`deploy_worker_after_start_step()`), solange die Anmeldung des Zugangs nicht pausiert ist. Der Abruf ist fail-soft und wird durch den vorhandenen Systemauftrag-Writer dedupliziert.
 
 ```mermaid
 flowchart TD
@@ -304,7 +304,7 @@ flowchart TD
   E -->|nein| O["OK (ok, grün)"]
 ```
 
-Host-Eigenschaften aus einem erfolgreichen Abruf färben die Ampel nicht, sondern erscheinen als eigene Badges: freie Lizenz, HA-Cluster, Wartungsmodus. Über den Karten nennt eine Zeile, warum kein automatischer Abruf läuft: Intervall 0, kein Ansible-Zugang für den Abruf, Deploy-Worker nicht aktiv oder Anmeldung pausiert. Wiederholte Links und Knöpfe jeder Zugangskarte (Inventardetails, Abruf, Auftragsprotokolle) tragen den Namen des Zugangs als nur vorgelesenen Zusatz, damit die Linkliste eines Screenreaders sie unterscheidet.
+Host-Eigenschaften aus einem erfolgreichen Abruf färben die Ampel nicht, sondern erscheinen als eigene Badges: kostenlose Lizenz, HA-Cluster, Wartungsmodus. Über den Karten nennt eine Zeile, warum kein automatischer Abruf läuft: Intervall 0, kein Ansible-Zugang für den Abruf, Bereitstellungsdienst nicht aktiv oder Anmeldung pausiert. Wiederholte Links und Knöpfe jeder Zugangskarte (Inventardetails, Abruf, Auftragsprotokolle) tragen den Namen des Zugangs als nur vorgelesenen Zusatz, damit die Linkliste eines Screenreaders sie unterscheidet.
 
 ## Abweichungen
 
@@ -317,13 +317,13 @@ flowchart TD
   K -->|ja| K2{"Letzte Abfrage jedes Zugangs beantwortet und jünger als VIRTUSPHERE_ESXI_INVENTORY_STALE_FACTOR Intervalle?"}
   K2 -->|ja| KC["Aktueller Beleg"]
   K2 -->|nein| KH["Historischer Beleg: Treffer sind Diagnose, kein aktueller Beleg für das Fehlen"]
-  KC --> B["Aktuelle Deploy-Warnungen und Missions-Badges nur mit diesem Nachweis berechnen"]
+  KC --> B["Aktuelle Bereitstellungswarnungen und Missions-Badges nur mit diesem Beleg berechnen"]
   KH --> H["Historische Treffer bleiben Diagnose im Systemstatus; keine aktuelle Deploy-Warnung und kein Missions-Badge"]
-  B --> B2["Für Missionen, Vorlagen und VMs die gespeicherten Namen dieser Art sammeln: Datacenter, Datastore, WDS-Portgruppe, VLAN jeder Netzwerkkarte, VM-eigene Ortsangaben"]
+  B --> B2["Für Missionen, Vorlagen und VMs die gespeicherten Namen dieser Art sammeln: Datacenter, Datastore, WDS-Portgruppe, Portgruppe jeder Netzwerkkarte, VM-eigene Ortsangaben"]
   B2 --> D{"Name exakt unter den unterstützten Namen aller Zugänge?"}
   D -->|ja| D1["kein Befund"]
   D -->|nein| D2["Befund mit Feld und Wert"]
-  D2 --> E["Zählen, filtern, seitenweise anzeigen; VLAN-Befunde lassen sich gesammelt auf eine vorhandene Portgruppe umhängen"]
+  D2 --> E["Zählen, filtern, seitenweise anzeigen; Portgruppen-Befunde lassen sich gesammelt auf eine vorhandene Portgruppe umhängen"]
   E --> Z{"Anzahl der Befunde?"}
   Z -->|größer null| ZW["n Abweichungen (Ton Warnung, gelb)"]
   Z -->|null| ZN{"Alle Arten auswertbar und aktuell?"}
@@ -331,21 +331,21 @@ flowchart TD
   ZN -->|nein| ZU["Keine Treffer, Beleg unvollständig (Ton Unbekannt, grau)"]
 ```
 
-Karte und Abschnittsüberschrift rendern dieselbe Zahl mit demselben Badge (`deviation_count_badge()`, Ton `deviation_count_tone()`), die Vollständigkeit liest beide aus `system_status_deviation_evidence_current()`. Das Wort „Abweichung“ steht nur hier; eine falsche Prüfsumme im Bereich Host und Backup heißt „Kritisch“. Verglichen wird exakt, auch in der Groß- und Kleinschreibung. Ist keine Art auswertbar, zeigt der Bereich keine Zahl, sondern einen Hinweis mit Link zum ESXi-Inventar. Mit Inventarintervall 0 entfällt die Altersgrenze. Deploy-Missionswarnung und Missionslisten-Badge verwenden denselben Bericht und zeigen nur aktuelle Treffer für Arten mit Namenssemantik v2. Die Host-Warnung vergleicht dieselbe Art für den gewählten Host und mindestens einen anderen Host; beide Nachweise müssen aktuell sein. Historische Treffer bleiben Diagnose im Systemstatus und erscheinen nicht als aktuelle Warnung. Die Host-Warnung nennt nur Werte, die auf einem anderen aktuellen Host vorhanden sind; ein Wert, der auf keinem aktuellen Host vorkommt, bleibt ausschließlich in der Missionswarnung.
+Karte und Abschnittsüberschrift rendern dieselbe Zahl mit demselben Badge (`deviation_count_badge()`, Ton `deviation_count_tone()`), die Vollständigkeit liest beide aus `system_status_deviation_evidence_current()`. Das Wort „Abweichung“ steht nur hier; eine falsche Prüfsumme im Bereich Host und Backup heißt „Kritisch“. Verglichen wird exakt, auch in der Groß- und Kleinschreibung. Ist keine Art auswertbar, zeigt der Bereich keine Zahl, sondern einen Hinweis mit Link zum ESXi-Inventar. Mit Inventarintervall 0 entfällt die Altersgrenze. Missionswarnung der Bereitstellung und Missionslisten-Badge verwenden denselben Bericht und zeigen nur aktuelle Treffer für Arten mit Namenssemantik v2. Die Host-Warnung vergleicht dieselbe Art für den gewählten Host und mindestens einen anderen Host; beide Belege müssen aktuell sein. Historische Treffer bleiben Diagnose im Systemstatus und erscheinen nicht als aktuelle Warnung. Die Host-Warnung nennt nur Werte, die auf einem anderen aktuellen Host vorhanden sind; ein Wert, der auf keinem aktuellen Host vorkommt, bleibt ausschließlich in der Missionswarnung.
 
 ## Host und Backup
 
 Eigener Bereich mit eigener Kachel (`lib/system_status_backup_panels.php`, Anker `host-backup`). Bis SY1 stand er als Block „Hostzustand“ ohne Kachel unter „Interne Dienste“, und ein fehlgeschlagenes Backup ließ die Übersicht grün. Die Zeilen haben je einen eigenen Ton; die Kachel zeigt den schlechtesten davon (`system_status_host_overview_tone()` über `system_status_host_checks()`, dieselbe Liste, aus der der Abschnitt seine Zeilen rendert). Der Bereich ändert weder die Ampel „Interne Dienste“ noch den Dashboard-Hinweis oder `health.php`.
 
-Quelle ist der Backup-Statuskanal (`docs/operations/backup.md`), auf der Seite einmal je Aufruf gelesen (`system_status_backup_panel_data()`): Backup aus `backup_status_read()` mit den Zuständen der Backup-Karte (`backup_status_tone()`, dieselbe Zuordnung wie in den Einstellungen), Restore-Test aus `backup_drill_status_read()` (schreibt der Drill `scripts/restore_test.sh` selbst), Prüfsummen aus `backup_scrub_status_read()` (schreibt `scripts/backup-scrub.sh`, das `backup.sh` nach jedem erfolgreichen Lauf für einen älteren Satz reihum startet; die Zeile fasst alle vorhandenen Sätze mit Ergebnis zusammen). Die Zertifikatszeile erscheint nur, solange `https_listener_live()` gilt, und zählt nur dann für die Kachel. Die Zeile „Backup-Verschlüsselung“ erscheint nur bei einem Befund von `backup_encryption_finding()` (kein Zertifikat hinterlegt oder letzter erfolgreicher Lauf nicht an das hinterlegte verschlüsselt), aus demselben gelesenen Backup-Status, und färbt die Kachel gelb (SY3; vorher ein Hinweis über der Übersicht). Ein fehlender, unlesbarer oder in der Zukunft datierter Nachweis heißt „Keine Daten“, nie „OK“.
+Quelle ist der Backup-Statuskanal (`docs/operations/backup.md`), auf der Seite einmal je Aufruf gelesen (`system_status_backup_panel_data()`): Backup aus `backup_status_read()` mit den Zuständen der Backup-Karte (`backup_status_tone()`, dieselbe Zuordnung wie in den Einstellungen), Restore-Test aus `backup_drill_status_read()` (schreibt der Restore-Test `scripts/restore_test.sh` selbst), Prüfsummen aus `backup_scrub_status_read()` (schreibt `scripts/backup-scrub.sh`, das `backup.sh` nach jedem erfolgreichen Lauf für einen älteren Satz reihum startet; die Zeile fasst alle vorhandenen Sätze mit Ergebnis zusammen). Die Zertifikatszeile erscheint nur, solange `https_listener_live()` gilt, und zählt nur dann für die Kachel. Die Zeile „Backup-Verschlüsselung“ erscheint nur bei einem Befund von `backup_encryption_finding()` (kein Zertifikat hinterlegt oder letzter erfolgreicher Lauf nicht an das hinterlegte verschlüsselt), aus demselben gelesenen Backup-Status, und färbt die Kachel gelb (SY3; vorher ein Hinweis über der Übersicht). Ein fehlender, unlesbarer oder in der Zukunft datierter Beleg heißt „Keine Daten“, nie „OK“.
 
 ```mermaid
 flowchart TD
   B{"Backup: Zustand aus backup_status_read()?"} -->|fehlgeschlagen| BF["Kritisch (rot)"]
   B -->|überfällig oder wenig Speicher| BW["Warnung (gelb); der Hinweis nennt die Ursache"]
   B -->|ok| BO["OK (grün)"]
-  B -->|kein Nachweis| BU["Keine Daten (grau)"]
-  D{"Restore-Test: bestandener Drill nachgewiesen?"} -->|nein| DU["Keine Daten (grau)"]
+  B -->|kein Beleg| BU["Keine Daten (grau)"]
+  D{"Restore-Test: bestandener Restore-Test nachgewiesen?"} -->|nein| DU["Keine Daten (grau)"]
   D -->|ja| DA{"Alter in ganzen Tagen ab VIRTUSPHERE_RESTORE_DRILL_DUE_DAYS?"}
   DA -->|ja| DF["Warnung (gelb)"]
   DA -->|nein| DO["OK (grün)"]
@@ -364,7 +364,7 @@ flowchart TD
 
 ## Interne Dienste
 
-Wartungsdienst und Deploy-Worker schreiben ihren Status direkt in dieselbe Tabelle wie die MECM-Aufgaben, im Takt `VIRTUSPHERE_MAINTENANCE_HEARTBEAT_INTERVAL_SECONDS` beziehungsweise `VIRTUSPHERE_DEPLOY_WORKER_HEARTBEAT_INTERVAL_SECONDS`. Ihre Zeilen sind reine Lebenszeichen und sprechen deshalb Melderwörter (`heartbeat_badge($state, 'liveness')`): Die Zeile des Bereitstellungsdienstes sagt „Aktuell“ neben der Karte „Bereit“, statt ein zweites Wort für den Zustand des Dienstes zu behaupten. Seit SY3 trägt sie keinen eigenen Reparaturhinweis mehr, sondern verweist auf die Karte Bereitstellungsdienst, deren Fazitzeile den Schritt nennt; sie bleibt, weil die Kachel „Interne Dienste“ sie mitzählt.
+Wartungsdienst und Bereitstellungsdienst schreiben ihren Status direkt in dieselbe Tabelle wie die MECM-Aufgaben, im Takt `VIRTUSPHERE_MAINTENANCE_HEARTBEAT_INTERVAL_SECONDS` beziehungsweise `VIRTUSPHERE_DEPLOY_WORKER_HEARTBEAT_INTERVAL_SECONDS`. Ihre Zeilen sind reine Lebenszeichen und sprechen deshalb Melderwörter (`heartbeat_badge($state, 'liveness')`): Die Zeile des Bereitstellungsdienstes sagt „Aktuell“ neben der Karte „Bereit“, statt ein zweites Wort für den Zustand des Dienstes zu behaupten. Seit SY3 trägt sie keinen eigenen Reparaturhinweis mehr, sondern verweist auf die Karte Bereitstellungsdienst, deren Fazitzeile den Schritt nennt; sie bleibt, weil die Kachel „Interne Dienste“ sie mitzählt.
 
 Meldet der Wartungsdienst pünktlich, aber mit gescheiterten Jobs, leitet `integration_health_maintenance_entry()` den Anzeigezustand `degraded` ab: „Beeinträchtigt“ wie auf der Karte Bereitstellungsdienst, im Ton „Eingeschränkt“, mit einem Hinweis, der die Jobs nennt und auf das Containerlog verweist statt auf einen Neustart. Pünktlich heißt: `last_checked_at` liegt unter derselben Schwelle wie ein frisches Lebenszeichen. Der Zustand wird nicht gespeichert und nicht auditiert; die Legende der Quellen-Ampel listet die gespeicherten Zustände. In der Kachel zählt `degraded` mit dem Rang seines Tons (`integration_health_internal_state()`).
 

@@ -4,9 +4,8 @@ Playwright end-to-end layer for the portal. **Dev-/CI-host tooling, not part of 
 
 ## Prerequisites
 
-- The Docker stack is up (`docker compose up -d`) and reachable at `http://127.0.0.1:8021/portal/`.
 - Node on the dev host.
-- Playwright Chromium for the normal dev loop; Firefox and WebKit for the Release matrix. Override a system Chromium with `PLAYWRIGHT_CHROMIUM`. Windows Edge uses the installed `msedge` channel.
+- Playwright Chromium for the Integration lane; Firefox and WebKit for the Release matrix. Override a system Chromium with `PLAYWRIGHT_CHROMIUM`. Windows Edge uses the installed `msedge` channel.
 
 ## Install
 
@@ -18,15 +17,15 @@ npx playwright install chromium firefox webkit
 
 ## Run
 
-```bash
-cd tests/e2e
-npm test              # headless, all functional specs on Chromium (the visual project runs only through the lane)
-npm run test:headed   # watch it drive the browser
-npm run test:matrix   # Firefox + WebKit + installed Windows Edge
-npm run report        # open the last HTML report
+The suite runs only through the canonical runner against its throwaway QA stack, never against the development stack (it seeds and deletes mission and job rows). From PowerShell in the repository root:
+
+```powershell
+powershell -NoProfile -File scripts\check.ps1 -Lane Integration -Gate qa-stack,e2e-portal
 ```
 
-The `setup` project seeds the `e2e_user` account (role `user`) through the PHP container and logs in once per role, caching `storageState` under `.auth/`. Specs reuse those sessions. A portal session ends 3600 s after login, so specs import `test` from `lib/test.js` instead of `@playwright/test`: it signs both roles in again at the start of every browser project and every 20 minutes, which keeps a long `test:matrix` run off the session-expiry dialog (M1). `tests/spec-imports.test.js` enforces the import.
+Firefox, WebKit and Windows Edge run in the gates `e2e-browser-matrix` and `e2e-msedge` of the Release lane. `npm run report` in `tests/e2e` opens the last HTML report.
+
+The `setup` project seeds the `e2e_user` account (role `user`) through the PHP container and logs in once per role, caching `storageState` under `.auth/`. Specs reuse those sessions. A portal session ends 3600 s after login, so specs import `test` from `lib/test.js` instead of `@playwright/test`: it signs both roles in again at the start of every browser project and every 20 minutes, which keeps a long matrix run off the session-expiry dialog (M1). `tests/spec-imports.test.js` enforces the import.
 
 ## What it covers
 

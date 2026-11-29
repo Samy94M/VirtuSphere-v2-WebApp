@@ -8,7 +8,7 @@ Compose-Dienstes mit genau einer Policy:
 - höchstens 10 MiB je Datei
 
 Damit belegt ein Dienst höchstens ungefähr 50 MiB Containerlog. Die Grenze gilt
-für Webserver, PHP-FPM, Deploy-Worker, Maintenance-Worker, MySQL und das optional
+für Webserver, PHP-FPM, Bereitstellungsdienst, Wartungsdienst, MySQL und das optional
 gestartete phpMyAdmin. Ein Neustart des Containers behält den noch nicht
 rotierten Ausschnitt; ein Entfernen und Neuerzeugen des Containers entfernt
 seinen Docker-Logverlauf.
@@ -36,7 +36,7 @@ Persistente Anwendungsdiagnose bleibt davon getrennt:
 
 Ein fataler Fehler landet bewusst in zwei Kanälen. `php-error.log` ist die Zeile
 der PHP-Engine und entsteht auch dann, wenn der Fehlerhandler nicht mehr läuft; sie
-ist die Rückfallebene. `error.log` enthält den Block mit der Referenz-ID, die der
+ist der Ausweichweg. `error.log` enthält den Block mit der Referenz-ID, die der
 Operator auf der Fehlerseite sieht, und die Audit-Zeile. Für eine gemeldete
 Referenz ist also `error.log` die richtige Datei.
 
@@ -51,9 +51,9 @@ nichts; sie werden nur in `error-storm.json` gezählt. Die Referenz sieht der
 Benutzer trotzdem bei jedem Vorkommen. Der Health-Endpunkt schreibt pro Ausfall eine
 Zeile und entfernt seinen Marker bei der ersten gesunden Antwort.
 
-Diese Dateien sind Hostzustand, werden nicht in das Config-/DB-Backup aufgenommen
+Diese Dateien sind Hostzustand, werden nicht in das Konfigurations-/DB-Backup aufgenommen
 und benötigen auf einem Linux-Host die in der Go-live-Anleitung dokumentierten
-Schreibrechte. Deploy-Joblogs und strukturierte Portalereignisse liegen in der
+Schreibrechte. Auftragsprotokolle und strukturierte Portalereignisse liegen in der
 Datenbank und folgen ihren eigenen Retentionverträgen.
 
 ## Platzmangel und fehlende Diagnose

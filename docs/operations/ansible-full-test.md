@@ -10,15 +10,15 @@ Welche Prüfungen der Systemstatus für Ansible zeigt, steht als Ablaufdiagramm
 in [Systemstatus: Prüfungen](system-status-checks.md#ansible-volltest).
 
 Der Bereitstellungsdienst prüft die Fälligkeit in freien Durchläufen.
-Deploy-Aufträge haben Vorrang. Pausierte oder gestoppte Dienste starten keine
+Bereitstellungsaufträge haben Vorrang. Pausierte oder gestoppte Dienste starten keine
 neue automatische Prüfung. Eine gestartete Prüfung darf fertig werden, auch
 wenn danach die Automatik ausgeschaltet oder die Annahme pausiert wird.
 Für die Prüfung selbst sind weder ein Ubuntu-Cronjob noch ein systemd-Timer nötig.
 Der Aufräum-Timer für liegengebliebene Zugangsdateien ist eine eigene, einmalige
 und empfohlene Einrichtung auf dem Host (siehe [Ansible-Host vorbereiten](go-live.md#ansible-host-vorbereiten-vor-schritt-4)).
 
-Die Diagnose läuft als eigener PHP-Kindprozess im Deploy-Worker-Container mit
-eigener Datenbankverbindung. Jobannahme und Prozess-Lebenszeichen bleiben
+Die Diagnose läuft als eigener PHP-Kindprozess im Container `deploy-worker` mit
+eigener Datenbankverbindung. Auftragsannahme und Prozess-Lebenszeichen bleiben
 unabhängig von langsamen SSH-/SFTP-Antworten. Pro Worker existiert höchstens ein
 Diagnosekind; ein Ersatz startet erst nach dessen Ende und Reaping.
 Beim regulären Worker-Ende wird ein verbliebenes Diagnosekind beendet.
@@ -40,7 +40,7 @@ kann eine Prüfung sofort fällig machen.
 Fälligkeitsprüfung und Startbuchung werden unter derselben Zugangsdaten-Sperre
 erneut geprüft. Zwei Worker können nicht denselben fälligen Versuch buchen.
 `config_revision` und `ansible_test_generation` sichern weiterhin das Ergebnis:
-Eine ältere Prüfung überschreibt weder eine neuere Prüfung noch den Nachweis
+Eine ältere Prüfung überschreibt weder eine neuere Prüfung noch den Beleg
 einer neueren Konfiguration. Datenbanksperren enden vor SSH/SFTP.
 
 ## Prüfumfang und Diagnose
@@ -48,9 +48,9 @@ einer neueren Konfiguration. Datenbanksperren enden vor SSH/SFTP.
 Beide Startarten verwenden `ansible_full_test_execute()` und
 `credential_test_connection()`: lokale Ansible-Quellen/Collection-Pins,
 SSH-Anmeldung, Werkzeuge und Python-Module, SFTP sowie bei konfigurierter
-API-Rückadresse Portal-Erreichbarkeit und Allowlist. Eine fehlende Rückadresse
+API-Basis-URL Portal-Erreichbarkeit und IP-Freigaben. Eine fehlende API-Basis-URL
 erlaubt die übrigen Prüfungen; eine ungültige Adresse ist ein Konfigurationsfehler.
-Ein Datenbankfehler gilt nicht als fehlende Rückadresse.
+Ein Datenbankfehler gilt nicht als fehlende API-Basis-URL.
 Der Test legt keine VM an und schaltet keine VM um.
 
 Nach einem bestandenen Test, manuell oder geplant, räumt er liegengebliebene
@@ -65,11 +65,11 @@ Ergebnis und Audit werden gemeinsam durch `ansible_full_test_store_result()`
 gespeichert. **Systemstatus → Ansible-Host** zeigt Volltest und Intervall.
 Automatische Prüfungen sind im bestehenden Audit der Kategorie `credentials`
 durch `scheduled=true` und ihre Beschreibung gekennzeichnet; der Auslöser ist
-kein erfundener Benutzer. Prozess-/Infrastrukturfehler stehen im Worker-Containerlog.
+kein erfundener Benutzer. Prozess-/Infrastrukturfehler stehen im Containerlog des Bereitstellungsdienstes.
 
 Bei überfälligen Prüfungen Intervall, Dienstzustand und Auftragsannahme prüfen.
 Bei Fehlern die benannte Komponente beheben. Nach einer Unterbrechung oder bei
-ungültiger Zuordnung kann **Volltest jetzt starten** aktuellen Nachweis erzeugen.
+ungültiger Zuordnung kann **Volltest jetzt starten** einen aktuellen Beleg erzeugen.
 Missionsaufträge erneuern diesen Volltest nicht. Das Gültigkeitsfenster der
 Ampel ist mindestens `VIRTUSPHERE_ANSIBLE_PREFLIGHT_STALE_AFTER_DAYS` Tage und
 mindestens das Doppelte des Intervalls; eine ausgeschaltete Automatik
@@ -77,8 +77,8 @@ konserviert kein grünes Ergebnis.
 
 ## Aktualisierung einer Installation
 
-Migration `0055_ansible_test_schedule` muss vor dem neuen Worker-Code angewendet
-sein. Danach den Deploy-Worker regulär neu starten, damit er die neue Schleife
+Migration `0055_ansible_test_schedule` muss vor dem neuen Code des Bereitstellungsdienstes angewendet
+sein. Danach den Bereitstellungsdienst regulär neu starten, damit er die neue Schleife
 lädt. Das bestehende Image benötigt weiterhin PHP mit `pcntl` und `proc_open`;
 zusätzliche Ubuntu-Pakete, Internetzugriff oder neue Dienste sind nicht nötig.
 Ohne gespeicherten Intervallwert gilt danach die Standardautomatik.

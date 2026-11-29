@@ -13,14 +13,14 @@ Ein Durchlauf startet alle `VIRTUSPHERE_MAINTENANCE_WORKER_SLEEP_SECONDS` Sekund
 | `self-heartbeat` | 60 s | `VIRTUSPHERE_MAINTENANCE_HEARTBEAT_INTERVAL_SECONDS` | Gemerkte gescheiterte Jobs in die eigene Statuszeile schreiben (`repo_record_worker_result()`), immer am Ende des Durchlaufs; ändert sich der Merker, sofort statt erst im Takt |
 | `retention` | 3600 s | `VIRTUSPHERE_MAINTENANCE_RETENTION_INTERVAL_SECONDS` | Löschläufe der Aufbewahrungsfenster (`maintenance_worker_retention()`, Tabelle unten) |
 | `log-rotation` | 3600 s | `VIRTUSPHERE_MAINTENANCE_LOG_ROTATION_INTERVAL_SECONDS` | Dateilogs rotieren, die die Datenbankaufbewahrung nicht erfasst (`virtusphere_rotate_logs()`) |
-| `deploy-job-reap` | 120 s | `VIRTUSPHERE_DEPLOY_REAP_INTERVAL_SECONDS` | Aufträge mit veraltetem Herzschlag beenden (`deploy_worker_reap_stale_jobs()`, Ablauf in [„Bereinigung verwaister Aufträge“](deploy-flows.md#bereinigung-verwaister-aufträge)) |
+| `deploy-job-reap` | 120 s | `VIRTUSPHERE_DEPLOY_REAP_INTERVAL_SECONDS` | Aufträge mit veraltetem Lebenszeichen beenden (`deploy_worker_reap_stale_jobs()`, Ablauf in [„Bereinigung verwaister Aufträge“](deploy-flows.md#bereinigung-verwaister-aufträge)) |
 | `deploy-vm-sweep` | 300 s | `VIRTUSPHERE_DEPLOY_VM_SWEEP_INTERVAL_SECONDS` | VMs konvergieren, die nach dem Ende ihres Auftrags noch `deploying` stehen (`repo_sweep_orphaned_deploying_vms()`, Abschnitt unten) |
 | `esxi-inventory` | 300 s | `VIRTUSPHERE_ESXI_INVENTORY_SCHEDULE_CHECK_SECONDS` | Fällige Inventarabrufe einreihen (`esxi_inventory_enqueue_due()`, Regeln im [ESXi-Inventar](esxi-inventory.md)) |
 | `audit-transitions` | jeder Durchlauf | | Zustandswechsel der Integrationsquellen protokollieren (`maintenance_worker_audit_transitions()`, Abschnitt unten) |
 
 ## Ein Durchlauf
 
-Die Jobs sind voneinander unabhängig. Wirft einer, hält `maintenance_worker_job()` seinen Namen fest und der Durchlauf geht weiter; ein gescheiterter Löschlauf hält den Reaper also nicht auf. Erst am Ende entscheidet die Liste der gescheiterten Jobs über das Urteil, das der Systemstatus zeigt (`maintenance_worker_run_once()`).
+Die Jobs sind voneinander unabhängig. Wirft einer, hält `maintenance_worker_job()` seinen Namen fest und der Durchlauf geht weiter; ein gescheiterter Löschlauf hält die Bereinigung verwaister Aufträge also nicht auf. Erst am Ende entscheidet die Liste der gescheiterten Jobs über das Urteil, das der Systemstatus zeigt (`maintenance_worker_run_once()`).
 
 ```mermaid
 flowchart TD
@@ -35,7 +35,7 @@ flowchart TD
     verdict -->|ja| failed["self-heartbeat, wenn fällig oder der Merker sich geändert hat: failed jobs mit Namen; der Systemstatus zeigt den Dienst als Beeinträchtigt"]
     ok -.->|nächster Durchlauf| loop
     failed -.->|nächster Durchlauf| loop
-    loop -.->|Datenbankfehler außerhalb eines Jobs, etwa beim Lebenszeichen| reconnect["Neu verbinden, warten, dann nächster Durchlauf; nach dem Verbinden urteilt der Reaper erst nach der Beobachtungsfrist"]
+    loop -.->|Datenbankfehler außerhalb eines Jobs, etwa beim Lebenszeichen| reconnect["Neu verbinden, warten, dann nächster Durchlauf; nach dem Verbinden urteilt die Bereinigung verwaister Aufträge erst nach der Beobachtungsfrist"]
     reconnect -.-> loop
     classDef step fill:#eef2ff,stroke:#475569,color:#0f172a;
     classDef decision fill:#fff7ed,stroke:#9a3412,color:#0f172a;
@@ -45,7 +45,11 @@ flowchart TD
     class failed,reconnect blocked;
 ```
 
-Das Lebenszeichen steht bewusst am Ende: Ein Durchlauf, der bei jedem Takt wirft, meldet sich so nicht mehr grün. Der Dienst merkt sich gescheiterte Jobs, bis derselbe Job wieder gelingt (`maintenance_worker_remembered_failures()`): Ein Fehler gehört zu seinem geplanten Job (`retention:<Name>` zu `retention`), und erst dessen nächster Lauf ersetzt ihn; `audit-transitions` ohne eigenen Takt wird in jedem Durchlauf neu beurteilt. Ändert sich der Merker, schreibt der Durchlauf das Lebenszeichen sofort, sonst im Takt `self-heartbeat`; so kommt auch der stündliche `retention` verlässlich an, und `audit-transitions` protokolliert den Übergang ok → gescheitert und zurück im nächsten Durchlauf. Ein Neustart verliert den Merker; der erste Durchlauf des neuen Prozesses fährt alle Jobs und meldet ihr Ergebnis sofort. Meldet der Dienst pünktlich und nennt gescheiterte Jobs, zeigt der Systemstatus ihn als „Beeinträchtigt“ mit den Jobnamen und dem Verweis auf das Containerlog des `maintenance-worker`; ein Neustart behebt den gescheiterten Job nicht. „Nicht erreichbar“ mit dem Hinweis auf den Neustart bleibt für einen Dienst, der nicht mehr pünktlich meldet. Ein Datenbankfehler innerhalb eines Jobs bricht den Durchlauf nicht ab: `maintenance_worker_job()` fängt ihn ab, der Job steht als gescheitert im Merker. Scheitert das Schreiben des Lebenszeichens an der Datenbank (`mysqli_sql_exception`), bricht der Durchlauf ab; die Schleife verbindet neu (`maintenance_worker_connect_db()`), wartet `--sleep` und versucht es erneut, statt in einer schnellen Schleife zu kreisen. Jede neue Verbindung setzt den Beobachtungsbeginn des Reapers (`deploy_reap_observer_since()`), damit er die Zeit ohne Datenbank nicht als toten Worker deutet. Ein Stoppsignal beendet den Dienst nur zwischen zwei Durchläufen oder während des Wartens (`worker_stop_requested()`).
+**Lebenszeichen und Merker.** Das Lebenszeichen steht bewusst am Ende: Ein Durchlauf, der bei jedem Takt wirft, meldet sich so nicht mehr grün. Der Dienst merkt sich gescheiterte Jobs, bis derselbe Job wieder gelingt (`maintenance_worker_remembered_failures()`): Ein Fehler gehört zu seinem geplanten Job (`retention:<Name>` zu `retention`), und erst dessen nächster Lauf ersetzt ihn; `audit-transitions` ohne eigenen Takt wird in jedem Durchlauf neu beurteilt. Ändert sich der Merker, schreibt der Durchlauf das Lebenszeichen sofort, sonst im Takt `self-heartbeat`; so kommt auch der stündliche `retention` verlässlich an, und `audit-transitions` protokolliert den Übergang ok → gescheitert und zurück im nächsten Durchlauf. Ein Neustart verliert den Merker; der erste Durchlauf des neuen Prozesses fährt alle Jobs und meldet ihr Ergebnis sofort.
+
+**Anzeige im Systemstatus.** Meldet der Dienst pünktlich und nennt gescheiterte Jobs, zeigt der Systemstatus ihn als „Beeinträchtigt“ mit den Jobnamen und dem Verweis auf das Containerlog des `maintenance-worker`; ein Neustart behebt den gescheiterten Job nicht. „Nicht erreichbar“ mit dem Hinweis auf den Neustart bleibt für einen Dienst, der nicht mehr pünktlich meldet.
+
+**Datenbankfehler und Stoppsignal.** Ein Datenbankfehler innerhalb eines Jobs bricht den Durchlauf nicht ab: `maintenance_worker_job()` fängt ihn ab, der Job steht als gescheitert im Merker. Scheitert das Schreiben des Lebenszeichens an der Datenbank (`mysqli_sql_exception`), bricht der Durchlauf ab; die Schleife verbindet neu (`maintenance_worker_connect_db()`), wartet `--sleep` und versucht es erneut, statt in einer schnellen Schleife zu kreisen. Jede neue Verbindung setzt den Beobachtungsbeginn der Bereinigung verwaister Aufträge (`deploy_reap_observer_since()`), damit sie die Zeit ohne Datenbank nicht als toten Bereitstellungsdienst deutet. Ein Stoppsignal beendet den Dienst nur zwischen zwei Durchläufen oder während des Wartens (`worker_stop_requested()`).
 
 ## Aufbewahrung
 
@@ -58,7 +62,7 @@ Jeder Löschlauf ist ein eigener Job namens `retention:<Name>`; ein gescheiterte
 | `retention:login_attempts` | `repo_purge_login_attempts()` | `VIRTUSPHERE_LOGIN_ATTEMPT_RETENTION_DAYS` |
 | `retention:retired_packages` | `repo_purge_retired_packages()` | `VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS` nach dem Rückzug; nur ohne Zuweisung und nur, wenn die Zuweisungen nie umgehängt wurden |
 | `retention:retired_os` | `repo_purge_retired_os()` | `VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS` nach dem Rückzug; nur, wenn keine VM das Betriebssystem trägt |
-| `retention:job_log_lines` | `repo_purge_deploy_job_logs()` | `VIRTUSPHERE_DEPLOY_JOB_LOG_RETENTION_DAYS` nach dem Ende des Auftrags; nie bei einer noch offenen Create-Einheit |
+| `retention:job_log_lines` | `repo_purge_deploy_job_logs()` | `VIRTUSPHERE_DEPLOY_JOB_LOG_RETENTION_DAYS` nach dem Ende des Auftrags; nie bei einer noch offenen Einheit zum Anlegen einer VM |
 | `retention:finished_system_jobs` | `repo_purge_finished_system_jobs()` | `VIRTUSPHERE_SYSTEM_JOB_RETENTION_DAYS` nach dem Ende des Systemauftrags |
 | `retention:status_events` | `repo_purge_vm_status_events()` | `VIRTUSPHERE_STATUS_EVENT_RETENTION_DAYS` |
 | `retention:package_report_runs` | `repo_purge_expired_package_runs()` | Ablauf des Markers, beim ersten Bericht auf `VIRTUSPHERE_PACKAGE_REPORT_RETENTION_DAYS` gesetzt (ADR-0044) |
@@ -67,7 +71,7 @@ Jeder Löschlauf ist ein eigener Job namens `retention:<Name>`; ein gescheiterte
 
 ## Hängengebliebene VMs
 
-Der Abschluss verwaister VMs deckt den Fall ab, den weder der Bereitstellungsdienst noch der Reaper erreicht: Der Auftrag ist schon beendet, eine VM steht aber noch auf `deploying`, etwa weil der Worker zwischen Endstatus und VM-Schreiben starb. Er handelt nur mit dem Journal des Auftrags (`deploy_job_vm_states`) als Vollmacht; eine alte VM ohne Journaleintrag fasst er nicht an.
+Der Abschluss verwaister VMs deckt den Fall ab, den weder der Bereitstellungsdienst noch die Bereinigung verwaister Aufträge erreicht: Der Auftrag ist schon beendet, eine VM steht aber noch auf `deploying`, etwa weil der Bereitstellungsdienst zwischen Endstatus und VM-Schreiben starb. Er handelt nur mit dem Journal des Auftrags (`deploy_job_vm_states`) als Vollmacht; eine alte VM ohne Journaleintrag fasst er nicht an.
 
 ```mermaid
 flowchart TD
@@ -79,7 +83,7 @@ flowchart TD
     owner -->|nein| skip
     owner -->|ja| outcome{"Auftrag erfolgreich?"}
     outcome -->|ja| restore["Vorzustand aus dem Journal wiederherstellen"]
-    outcome -->|nein| apply["Journalentscheidung wie im Worker: unberührt zurück, angefasst fehlgeschlagen; ungeklärter Create-Ausgang und erfolgreiche MAC-Ergebnisse bleiben"]
+    outcome -->|nein| apply["Journalentscheidung wie im Bereitstellungsdienst: unberührt zurück, angefasst fehlgeschlagen; ungeklärter Ausgang beim Anlegen und erfolgreiche MAC-Ergebnisse bleiben"]
     restore --> audit["Eine Auditzeile deploy.convergence_sweep je VM, an der Mission, in derselben Transaktion"]
     apply --> audit
     classDef step fill:#eef2ff,stroke:#475569,color:#0f172a;
@@ -90,7 +94,7 @@ flowchart TD
     class skip blocked;
 ```
 
-Jede VM wird in einer eigenen Transaktion entschieden, in der Sperrreihenfolge Mission, Auftrag, Laufzeit, Create-Ergebnisse, VM. Wiederherstellen und Anwenden sind dieselben Funktionen, die der Worker beim Abbruch und beim Fehlschlag benutzt (`deploy_worker_restore_locked_vm_journal()`, `deploy_worker_apply_locked_vm_journal()`); was die VM danach zeigt, steht im [Lebenszyklus einer VM](vm-lifecycle.md#lebenszyklus). Die Auditzeile gehört zur Transaktion der VM: Scheitert sie, rollt die Entscheidung für diese VM zurück, die VM bleibt auf `deploying`, der nächste Lauf versucht es erneut, und der Fehler erscheint als fehlgeschlagener Wartungsjob.
+Jede VM wird in einer eigenen Transaktion entschieden, in der Sperrreihenfolge Mission, Auftrag, Laufzeit, Ergebnisse beim Anlegen, VM. Wiederherstellen und Anwenden sind dieselben Funktionen, die der Bereitstellungsdienst beim Abbruch und beim Fehlschlag benutzt (`deploy_worker_restore_locked_vm_journal()`, `deploy_worker_apply_locked_vm_journal()`); was die VM danach zeigt, steht im [Lebenszyklus einer VM](vm-lifecycle.md#lebenszyklus). Die Auditzeile gehört zur Transaktion der VM: Scheitert sie, rollt die Entscheidung für diese VM zurück, die VM bleibt auf `deploying`, der nächste Lauf versucht es erneut, und der Fehler erscheint als fehlgeschlagener Wartungsjob.
 
 ## Zustandswechsel der Dienste
 

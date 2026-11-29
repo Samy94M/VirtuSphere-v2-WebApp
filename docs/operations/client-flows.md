@@ -1,6 +1,6 @@
 # Clientabläufe
 
-Auf einer frisch installierten Windows-VM laufen zwei Arten VirtuSphere-Code, beide als MECM-Anwendungen: die vier Clientanwendungen, die die VM ans Portal anbinden, umbenennen, ihre Datenträger bereitstellen und ihr Netz setzen, und der Paketwrapper `install.ps1`, der jedes Softwarepaket ausführt und seinen Lauf über den Paketreporter meldet. Die Skripte liegen unter `Powershell-MECM/clients/` und `Powershell-MECM/Package_Vorlage/`. Was das Portal mit den Meldungen tut, zeigen die [Abläufe der Maschinen-API](machine-api-flows.md); wie eine VM dadurch ihre Phase wechselt, steht im [Lebenszyklus einer VM](vm-lifecycle.md). Einstieg: [Abläufe](flows.md).
+Auf einer frisch installierten Windows-VM laufen zwei Arten VirtuSphere-Code, beide als MECM-Anwendungen: die vier Clientanwendungen, die die VM ans Portal anbinden, umbenennen, ihre Datenträger bereitstellen und ihr Netz setzen, und der Paketwrapper `install.ps1`, der jedes Softwarepaket ausführt und seinen Lauf über den Paketreporter meldet. Die Skripte liegen unter `Powershell-MECM/clients/` und `Powershell-MECM/Package_Vorlage/`. Was das Portal mit den Meldungen tut, zeigen die [Abläufe der Machine-API](machine-api-flows.md); wie eine VM dadurch ihre Phase wechselt, steht im [Lebenszyklus einer VM](vm-lifecycle.md). Einstieg: [Abläufe](flows.md).
 
 Die Diagramme beschreiben den Code im Repository. Welcher Stand an einem Standort ausgerollt ist, entscheidet der Core-/Reporter-Cutover in der [MECM-Integration](mecm-integration.md); bis dahin kann dort noch der alte Graph laufen, in der Reihenfolge getinfo, hostname, staticip, disks; der neue Graph ist nicht ausgerollt. Wer Reihenfolge, Erkennung oder Meldungen eines Skripts ändert, zieht dieses Dokument im selben Commit nach; `VirtuSphere.ClientFlowsDoc.Tests.ps1` leitet Anwendungen, Abhängigkeiten, Erkennungswerte und Phasen aus dem Code ab.
 
@@ -28,7 +28,7 @@ Alle vier laufen höchstens 15 Minuten und melden MECM 0 als Erfolg, 1641 und 30
 
 ## client_getInfos
 
-Bindet die VM ans Portal: liest die Adresse des Portals aus `bootstrap.json`, holt die Daten der VM über ihre MAC und veröffentlicht sie als Registrysatz, den die Folgephasen und der Paketreporter lesen. Erst der bestätigte Client-Ready-ACK macht die Anwendung „installiert“.
+Bindet die VM ans Portal: liest die Adresse des Portals aus `bootstrap.json`, holt die Daten der VM über ihre MAC-Adresse und veröffentlicht sie als Registrysatz, den die Folgephasen und der Paketreporter lesen. Erst der bestätigte Client-Ready-ACK macht die Anwendung „installiert“.
 
 ```mermaid
 flowchart TD
@@ -82,29 +82,29 @@ flowchart TD
 
 ## client_VMDisksOnline
 
-Bringt zusätzliche Datenträger online und richtet leere ein. Trägt die Systemplatte im Portal einen eigenen Namen, erhält das Windows-Laufwerk ihn als Bezeichnung (DN2). Ohne zusätzliche Datenträger und ohne eigenen Systemnamen ist nichts zu tun, und auch das ist ein Erfolg.
+Bringt zusätzliche Datenträger online und richtet leere ein. Trägt der Systemdatenträger im Portal einen eigenen Namen, erhält das Windows-Laufwerk ihn als Bezeichnung (DN2). Ohne zusätzliche Datenträger und ohne eigenen Systemnamen ist nichts zu tun, und auch das ist ein Erfolg.
 
 ```mermaid
 flowchart TD
     lock{"Sperre des Datenträgerlaufs frei?"} -->|nein| failed_lock["disks failed, Exit 1"]
     lock -->|ja| running["disks started, Status Running"]
-    running --> blockers{"Ein Datenträger unsicher: Boot oder System, Cluster, Größe 0, unbekannte online-RAW-Platte, ohne stabile Identität, mehrdeutig, oder ein offenes Journal passt nicht?"}
+    running --> blockers{"Ein Datenträger unsicher: Boot oder System, Cluster, Größe 0, unbekannter online stehender RAW-Datenträger, ohne stabile Identität, mehrdeutig, oder ein offenes Journal passt nicht?"}
     blockers -->|ja| failed_block["Status Error, disks failed, Exit 1; nichts formatiert"]
     blockers -->|nein| resume["Offene eigene Vorgänge mit der Bezeichnung aus ihrem Journal fortsetzen"]
-    resume --> label["Neue leere Offline-Platte: Bezeichnung bestimmen. Einmal je Lauf SCSI-Adressen und die Plattenliste aus getDeviceInfos lesen; Portalname bei passendem SCSI-Target und passender Größe, sonst VM_Disk_n mit Grund"]
+    resume --> label["Neuer leerer Offline-Datenträger: Bezeichnung bestimmen. Einmal je Lauf SCSI-Adressen und die Liste der Datenträger aus getDeviceInfos lesen; Portalname bei passendem SCSI-Target und passender Größe, sonst VM_Disk_n mit Grund"]
     label --> offline["Schreibschutz der SAN-Richtlinie aufheben. Offline und leer: Vorgang mit der Bezeichnung im Journal anlegen, online, GPT, Partition, NTFS. Offline mit Daten: nur online schalten, nie umbenennen"]
-    offline --> sys_marker{"Windows-Laufwerk: für diese Rolloutrevision schon benannt?"}
+    offline --> sys_marker{"Windows-Laufwerk: für diese Rollout-Revision schon benannt?"}
     sys_marker -->|ja| sys_kept["system=kept; Bezeichnung bleibt, auch eine von Hand geänderte"]
-    sys_marker -->|nein| sys_portal{"Plattenliste aus getDeviceInfos (aus dem Lauf oder neu gelesen): Position 0 mit label_custom wahr?"}
+    sys_marker -->|nein| sys_portal{"Liste der Datenträger aus getDeviceInfos (aus dem Lauf oder neu gelesen): Position 0 mit label_custom wahr?"}
     sys_portal -->|"label_custom falsch"| sys_kept
     sys_portal -->|"Feld fehlt oder Portal unklar"| sys_skip["system=skip:Grund, WARN; Bezeichnung der Task Sequence bleibt"]
     sys_portal -->|ja| sys_target{"Volume auf SystemDrive mit Boot-Partition der einen Bootplatte, NTFS, Bootplatte auf SCSI-Target 0, Label gültig?"}
     sys_target -->|nein| sys_skip
-    sys_target -->|ja| sys_set["Bezeichnung lesen; nur bei Abweichung setzen und nachlesen; Rolloutrevision am Statusschlüssel merken. Größenabweichung nur WARN"]
+    sys_target -->|ja| sys_set["Bezeichnung lesen; nur bei Abweichung setzen und nachlesen; Rollout-Revision am Statusschlüssel merken. Größenabweichung nur WARN"]
     sys_set -->|gesetzt| sys_renamed["system=renamed"]
     sys_set -->|schon gleich| sys_kept
     sys_set -.->|Fehler| sys_skip
-    sys_kept --> success["Status Success mit Zählern und system-Token, bei neuen Platten named und default mit Gründen, disks finished, Exit 0"]
+    sys_kept --> success["Status Success mit Zählern und system-Token, bei neuen Datenträgern named und default mit Gründen, disks finished, Exit 0"]
     sys_renamed --> success
     sys_skip --> success
     offline -.->|Fehler| failed_run["Status Error, disks failed, Exit 1; ein abgebrochener Lauf hinterlässt Error statt Running"]
@@ -118,13 +118,19 @@ flowchart TD
 
 Jeder Vorgang an einem leeren Datenträger steht vorher in einem Journal unter `SOFTWARE\VirtuSphere\VMDiskManagement\Operations` und durchläuft die Schritte `intent`, `online`, `initialized`, `partitioned`, `formatted`, `complete`; nach jedem Schritt wird der Ist-Zustand zurückgelesen (`Invoke-OwnedRawDiskOperation`). Ein abgebrochener Lauf setzt beim nächsten Versuch an derselben Stelle fort. Ein Datenträger mit Daten wird nie formatiert, ein schon online stehender leerer ohne eigenes Journal ebenfalls nicht.
 
-**Bezeichnung einer neuen Platte (DN1).** Eine neue leere Datenplatte bekommt den Namen, den sie im VM-Editor trägt, als Laufwerksbezeichnung. Das Create-Playbook legt alle Platten an einem SCSI-Controller an, die Platte an Listenposition p auf Unit p (Unit 7 gehört dem Controller, ab Position 7 also p+1; ab Position 15 gibt es keine Unit und damit keinen Namen). `getDeviceInfos` liefert dazu je Portalplatte `scsi_unit`, `size_gb` und die schon bereinigte `volume_label` (`lib/vm_disk_layout.php`). Das Skript fragt mit MAC und Rolloutrevision des veröffentlichten Satzes und nimmt den Namen nur, wenn alle Platten an einem Controller mit LUN 0 hängen, die Bootplatte auf Target 0 liegt, das `SCSITargetId` der Platte genau einer Portalplatte entspricht und deren Größe aufs Byte passt. Sonst bleibt `VM_Disk_<Nummer>`, und das Log, `LastResult` und das Detail der Meldung `finished` nennen den Grund: `rollout_mismatch`, `portal_unreachable`, `portal_without_disk_names`, `disk_list_invalid`, `scsi_layout_unknown`, `no_portal_disk`, `size_mismatch`, `no_usable_name` oder `label_invalid`. Die Phase bleibt erfolgreich. Die Bezeichnung steht ab dem Schritt `intent` im Journal; eine Wiederaufnahme fragt das Portal nicht erneut. Eine schon eingerichtete Datenplatte wird nie umbenannt. Weicht die Bezeichnung vom Namen ab (gekürzt, Zeichen ersetzt, leeres Feld mit Vorgabenamen oder kein verwendbares Zeichen), zeigt der VM-Editor sie direkt am Namensfeld der Datenplatte.
+**Bezeichnung eines neuen Datenträgers (DN1).** Ein neuer leerer Datenträger für Daten bekommt den Namen, den er im VM-Editor trägt, als Laufwerksbezeichnung. Das Playbook zum Anlegen legt alle Datenträger an einem SCSI-Controller an, den Datenträger an Listenposition p auf Unit p (Unit 7 gehört dem Controller, ab Position 7 also p+1; ab Position 15 gibt es keine Unit und damit keinen Namen). `getDeviceInfos` liefert dazu je Datenträger im Portal `scsi_unit`, `size_gb` und die schon bereinigte `volume_label` (`lib/vm_disk_layout.php`). Das Skript fragt mit MAC-Adresse und Rollout-Revision des veröffentlichten Satzes und nimmt den Namen nur, wenn alle Datenträger an einem Controller mit LUN 0 hängen, die Bootplatte auf Target 0 liegt, das `SCSITargetId` des Datenträgers genau einem Datenträger im Portal entspricht und dessen Größe aufs Byte passt. Sonst bleibt `VM_Disk_<Nummer>`, und das Log, `LastResult` und das Detail der Meldung `finished` nennen den Grund: `rollout_mismatch`, `portal_unreachable`, `portal_without_disk_names`, `disk_list_invalid`, `scsi_layout_unknown`, `no_portal_disk`, `size_mismatch`, `no_usable_name` oder `label_invalid`. Die Phase bleibt erfolgreich. Die Bezeichnung steht ab dem Schritt `intent` im Journal; eine Wiederaufnahme fragt das Portal nicht erneut. Ein schon eingerichteter Datenträger für Daten wird nie umbenannt. Weicht die Bezeichnung vom Namen ab (gekürzt, Zeichen ersetzt, leeres Feld mit Vorgabenamen oder kein verwendbares Zeichen), zeigt der VM-Editor sie direkt am Namensfeld des Datenträgers.
 
-**Bezeichnung des Windows-Laufwerks (DN2).** Trägt die Systemplatte (erste Platte im VM-Editor) einen eigenen Namen, setzt das Skript ihn nach den Datenplatten als Bezeichnung des Windows-Laufwerks, auch auf einer VM ohne Zusatzplatte. Ein leeres Feld lässt die Bezeichnung der Task Sequence stehen; der Editor zeigt dafür nur den Platzhalter „Windows“. Die Altvorgabe „System“ und Vorgabenamen wie „Disk 2“ zählen an der Systemplatte als leer. `getDeviceInfos` kennzeichnet einen eigenen Namen mit `label_custom`; fehlt das Feld (älteres Portal), benennt der Client nie um. Ziel ist nur das Volume auf `%SystemDrive%`, dessen Partition die Boot-Partition der einen Bootplatte ist; die Bootplatte muss auf SCSI-Target 0 liegen. Eine EFI-, System-Reserved- oder Recovery-Partition trifft der Block nie, und er formatiert und partitioniert nicht. Die Bezeichnung wird gelesen, nur bei Abweichung gesetzt und nachgelesen; danach steht die Rolloutrevision als `SystemVolumeLabelRevision` unter `SOFTWARE\VirtuSphere\VMDiskManagement`. Ein Wiederlauf derselben Revision fasst das Laufwerk nicht mehr an, auch nicht nach einer Änderung von Hand; eine Neuinstallation (neue Revision) benennt es wieder. Eine Portalgröße, die nach dem Erstellen geändert wurde, ist nur eine Warnung. Das Ergebnis steht als `system=renamed`, `system=kept` oder `system=skip:<Grund>` im Detail der Meldung `finished` und in `LastResult`; Gründe sind `portal_without_system_label`, `no_portal_disk`, `scsi_layout_unknown`, `system_volume_unknown`, `system_label_failed` sowie die Gründe der Portalabfrage und Labelprüfung oben. Ein Fehlschlag ist eine Warnung, die Phase bleibt erfolgreich. Ohne Datenplattenarbeit und ohne Umbenennung des Windows-Laufwerks lautet das Detail `optional: no disk work required system=<Ergebnis>`; hat nur das Windows-Laufwerk einen neuen Namen bekommen, lautet es `resumed=0 new=0 existing=0 system=renamed`. Das gilt nur für Windows-Gäste; andere Gäste führen den Client nicht aus. Dafür spiegelt `portal/assets/vm-disk-label.js` die Regel aus `lib/vm_disk_layout.php`; beide prüfen dieselben Testvektoren (`Docker/WebAPI/tests/fixtures/disk-label-vectors.json`), also auch Emoji an der Grenze von 32 UTF-16-Zeichen.
+**Bezeichnung des Windows-Laufwerks (DN2).** Trägt der Systemdatenträger (erster Datenträger im VM-Editor) einen eigenen Namen, setzt das Skript ihn nach den Datenträgern für Daten als Bezeichnung des Windows-Laufwerks, auch auf einer VM ohne zusätzlichen Datenträger. Ein leeres Feld lässt die Bezeichnung der Task Sequence stehen; der Editor zeigt dafür nur den Platzhalter „Windows“. Die Altvorgabe „System“ und Vorgabenamen wie „Disk 2“ zählen am Systemdatenträger als leer. `getDeviceInfos` kennzeichnet einen eigenen Namen mit `label_custom`; fehlt das Feld (älteres Portal), benennt der Client nie um.
+
+Ziel ist nur das Volume auf `%SystemDrive%`, dessen Partition die Boot-Partition der einen Bootplatte ist; die Bootplatte muss auf SCSI-Target 0 liegen. Eine EFI-, System-Reserved- oder Recovery-Partition trifft der Block nie, und er formatiert und partitioniert nicht. Die Bezeichnung wird gelesen, nur bei Abweichung gesetzt und nachgelesen; danach steht die Rollout-Revision als `SystemVolumeLabelRevision` unter `SOFTWARE\VirtuSphere\VMDiskManagement`. Ein Wiederlauf derselben Revision fasst das Laufwerk nicht mehr an, auch nicht nach einer Änderung von Hand; eine Neuinstallation (neue Revision) benennt es wieder. Eine Portalgröße, die nach dem Anlegen geändert wurde, ist nur eine Warnung.
+
+Das Ergebnis steht als `system=renamed`, `system=kept` oder `system=skip:<Grund>` im Detail der Meldung `finished` und in `LastResult`; Gründe sind `portal_without_system_label`, `no_portal_disk`, `scsi_layout_unknown`, `system_volume_unknown`, `system_label_failed` sowie die Gründe der Portalabfrage und Labelprüfung oben. Ein Fehlschlag ist eine Warnung, die Phase bleibt erfolgreich. Ohne Arbeit an Datenträgern und ohne Umbenennung des Windows-Laufwerks lautet das Detail `optional: no disk work required system=<Ergebnis>`; hat nur das Windows-Laufwerk einen neuen Namen bekommen, lautet es `resumed=0 new=0 existing=0 system=renamed`.
+
+Das gilt nur für Windows-Gäste; andere Gäste führen den Client nicht aus. Dafür spiegelt `portal/assets/vm-disk-label.js` die Regel aus `lib/vm_disk_layout.php`; beide prüfen dieselben Testvektoren (`Docker/WebAPI/tests/fixtures/disk-label-vectors.json`), also auch Emoji an der Grenze von 32 UTF-16-Zeichen.
 
 ## client_staticip
 
-Setzt die Netzwerkkarten nach dem veröffentlichten Satz: statische Adresse oder DHCP, Name der Karte nach dem VLAN.
+Setzt die Netzwerkkarten nach dem veröffentlichten Satz: statische Adresse oder DHCP, Name der Karte nach der Portgruppe.
 
 ```mermaid
 flowchart TD

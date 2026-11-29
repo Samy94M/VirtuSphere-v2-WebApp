@@ -17,14 +17,14 @@ Runbook setzt genau diesen Vertrag in Befehle um.
 
 | Begriff | Bedeutung |
 |---|---|
-| Docker-Host | der Linux-Rechner mit Portal, Datenbank und den beiden Workern (Docker Compose) |
+| Docker-Host | der Linux-Rechner mit Portal, Datenbank und den beiden Diensten (Docker Compose) |
 | Ansible-Host | der Linux-Rechner, auf dem die Playbooks gegen ESXi laufen; kann derselbe Rechner sein |
 | MECM-Server | der Windows-Server mit den vier VirtuSphere-Aufgaben in der Aufgabenplanung |
 | Projektordner | das Verzeichnis mit `docker-compose.yml` auf dem Docker-Host. In den Befehlen steht dafür `/opt/VirtuSphere-v2-WebApp`; auf einem anderen Host den eigenen Pfad einsetzen |
-| Betriebskonto | das Linux-Konto, unter dem du Docker-Befehle ausführst und dem der Projektordner gehört (nicht `root`) |
+| Betriebskonto | das Linux-Konto, unter dem Sie Docker-Befehle ausführen und dem der Projektordner gehört (nicht `root`) |
 | Release | ein ausgelieferter Stand mit Release-Nummer `JJJJ.MM.N` aus genau einem Git-Commit. Die Nummer steht in `Docker/WebAPI/lib/VERSION`, im Portal unter Einstellungen > Version und im Offline-Bundle in `provenance.json`; den Commit nennt `git log -1` oder `provenance.json` |
 | Offline-Bundle | das Paket aus `scripts/build-offline-bundle.sh` mit fertigen Images, Quellarchiv, Prüfsummen und `verify.sh` |
-| Wartungsfenster | die Zeit, in der Portal und Worker gestoppt sind; Aufträge laufen in dieser Zeit nicht |
+| Wartungsfenster | die Zeit, in der Portal und Dienste gestoppt sind; Aufträge laufen in dieser Zeit nicht |
 
 ## Welcher Weg passt zu meinem Host?
 
@@ -41,7 +41,7 @@ Zwei Fragen entscheiden, welche Varianten der Blöcke unten gelten:
 Auf einem Host **ohne** Internet nie bauen: Die Basis-Images sind per Digest
 gepinnt und liegen nicht im Bundle. `Docker/scripts/setup.sh` baut und ist nur
 für die Erstinstallation gedacht, nicht für ein Update (es startet die neuen
-Worker vor der Migration).
+Dienste vor der Migration).
 
 ## Grundregeln, die bei jedem Update gelten
 
@@ -60,9 +60,9 @@ Worker vor der Migration).
    `docker compose restart` behält die alten Container, und ein Neustart nur von
    `php` liefert HTTP 502, weil nginx die alte Adresse des PHP-Containers hält.
 3. **Vor dem Austausch der Images die laufenden sichern.** Laden wie Bauen hängen
-   den Namen eines Images auf das neue Image um. Ohne Sicherung findet der
+   den Namen eines Images auf das neue Image um. Ohne Backup findet der
    Rückweg das alte Image nicht mehr.
-4. **Erst Backup und Restore-Drill, dann alles andere.** Migrationen laufen nur
+4. **Erst Backup und Restore-Test, dann alles andere.** Migrationen laufen nur
    vorwärts; das geprüfte Backup ist der einzige Rückweg.
 5. **Integrationen erst nach Portal und Schema.** MECM-Skripte, Ansible-Host und
    Runner folgen dem Portal, nie umgekehrt.
@@ -92,7 +92,7 @@ Was die Ausgaben bedeuten:
 | Änderungen unter `Docker/php`, `Docker/mysql`, `Docker/nginx` oder an `image:`-Zeilen in `docker-compose.yml` | neue Images nötig (laden oder bauen); ein reines `git pull` reicht nicht |
 | neue Schlüssel in `.env.example` | vor dem Start in die `.env` des Hosts übernehmen |
 | ein neues Netz im Block `networks:` von `docker-compose.yml` (zuletzt `front`, C-07) | vor dem ersten `up` in der Override pinnen ([Go-Live](go-live.md), Schritt 1a.2), sonst bekommt es ein Subnetz aus Dockers Standardbereich; Prüfschritt in 3.6 |
-| neue Dateien unter `Docker/WebAPI/lib/migrations` | Wartungsfenster mit Backup und Drill; die Rückkehrklasse jeder Migration steht in [Upgrade und Recovery](upgrade-recovery.md), Abschnitt „Migrationsklassen“. Steht eine neue Migration dort in keiner Klasse, gilt sie als Klasse C |
+| neue Dateien unter `Docker/WebAPI/lib/migrations` | Wartungsfenster mit Backup und Restore-Test; die Rückkehrklasse jeder Migration steht in [Upgrade und Recovery](upgrade-recovery.md), Abschnitt „Migrationsklassen“. Steht eine neue Migration dort in keiner Klasse, gilt sie als Klasse C |
 | Änderungen unter `Powershell-MECM` | Schritt 4 (MECM) beachten; erst prüfen, ob der Installer dieses Stands überhaupt freigegeben ist |
 | Änderungen an `Ansible/requirements.yml`, `Ansible/host-cleanup`, `Ansible/runner` oder `Docker/qa-ansible/requirements.txt` | Schritt 4 (Ansible-Host). Aus der letzten Datei leitet das Offline-Bundle die Wheel-Pins des Hosts ab (ansible-core, pyvmomi, requests); eine neue ansible-core-Version erreicht den Host nur über das neue Bundle |
 
@@ -212,13 +212,15 @@ comm -23 /home/<betriebskonto>/release-alt.lst /home/<betriebskonto>/release-neu
 ### 2.3 Images bereitstellen
 
 Die Images werden erst im Wartungsfenster getauscht (Schritt 3.3 und 3.4), weil
-der Restore-Drill vorher noch mit den laufenden Images arbeitet.
+der Restore-Test vorher noch mit den laufenden Images arbeitet.
 
 Bringt das Release Migrationen mit, den Migrations-Probelauf vorab fahren
 ([Backup](backup.md), „Migrations-Probelauf mit dem neuen Stand“): neuer Stand
 als eigener Klon, zum Beispiel der Transfer-Klon aus 2.2, mit
 `sudo VIRTUSPHERE_RESTORE_BACKUP_DIR=/opt/VirtuSphere-v2-WebApp/Docker/backups sh scripts/restore_test.sh`.
-Rot heißt: Rollout nicht ansetzen.
+Rot heißt: Rollout nicht ansetzen. Sind die Backups verschlüsselt, läuft dieser
+Aufruf nicht auf dem Docker-Host: siehe
+[Update bei verschlüsselten Backups](#update-bei-verschlüsselten-backups).
 
 ## Schritt 3: Wartungsfenster
 
@@ -230,7 +232,12 @@ notieren. Laufende Aufträge bis zu ihrem Ende laufen lassen; einen Auftrag mit
 unklarem Ausgang nicht abbrechen und nicht neu einreihen. Erst weiter, wenn kein
 Auftrag mehr läuft.
 
-### 3.2 Backup und Restore-Drill
+### 3.2 Backup und Restore-Test
+
+Ist im Portal ein Backup-Zertifikat hinterlegt (`Docker/backups` enthält dann
+`.cms`-Dateien), läuft der Restore-Test nicht auf diesem Host: `backup.sh` hier
+ausführen, danach weiter in
+[Update bei verschlüsselten Backups](#update-bei-verschlüsselten-backups).
 
 Noch mit dem laufenden Stand. Beide Skripte mit `sudo`, weil `Docker/backups`
 `root` gehört und Dump und Konfigurationsarchiv nur für `root` lesbar sind:
@@ -241,23 +248,23 @@ sudo sh scripts/backup.sh
 sudo sh scripts/restore_test.sh
 ```
 
-Erwartet: `backup.sh` endet mit `Backup OK`, der Drill zählt bis
+Erwartet: `backup.sh` endet mit `Backup OK`, der Restore-Test zählt bis
 `[11/11] pass drill-record` hoch und meldet „Restore-Drill OK“ mit dem
-Zeitstempel des eben geschriebenen Backups. **Ohne grünen Drill kein Update.**
+Zeitstempel des eben geschriebenen Backups. **Ohne grünen Restore-Test kein Update.**
 Den Zeitstempel notieren; er ist der Rückweg. Die Zeile `Restore-Drill Nachweis`
-heißt, dass Systemstatus und Backup-Karte diesen Drill zeigen; einen eigenen
-Nachweis-Aufruf gibt es nicht mehr.
+heißt, dass Systemstatus und Backup-Karte diesen Restore-Test zeigen; einen eigenen
+Beleg-Aufruf gibt es nicht mehr.
 
 Das Portal bleibt bis zum Stopp in Schritt 3.5 offen. Was dort nach diesem Backup
 gespeichert wird, fehlt nach einem Restore; die Benutzer vorher bitten, nichts mehr
 zu bearbeiten.
 
-Der Drill läuft im Vordergrund der SSH-Sitzung. Sein Wegwerf-Netz hat ein festes
+Der Restore-Test läuft im Vordergrund der SSH-Sitzung. Sein Wegwerf-Netz hat ein festes
 Subnetz, und vorher prüft er, dass es keine Route und keine bestehende
 Verbindung des Hosts überdeckt, also auch nicht die eigene SSH-Sitzung
 ([Backup](backup.md), „Subnetz des Drills“). Endet er mit
 `[restore.subnet-conflict]`, ist nichts angelegt: ein freies Subnetz wählen und
-den Drill mit `sudo VIRTUSPHERE_RESTORE_SUBNET=<freies-/24> sh scripts/restore_test.sh`
+den Restore-Test mit `sudo VIRTUSPHERE_RESTORE_SUBNET=<freies-/24> sh scripts/restore_test.sh`
 wiederholen. Dasselbe Argument gilt dann für den Probelauf in 2.3 und 3.6a.
 
 ### 3.3 Laufende Images sichern
@@ -308,16 +315,16 @@ phpMyAdmin unter `tools/` wird hier nicht geladen (siehe Schritt 4).
 **Bauen (Host mit Internet):** Gebaut wird aus dem neuen Quellstand, also nach
 Schritt 3.5 und vor Schritt 3.6: `docker compose build --no-cache`.
 
-### 3.5 Worker und Webserver stoppen, Quellen umstellen
+### 3.5 Hintergrunddienste und Webserver stoppen, Quellen umstellen
 
-Erst die Worker stoppen, dann den Code tauschen. Der Webserver bleibt bis nach
+Erst die Dienste stoppen, dann den Code tauschen. Der Webserver bleibt bis nach
 der Migration aus, damit niemand das Portal mit halb neuem Stand benutzt.
 
 Vorher die Prüfung aus Schritt 3.1 wiederholen: Im Portal unter **Systemstatus >
 Bereitstellungsdienst** steht die Auftragsannahme auf „Nimmt keine Aufträge an“
 (nicht „Pausiert nach dem aktuellen Auftrag“), und kein Auftrag
 ist mehr laufend oder abbrechend. Läuft noch einer, den Stopp nicht ausführen. Ein Stopp
-beendet einen laufenden Auftrag nicht: der Worker führt ihn weiter, und erst nach
+beendet einen laufenden Auftrag nicht: der Bereitstellungsdienst führt ihn weiter, und erst nach
 der Frist von 600 Sekunden (`stop_grace_period` in `docker-compose.yml`) beendet
 Docker den Worker hart, mitten in einem Playbook.
 
@@ -369,7 +376,7 @@ Update blockieren.
 
 **Worker ohne root (ab dem Release mit SEC2, C-06).** Beide Worker laufen ab
 diesem Stand als uid 33 (`user: "33:33"`), wie der PHP-Pool. Was ein älterer
-Worker als `root` angelegt hat, gehört weiter `root`. Solange die Worker gestoppt
+Worker als `root` angelegt hat, gehört weiter `root`. Solange die Dienste gestoppt
 sind, einmal übertragen:
 
 ```bash
@@ -439,11 +446,14 @@ Skript dieselben `-f`-Dateien wie dem Start.
 
 ### 3.6a Migrations-Probelauf
 
-Noch vor jeder Schemaänderung läuft derselbe Drill wie in Schritt 3.2, jetzt mit
+Bei verschlüsselten Backups läuft auch dieser Schritt auf dem Schlüsselrechner:
+[Update bei verschlüsselten Backups](#update-bei-verschlüsselten-backups), Punkt 4.
+
+Noch vor jeder Schemaänderung läuft derselbe Restore-Test wie in Schritt 3.2, jetzt mit
 dem neuen Quellstand und den neuen Images. Er spielt das Backup aus 3.2 in eine
 Wegwerf-Datenbank, wendet dort alle offenen Migrationen an und vergleicht das
 Schema mit dem neuen `struktur.sql`. Der laufende MySQL bleibt unberührt; der
-Drill braucht daneben etwa 0,5 GiB Arbeitsspeicher und Platz für eine Kopie der
+Restore-Test braucht daneben etwa 0,5 GiB RAM und Platz für eine Kopie der
 Datenbank, beides ist nach dem Lauf wieder frei.
 
 ```bash
@@ -451,14 +461,14 @@ cd /opt/VirtuSphere-v2-WebApp
 sudo sh scripts/restore_test.sh
 ```
 
-Erwartet: Der Drill zählt bis `[11/11] pass drill-record` und meldet
+Erwartet: Der Restore-Test zählt bis `[11/11] pass drill-record` und meldet
 „Restore-Drill OK“ mit dem Zeitstempel aus Schritt 3.2. Die Zeile `Restore-Drill Quelle` nennt
 den Ziel-Commit aus Schritt 3.6, ohne `(Arbeitsbaum geaendert)`. Die Zeile
 `Restore-Drill Images` nennt die eben geladenen Image-IDs (beim Bundle gegen
 `images.txt`). Jede offene Migration erscheint als `applied`.
 
 **Rot ist ein Abbruch vor 3.7.** Das Schema ist noch unverändert: zurück wie
-unter „Wenn etwas schiefgeht“, Fall vor der Migration. Die Ausgabe des Drills
+unter „Wenn etwas schiefgeht“, Fall vor der Migration. Die Ausgabe des Restore-Tests
 aufheben; sie ist der Befund für die Entwicklung. Exitcode 2 (fehlende
 Voraussetzung) ist ebenfalls kein Freigabegrund.
 
@@ -521,6 +531,64 @@ Bindet der Webserver an eine LAN-Adresse, antwortet `localhost` nicht
 5. Erst danach unter **Systemstatus > Bereitstellungsdienst** „Fortsetzen“.
 6. Ein Backup mit dem neuen Skript: `sudo sh scripts/backup.sh`.
 
+## Update bei verschlüsselten Backups
+
+Gilt, wenn im Portal ein Backup-Zertifikat hinterlegt ist
+([Backup](backup.md), „Verschlüsselung“). Der Restore-Test muss das jüngste Backup
+entschlüsseln und endet ohne privaten Schlüssel mit `[restore.key-missing]` und
+Exitcode 2. **Der private Schlüssel kommt nie auf den Docker-Host**, auch nicht
+vorübergehend. Deshalb laufen die Restore-Tests aus 2.3, 3.2 und 3.6a auf dem
+Rechner, auf dem der Schlüssel liegt (hier: Schlüsselrechner).
+
+Der Schlüsselrechner braucht:
+
+- Docker, `openssl`, `sha256sum`; auf Linux außerdem `ip` und `ss` (iproute2);
+- den laufenden und den neuen Quellstand als zwei eigene Ordner (Klon oder
+  entpacktes Archiv);
+- die Images beider Releases (aus den Offline-Bundles; `docker load` hängt die
+  Namen um, deshalb immer nur die des Laufs laden, der ansteht);
+- ein leeres Verzeichnis für das Backup, hier `<pruefverzeichnis>`.
+
+Das Skript liest den Anwendungscode aus dem Ordner, in dem es liegt, und wählt im
+Backupverzeichnis den jüngsten Dump. Es gehört deshalb immer nur ein Backup in
+`<pruefverzeichnis>`.
+
+1. **Backup schreiben** (Docker-Host, Schritt 3.2): `sudo sh scripts/backup.sh`,
+   erwartet `Backup OK`. Zeitstempel notieren; er ist der Rückweg.
+2. **Die drei Dateien dieses Zeitstempels** (`db-<ts>.sql.gz.cms`,
+   `config-<ts>.tar.gz.cms`, `manifest-<ts>.sha256`) in das leere
+   `<pruefverzeichnis>` kopieren. Sie bleiben verschlüsselt. Das ist der Weg für
+   genau diesen Restore-Test, keine zweite Backup-Kopie.
+3. **Restore-Test des laufenden Stands** (statt `restore_test.sh` in 3.2), mit den
+   Images des laufenden Release:
+
+   ```bash
+   cd <ordner-laufender-stand>
+   sudo VIRTUSPHERE_RESTORE_BACKUP_DIR=<pruefverzeichnis> VIRTUSPHERE_BACKUP_PRIVATE_KEY=<pfad-zum-privaten-schluessel> sh scripts/restore_test.sh
+   ```
+
+   Erwartet: `[11/11] pass drill-record` und „Restore-Drill OK“ mit dem Zeitstempel
+   aus Punkt 1. **Ohne grünen Restore-Test kein Update.**
+4. **Migrations-Probelauf** (statt 3.6a, und ebenso für den Vorablauf aus 2.3 mit
+   einem älteren Backup): die Images des neuen Release laden und denselben Befehl
+   in `<ordner-neuer-stand>` ausführen. Der Lauf braucht nur Backup, Quellstand und
+   Images, nicht den Docker-Host; er kann deshalb direkt nach Punkt 3 laufen und muss
+   vor Schritt 3.7 grün sein. Erwartet: wie in 3.6a. Die Zeile `Restore-Drill Quelle`
+   nennt den Ziel-Commit; bei einem Archiv ohne Git steht dort „unbekannt“, dann den
+   Commit aus `provenance.json` dazuschreiben. Die Image-IDs der Zeile
+   `Restore-Drill Images` müssen die auf dem Docker-Host geladenen sein
+   (`docker image ls --no-trunc`, beim Bundle gegen `images.txt`).
+5. **Beleg festhalten.** Das Skript schreibt seinen Beleg nach
+   `<pruefverzeichnis>/status/`, nicht auf den Docker-Host. Systemstatus und
+   Backup-Karte zeigen diesen Restore-Test deshalb nicht. Die Ausgabe beider Läufe
+   (Zeitstempel, Commit, Image-IDs, `Restore-Drill OK`, Exitcode) gehört ins
+   Rollout-Protokoll; sie ist der Beleg.
+6. **Aufräumen.** `<pruefverzeichnis>` nach dem Update löschen. Entschlüsselte
+   Archive liegen nur im Arbeitsverzeichnis des Skripts, das sein Cleanup entfernt.
+
+Der Ablauf auf einem echten Schlüsselrechner ist noch nicht geprüft; die Schritte
+folgen dem Skript.
+
 ## Schritt 4: Integrationen nachziehen
 
 **Ansible-Host.** Nur wenn Schritt 0 Änderungen unter `Ansible/requirements.yml`,
@@ -567,7 +635,7 @@ Systemstatus, auf der Seite Zugangsdaten und in Schritt 0. Wiederkehrende Beispi
 | Ansible-Zugang „Vorläufig angeheftet, Bestätigung offen“ | Host-Schlüssel am Ansible-Host messen und bestätigen, siehe [Verbindungen und Vertrauensanker](trust-flows.md), Abschnitt „Betrieb“ |
 | „Einträge ohne Rolle“ bei den IP-Freigaben | jedem Eintrag seine Rolle geben ([Go-Live](go-live.md), Schritt 4.4) |
 | „Backups unverschlüsselt“ | optional ein Zertifikat hinterlegen ([Backup](backup.md), „Verschlüsselung“) |
-| Ansible-Zugangstest meldet fehlenden Aufräum-Timer | Timer installieren wie in Schritt 4 |
+| Volltest meldet fehlenden Aufräum-Timer | Timer installieren wie in Schritt 4 |
 
 ## Wenn etwas schiefgeht
 
@@ -633,10 +701,10 @@ nach dem [Backup-Runbook](backup.md) **dieses alten Stands** ausführen (Abschni
 | Portal antwortet mit 502 | nur `php` neu gestartet, nginx hält die alte Adresse | `docker compose up -d --no-build --force-recreate --wait` |
 | SSH-Sitzung friert beim `up` ein | ein Netz ohne Pin bekam ein Subnetz aus `172.x`, in dem die SSH-Adresse liegt | neu verbinden, `docker compose --profile tools down`, Pin in der Override ergänzen, Prüfschritt aus 3.6, neu hoch |
 | `check-compose-network-pins.sh` meldet `gepinnt=nein` | Override pinnt nicht jedes Netz (nach C-07 fehlt oft `front`) | Pin ergänzen wie unter 3.5, „Netztrennung“; erst dann `up` |
-| Drill rot | Backup unvollständig oder Restore-Weg gestört | anhalten; ohne grünen Drill kein Update |
-| Drill endet mit `[restore.subnet-conflict]` oder `[restore.network-create]` | das Vorgabe-Subnetz des Drills liegt in einem Netz des Hosts, einer bestehenden Verbindung oder einem Docker-Netz | nichts angelegt; mit `sudo VIRTUSPHERE_RESTORE_SUBNET=<freies-/24> sh scripts/restore_test.sh` wiederholen ([Backup](backup.md), „Subnetz des Drills“) |
-| Drill endet mit `[restore.record-not-written]` | Drill bestanden, Nachweiszeile unter `Docker/backups/status` nicht schreibbar | Rechte des Statusverzeichnisses prüfen und den Drill wiederholen; bis dahin zeigt das Portal den Restore-Test als unbekannt |
-| Migrations-Probelauf (3.6a) rot | eine Migration scheitert an diesen Daten oder das Schema weicht ab | vor 3.7 abbrechen, Rückweg vor der Migration; Drill-Ausgabe an die Entwicklung |
+| Restore-Test rot | Backup unvollständig oder Restore-Weg gestört | anhalten; ohne grünen Restore-Test kein Update |
+| Restore-Test endet mit `[restore.subnet-conflict]` oder `[restore.network-create]` | das Vorgabe-Subnetz des Restore-Tests liegt in einem Netz des Hosts, einer bestehenden Verbindung oder einem Docker-Netz | nichts angelegt; mit `sudo VIRTUSPHERE_RESTORE_SUBNET=<freies-/24> sh scripts/restore_test.sh` wiederholen ([Backup](backup.md), „Subnetz des Drills“) |
+| Restore-Test endet mit `[restore.record-not-written]` | Restore-Test bestanden, Belegzeile unter `Docker/backups/status` nicht schreibbar | Rechte des Statusverzeichnisses prüfen und den Restore-Test wiederholen; bis dahin zeigt das Portal den Restore-Test als unbekannt |
+| Migrations-Probelauf (3.6a) rot | eine Migration scheitert an diesen Daten oder das Schema weicht ab | vor 3.7 abbrechen, Rückweg vor der Migration; Restore-Test-Ausgabe an die Entwicklung |
 
 ## Nach dem Update festhalten
 
