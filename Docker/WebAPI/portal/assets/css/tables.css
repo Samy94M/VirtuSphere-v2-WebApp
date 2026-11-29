@@ -145,8 +145,11 @@ td.actions .inline-form .button {
    At 1440px the list fits its 1100px frame (VB3). Measured on the QA stack in
    German with three waiting VMs: 1222px of table with a 12em floor and 12px
    cell padding; a 9em floor (two lines for a 20-character name) and 8px of
-   padding in this one table bring it to 1100px. Optional columns (an own
-   datastore, network findings) still widen it, and the frame scrolls then. */
+   padding in this one table bring it to 1100px. That left nothing for a
+   15-character Windows hostname or a wider font: 1111px in German with Segoe UI
+   (29.11.2026), 1125px with Arial metrics. 6px of padding gives 44px back.
+   Optional columns (an own datastore, network findings) still widen it, and the
+   frame scrolls then. */
 
 .table-sticky-actions .vms-name {
     min-width: 9em;
@@ -154,7 +157,7 @@ td.actions .inline-form .button {
 }
 
 .table-sticky-actions :is(th, td) {
-    padding-inline: 8px;
+    padding-inline: 6px;
 }
 
 /* Stacking against the sticky header from base.css (th, z-index 1): the body's

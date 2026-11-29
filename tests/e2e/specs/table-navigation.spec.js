@@ -111,7 +111,7 @@ $db = db();
 $id = repo_create_mission($db, ['mission_name' => '${name}', 'hypervisor_datastorage' => 'ds1', 'hypervisor_datacenter' => 'DC1', 'domain' => 'seed.example.local'], false, null);
 for ($i = 1; $i <= 3; $i++) {
     $vmName = 'E2ENAV-FILESERVER-0' . $i;
-    $vmHost = substr('E2EN' . $id . 'FILESRV' . $i, 0, 15);
+    $vmHost = sprintf('E2EN%03dFILESRV%d', $id % 1000, $i);
     $stmt = $db->prepare("INSERT INTO deploy_vms (mission_id, vm_name, vm_hostname, vm_os, vm_cpu, vm_ram, lifecycle_state, mecm_sync_state, mecm_pending_since, updated) VALUES (?, ?, ?, 'Windows 11 24H2', 4, 8192, 'deployed', 'pending', UTC_TIMESTAMP() - INTERVAL 3 HOUR, 1)");
     $stmt->bind_param('iss', $id, $vmName, $vmHost);
     $stmt->execute();
@@ -124,11 +124,18 @@ test('VM list at 1440 px: the table fits its frame and the row action is one lin
   const seed = seedWideMission(PREFIX + 'fit');
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`vms.php?mission_id=${seed.missionId}`);
-
-  const wrap = page.locator('.table-wrap').first();
-  const overflow = await wrap.evaluate((node) => node.scrollWidth - node.clientWidth);
-  expect(overflow, 'the VM list scrolls sideways at 1440 px').toBeLessThanOrEqual(0);
+  // German is the tighter language of the two. `?lang=` writes the choice into the
+  // session every spec of this role shares, so the finally hands it back.
+  try {
+    for (const lang of ['de', 'en']) {
+      await page.goto(`vms.php?mission_id=${seed.missionId}&lang=${lang}`);
+      const wrap = page.locator('.table-wrap').first();
+      const overflow = await wrap.evaluate((node) => node.scrollWidth - node.clientWidth);
+      expect(overflow, `the VM list scrolls sideways at 1440 px (${lang})`).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await page.goto(`vms.php?mission_id=${seed.missionId}&lang=auto`);
+  }
 
   const cell = page.locator('td.table-action-cell').first();
   await expect(cell.locator('button'), 'the row keeps one action').toHaveCount(1);

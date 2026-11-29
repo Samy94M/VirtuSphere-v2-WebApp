@@ -35,6 +35,16 @@ BeforeAll {
         }
     }
 
+    # Ordnerverknuepfung des Hosts: Junction unter Windows (ohne Sonderrecht),
+    # sonst ein symbolischer Link; pwsh auf Linux legt fuer Junction keine
+    # Verknuepfung an. Beide tragen ReparsePoint, das prueft der Helfer selbst.
+    function New-StampLink {
+        param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Target)
+        $type = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { 'Junction' } else { 'SymbolicLink' }
+        New-Item -ItemType $type -Path $Path -Target $Target | Out-Null
+        if (((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) { throw "Verknuepfung fuer den Testfall fehlt: $Path" }
+    }
+
     # Unabhaengige Nachbildung des Paketstamps von autoimporter/2.4 (Get-ChildItem
     # -Recurse -File -Force, Filter, Sort-Object FullName nach Kultur). Belegt, dass
     # -LegacyOrder fuer einen Baum ohne Verknuepfung bytegleich bleibt.
@@ -250,7 +260,10 @@ BeforeAll {
         function Start-Sleep { param($Seconds) }
 
         $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) 'fixture-aut1'
-        $config = [pscustomobject]@{ PackagesRoot = $fixtureRoot; PackagesShare = '\\fileserver.example.test\packages' }
+        # Join-Path bricht unter pwsh auf Linux an einem UNC-Pfad ab (kein Laufwerk);
+        # die Neuanlage fuegt den Share zusammen und erreicht ihn erst dort.
+        $packagesShare = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { '\\fileserver.example.test\packages' } else { '/srv/fileserver.example.test/packages' }
+        $config = [pscustomobject]@{ PackagesRoot = $fixtureRoot; PackagesShare = $packagesShare }
         $basePath = Join-Path $fixtureRoot 'files'
         $templatePath = Join-Path $fixtureRoot 'Package_Vorlage'
         $networkPath = $config.PackagesShare
@@ -291,9 +304,9 @@ Describe 'AUT1 F-17: eine Dateiauswahl je Baum, Ausschluesse als Daten' {
         [IO.File]::WriteAllText($hidden, 'h')
         (Get-Item -LiteralPath $hidden).Attributes = 'Hidden'
         $names = Invoke-InFileScope -Path $script:MecmCommon -Arguments @($root) -Body {
-            param($r) @(Get-VsStampFiles -Root $r -Kind Package | ForEach-Object { $_.FullName.Substring($r.Length + 1) })
+            param($r) @(Get-VsStampFiles -Root $r -Kind Package | ForEach-Object { $_.FullName.Substring($r.Length + 1).Replace('\', '/') })
         }
-        @($names | Sort-Object) | Should -Be @('.gitkeep', 'config.json', 'hidden.txt', 'install.ps1', 'powershell\Setup.ps1')
+        @($names | Sort-Object) | Should -Be @('.gitkeep', 'config.json', 'hidden.txt', 'install.ps1', 'powershell/Setup.ps1')
     }
 
     It 'Paketvorlage: nur .gitkeep faellt weg' {
@@ -352,7 +365,7 @@ Describe 'AUT1 F-5 und F-6: ein unlesbarer Ordner blockiert nur sich selbst' {
     It 'eine Verknuepfung im Paket wird nicht verfolgt und ist ein Lesefehler (Grund link)' {
         $files = Join-Path $TestDrive 'files-link'
         New-StampTree -Root $files -Files @{ 'Good\install.ps1' = 'a'; 'Linked\install.ps1' = 'b'; 'Target\big.bin' = 'c' }
-        New-Item -ItemType Junction -Path (Join-Path $files 'Linked\loop') -Target (Join-Path $files 'Target') | Out-Null
+        New-StampLink -Path (Join-Path $files 'Linked\loop') -Target (Join-Path $files 'Target')
         $state = Invoke-InFileScope -Path $script:MecmCommon -Arguments @($files) -Body { param($f) Get-VsImporterTreeState -Path $f }
         $state.Unreadable['Linked'] | Should -Be 'link'
         $state.Folders['Linked'] | Should -Be 'unreadable'
@@ -363,7 +376,7 @@ Describe 'AUT1 F-5 und F-6: ein unlesbarer Ordner blockiert nur sich selbst' {
     It 'ein Paketordner, der selbst eine Verknuepfung ist, wird nicht gelesen' {
         $files = Join-Path $TestDrive 'files-folderlink'
         New-StampTree -Root $files -Files @{ 'Real\install.ps1' = 'a' }
-        New-Item -ItemType Junction -Path (Join-Path $files 'Alias') -Target (Join-Path $files 'Real') | Out-Null
+        New-StampLink -Path (Join-Path $files 'Alias') -Target (Join-Path $files 'Real')
         $state = Invoke-InFileScope -Path $script:MecmCommon -Arguments @($files) -Body { param($f) Get-VsImporterTreeState -Path $f }
         $state.Unreadable['Alias'] | Should -Be 'link'
         $state.Unreadable.ContainsKey('Real') | Should -BeFalse
@@ -522,6 +535,12 @@ Describe 'AUT1 F-9 und F-12: Laufzaehler, Vorlage aus dem Cache' {
         New-StampTree -Root $template -Files @{ 'install.ps1' = 't'; 'reporting\gen1\Reporter.ps1' = 'r1'; 'reporting\gen2\Reporter.ps1' = 'r2' }
         $stats = Invoke-InFileScope -Path $script:MecmCommon -Arguments @($files, $template) -Body {
             param($f, $t)
+            # Ohne NTFS-ChangeTime (pwsh auf Linux) bleibt der Cache laut Vertrag aus;
+            # der Fall prueft die Cachelogik dort mit einer festen Aenderungszeit.
+            # Unter Windows laeuft die echte.
+            if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+                function Get-VsFileChangeTicks { param($Path) [DateTime]::UtcNow.AddDays(-5).Date.Ticks }
+            }
             $script:VsStampHashCacheSettleSeconds = 0
             Clear-VsStampHashCache
             Start-VsStampHashRun

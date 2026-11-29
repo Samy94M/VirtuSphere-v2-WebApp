@@ -43,13 +43,15 @@ BeforeAll {
     }
 
     function Invoke-Sh {
-        param([Parameter(Mandatory)][string]$Script, [string[]]$Arguments = @())
+        # -FirstPath wins over the directory of sh: on Linux that is /usr/bin, which
+        # also holds the real docker of a CI runner.
+        param([Parameter(Mandatory)][string]$Script, [string[]]$Arguments = @(), [string]$FirstPath = '')
         $oldPath = $env:PATH
         # run-pester.ps1 runs with Stop; under Windows PowerShell 5.1 every
         # stderr line of a native command would then end the test early.
         $ErrorActionPreference = 'Continue'
         try {
-            $env:PATH = (Split-Path $script:ShExe -Parent) + [IO.Path]::PathSeparator + $oldPath
+            $env:PATH = (@($FirstPath, (Split-Path $script:ShExe -Parent), $oldPath) | Where-Object { $_ -ne '' }) -join [IO.Path]::PathSeparator
             $output = @(& $script:ShExe ($Script -replace '\\', '/') @Arguments 2>&1 | ForEach-Object { [string]$_ })
             return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
         } finally {
@@ -106,14 +108,12 @@ BeforeAll {
             & chmod '+x' (Join-Path $fakeBin 'docker')
             if ($LASTEXITCODE -ne 0) { throw 'fake docker could not be made executable' }
         }
-        $saved = @{ PATH = $env:PATH; SCHEDULE = $env:VIRTUSPHERE_BACKUP_SCHEDULE; CONTAINER = $env:VIRTUSPHERE_MYSQL_CONTAINER }
+        $saved = @{ SCHEDULE = $env:VIRTUSPHERE_BACKUP_SCHEDULE; CONTAINER = $env:VIRTUSPHERE_MYSQL_CONTAINER }
         try {
-            $env:PATH = $fakeBin + [IO.Path]::PathSeparator + $saved.PATH
             $env:VIRTUSPHERE_BACKUP_SCHEDULE = '0 6 * * *'
             $env:VIRTUSPHERE_MYSQL_CONTAINER = 'fixture-n2a-mysql-never-real'
-            return Invoke-Sh (Join-Path $scripts 'backup.sh')
+            return Invoke-Sh (Join-Path $scripts 'backup.sh') -FirstPath $fakeBin
         } finally {
-            $env:PATH = $saved.PATH
             if ($null -eq $saved.SCHEDULE) { Remove-Item Env:VIRTUSPHERE_BACKUP_SCHEDULE -ErrorAction SilentlyContinue } else { $env:VIRTUSPHERE_BACKUP_SCHEDULE = $saved.SCHEDULE }
             if ($null -eq $saved.CONTAINER) { Remove-Item Env:VIRTUSPHERE_MYSQL_CONTAINER -ErrorAction SilentlyContinue } else { $env:VIRTUSPHERE_MYSQL_CONTAINER = $saved.CONTAINER }
         }

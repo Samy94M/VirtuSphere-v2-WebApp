@@ -193,6 +193,17 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
+      # --with-deps bringt chinesische, japanische und Bitmapschriften mit, und
+      # fontconfig waehlt fuer system-ui und sans-serif dann WenQuanYi Zen Hei
+      # (VC1 gemessen). Breitenpruefungen der funktionalen Suite messen sonst
+      # eine Schrift, die kein Portalplatz zeigt. Dieselbe Datei wie im
+      # Visual-Browser; der Vergleich haelt fest, dass sie wirkt.
+      - name: Schriftwahl wie im Visual-Browser
+        run: |
+          sudo cp Docker/qa/visual-browser/fonts.conf /etc/fonts/local.conf
+          fc-cache -f
+          test "$(fc-match -f '%{family[0]}' system-ui)" = 'Liberation Sans'
+
       - name: Integration-Lane (kanonischer Runner)
         shell: pwsh
         run: ./scripts/check.ps1 -Lane Integration -Json qa-artifacts/qa-integration.json

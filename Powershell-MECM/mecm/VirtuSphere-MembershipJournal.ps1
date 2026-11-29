@@ -73,6 +73,9 @@ function Test-VsPortalUnknownVm {
         if ($ErrorRecord.ErrorDetails) { $body = [string]$ErrorRecord.ErrorDetails.Message }
     } catch { $body = $null }
     if ([string]::IsNullOrWhiteSpace($body)) { return $false }
+    # Nur ein JSON-Objekt: PowerShell 7 loest ein Array mit einem Element in der
+    # Pipeline auf, Windows PowerShell 5.1 nicht. Der Text entscheidet auf beiden.
+    if (-not $body.TrimStart().StartsWith('{', [StringComparison]::Ordinal)) { return $false }
     try {
         $parsed = $body | ConvertFrom-Json -ErrorAction Stop
     } catch { return $false }
