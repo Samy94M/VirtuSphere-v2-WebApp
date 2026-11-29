@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
-  "updatedAt": "2026-11-28T23:21:20.620Z",
-  "reason": "REL8: PORTAL-B operating patterns (one control per task, required marks, empty values), MECM-B finding wording (at least 1 package), G28 empty values in the system status",
+  "updatedAt": "2026-11-29T00:59:33.952Z",
+  "reason": "DA1: hint below the start wait of the deploy page in the Sie form (one line more on desktop)",
   "runner": {
     "runnerId": "virtusphere-visual-linux-x64-chromium-1228-noble",
     "platform": "linux",
@@ -186,9 +186,9 @@
     "maskColor": "#ff00ff"
   },
   "files": {
-    "dark/deploy-desktop.png": "9b6992a1f356bf5c20cc51d3f4d71feb16f886e7c51211c4df34853e0dc8a01b",
-    "dark/deploy-mobile.png": "8e41bc01c12e91bdae701f058e197d5652db2ae4c0cb08e223803fac449b10c7",
-    "dark/deploy-wrap.png": "18a57618e289532f332529d0f9784bc7737f9cd7760c455a68244820f11ff2e7",
+    "dark/deploy-desktop.png": "0c409535af7993d7760bb950ae3a7592cc488b345c19323147bdc013f08f2152",
+    "dark/deploy-mobile.png": "66046529c95ecfdf050f2ba70cdbf579eb03bfe6ddee714ea9de02fb627c16e7",
+    "dark/deploy-wrap.png": "e26a628866ce56929af653749834919979ccec0c29fc5ab0b084c74e120a002a",
     "dark/missions-desktop.png": "af9e190011d0124206c905f3a3bb973a6adcf5858037c1e06286d64f963295df",
     "dark/missions-mobile.png": "51d44b81b06e50d9c2b327a9ac3c0b7d8686453362e5a18f60e9b1acd15d6187",
     "dark/missions-wrap.png": "ab334e78473dc26affe626bff30a5be122c3c53e316b39577e010dc3b32d5e96",
@@ -198,9 +198,9 @@
     "dark/system-status-desktop.png": "9d0e3b348f48587c6f776e61a024abd9d60965452a03d0b1405da7cd5ee6202c",
     "dark/system-status-mobile.png": "f0fc03132e92499a03f2bb8208f5e57b9d090a8e608e6709002cebaa6730aefd",
     "dark/system-status-wrap.png": "de2937e7722da072a650cb12b24594cff190689e8a596c9cb8aff4f197971128",
-    "light/deploy-desktop.png": "f6cef4257dccae3c4549eb26098d0c3f861acf54593c3bb6e6eddb59bfd1ba5c",
-    "light/deploy-mobile.png": "0c3d73c4910c90ebb7c3f5ef6ee703eabb721cc3498626897f4c1d79e9cb9d0c",
-    "light/deploy-wrap.png": "d059b12e122ad9f9bf6bdc6a7aff97d043365815d70fefc1b6a051bed706b688",
+    "light/deploy-desktop.png": "0aed2d5f32890998d34b2ef2cb00ae8c31e10150d9fc91c8890c63f330b90111",
+    "light/deploy-mobile.png": "50fbc9291a1f3e2a828bfd87940630049efa5ac2445107395b100b7cf62a27a2",
+    "light/deploy-wrap.png": "b1aa61c324c6e546d8817514f97cc5d44a02968eeb29acf5edf1809bf5a12778",
     "light/missions-desktop.png": "5bab0c12b68351a855afdffeda0756207d64cae6b70602f26e2cc6ddc15ce19e",
     "light/missions-mobile.png": "e26f90ab6fa0d74ef548b3be696f4e95c07cb68e4c1467800330c7caa9dc5318",
     "light/missions-wrap.png": "aa92600112e71610cda5e14342145283ffaafc73d356bf77d08282788fa48516",
