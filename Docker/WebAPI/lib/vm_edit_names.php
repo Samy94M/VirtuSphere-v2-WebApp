@@ -60,13 +60,14 @@ function vm_edit_identity_fields(array $vm, string $editMode, bool $canWrite, ar
     // would actually produce.
     $storedHostnameValue = (string) ($vm['vm_hostname'] ?? '');
     $hostnameLegacyInvalid = $storedHostnameValue !== '' && !mecm_hostname_is_rollout_valid($storedHostnameValue);
-    $hostnameClientPreview = $hostnameLegacyInvalid
-        ? (string) preg_replace('/[^A-Za-z0-9-]/', '', substr($storedHostnameValue, 0, VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH))
-        : '';
     $hostnameFieldError = (string) ($fieldErrors['vm_hostname'] ?? '');
-    $hostnameLegacyWarning = $hostnameLegacyInvalid
-        ? __t('vm_edit.hostname_legacy_warning', ['preview' => $hostnameClientPreview])
-        : '';
+    $hostnameLegacyWarning = '';
+    if ($hostnameLegacyInvalid) {
+        $hostnameClientPreview = mecm_rollout_client_hostname_preview($storedHostnameValue);
+        $hostnameLegacyWarning = $hostnameClientPreview !== ''
+            ? __t('vm_edit.hostname_legacy_warning', ['preview' => $hostnameClientPreview])
+            : __t('vm_edit.hostname_legacy_unusable');
+    }
     $hostnameEffectiveError = $hostnameFieldError !== '' ? $hostnameFieldError : $hostnameLegacyWarning;
 
     // Current versus next rollout name (Etappe 14D).

@@ -58,7 +58,7 @@ layout_header(__t('vm_history.title') . ($vmName !== '' ? ': ' . $vmName : ''), 
     <?php vm_history_render_filter($filter, $permitted, $missionId, $vmId, $workContext, $allSelected); ?>
 </section>
 <section class="panel" aria-labelledby="vm-history-entries-heading">
-    <h2 id="vm-history-entries-heading"><?php echo h(__t('vm_timeline.heading')); ?></h2>
+    <h2 id="vm-history-entries-heading"><?php echo h(__t('vm_history.entries_heading')); ?></h2>
     <?php if ($cursorInvalid) { ?>
         <p class="alert alert-warning" role="status"><?php echo h(__t('vm_history.cursor_invalid')); ?></p>
     <?php } ?>

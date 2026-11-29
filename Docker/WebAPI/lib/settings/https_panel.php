@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../https_expiry_text.php';
 require_once __DIR__ . '/../portal_controls.php';
 
 /** @var bool $httpsEnabled */
@@ -75,7 +76,7 @@ require_once __DIR__ . '/../portal_controls.php';
                 <p class="muted"><?php echo h(__t('settings.https_meta_none')); ?></p>
             <?php } else { ?>
                 <?php if ($httpsMeta['days_remaining'] <= VIRTUSPHERE_HTTPS_CERT_EXPIRY_WARN_DAYS) { ?>
-                    <p><?php echo portal_badge('warning', __t('settings.https_meta_expires_soon', ['days' => max(0, $httpsMeta['days_remaining'])])); ?></p>
+                    <p><?php echo portal_badge('warning', https_expires_soon_text($httpsMeta['days_remaining'])); ?></p>
                 <?php } ?>
                 <div class="table-wrap" tabindex="0"><table>
                     <tbody>

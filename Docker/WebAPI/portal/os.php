@@ -17,8 +17,8 @@ require_once __DIR__ . '/../lib/usage_evidence_view.php';
 // edit gets overwritten on the next sync). Delete stays as a safe cleanup: if
 // the Task Sequence still exists in MECM the next sync re-creates the row
 // (self-healing); an OS still assigned to a VM keeps deploying via vm_os and is
-// purge-protected. The legacy token API keeps createOS/updateOS until E3. See
-// ADR-0020.
+// purge-protected. The packages sync is the only writer of name and status.
+// See ADR-0020.
 $user = portal_require_user($connection);
 $canWrite = can('catalog.write', $user);
 

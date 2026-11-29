@@ -43,7 +43,6 @@ final class MessageLinkContractTest extends TestCase
         'credentials.test_esxi_no_ansible' => 'The enqueue presenter supplies settings_url() for this result; this function returns only the message.',
         'credentials.test_esxi_ambiguous_ansible' => 'The enqueue presenter supplies settings_url() for this result; this function returns only the message.',
         'credentials.test_esxi_invalid_ansible' => 'The enqueue presenter supplies settings_url() for this result; this function returns only the message.',
-        'deploy.err_datacenter_no_inventory' => 'Historical unused key; the queue decision uses the datacenter_name_* blockers and their inventory/mission actions. Removal is outside R11-03, which concerns the error map.',
     ];
 
     /**

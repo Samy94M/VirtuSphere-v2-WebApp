@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'heading' => 'Nicht verwaltete Mitgliedschaften in MECM',
-    'hint' => 'Der Device-Sync hat diese Mitgliedschaften in {mecm:collections} vorgefunden. VirtuSphere hat sie nicht angelegt oder die Anlage nicht bestätigt und entfernt sie deshalb nie. Übernehmen Sie eine Mitgliedschaft, wenn VirtuSphere sie verwalten soll.',
+    'hint' => 'Der Device-Sync hat diese Mitgliedschaften in {mecm:collections} vorgefunden. VirtuSphere hat sie nicht angelegt oder die Anlage nicht bestätigt und entfernt sie deshalb nie. Übernehmen Sie eine Mitgliedschaft, wenn VirtuSphere sie verwalten soll. Eine Zeile bleibt stehen, bis der Device-Sync die {mecm:collection} wieder prüft; liegt „Zuletzt gesehen“ weit zurück, fehlt die Mitgliedschaft in MECM möglicherweise schon.',
     'th_collection' => '{mecm:Collection}',
     'th_type' => 'Art',
     'th_seen' => 'Zuletzt gesehen',

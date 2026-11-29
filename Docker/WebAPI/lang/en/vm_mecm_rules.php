@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'heading' => 'Unmanaged memberships in MECM',
-    'hint' => 'The device sync found these memberships in {mecm:collections}. VirtuSphere did not create them or could not confirm creating them, so it never removes them. Adopt a membership if VirtuSphere should manage it.',
+    'hint' => 'The device sync found these memberships in {mecm:collections}. VirtuSphere did not create them or could not confirm creating them, so it never removes them. Adopt a membership if VirtuSphere should manage it. A row stays until the device sync checks the {mecm:collection} again; an old date in "Last seen" means the membership may already be gone in MECM.',
     'th_collection' => '{mecm:Collection}',
     'th_type' => 'Kind',
     'th_seen' => 'Last seen',

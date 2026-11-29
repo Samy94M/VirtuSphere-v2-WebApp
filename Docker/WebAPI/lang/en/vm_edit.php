@@ -79,6 +79,7 @@ return [
     'phase_state_unconfirmed' => 'Executed, confirmation pending',
     'phase_state_finished' => 'Finished',
     'phase_state_failed' => 'Failed',
+    'hostname_legacy_unusable' => 'This hostname contains no character that Windows allows (only letters, digits and hyphens). The client cannot set a name during deploy. Correct it with your next save.',
     'hostname_legacy_warning' => 'This hostname violates the Windows rules (max. 15 characters, only letters, digits and hyphens, no hyphen at the start or end). The client would change it to ":preview" during deploy. Correct it with your next save.',
     'package_retired_suffix' => '(retired)',
     'package_update_available' => 'Update available: this VM is linked to ":old" while ":new" is active in the catalog.',

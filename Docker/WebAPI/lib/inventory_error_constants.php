@@ -57,6 +57,17 @@ const VIRTUSPHERE_INVENTORY_ERROR_CATEGORIES = [
     VIRTUSPHERE_INVENTORY_ERROR_CONFIG,
 ];
 
+// Why one inventory kind has no answer although the pull itself ran; a pull
+// that failed as a whole stores its category instead.
+const VIRTUSPHERE_INVENTORY_OBSERVATION_UNSUPPORTED_NAME = 'unsupported_inventory_name';
+const VIRTUSPHERE_INVENTORY_OBSERVATION_QUERY_INCOMPLETE = 'query_incomplete';
+/** Every reason code a kind observation can carry (repo_esxi_inventory_record_kind_evidence()). */
+const VIRTUSPHERE_INVENTORY_OBSERVATION_REASONS = [
+    ...VIRTUSPHERE_INVENTORY_ERROR_CATEGORIES,
+    VIRTUSPHERE_INVENTORY_OBSERVATION_UNSUPPORTED_NAME,
+    VIRTUSPHERE_INVENTORY_OBSERVATION_QUERY_INCOMPLETE,
+];
+
 function inventory_error_is_ansible(string $category): bool
 {
     return str_starts_with($category, 'ansible_')

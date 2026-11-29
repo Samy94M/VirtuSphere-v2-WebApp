@@ -129,6 +129,16 @@ final class SystemStatusCardContentsTest extends TestCase
         self::assertStringContainsString(h(__t('system_status_cards.fact_distribution_none')), $quiet);
     }
 
+    public function testOneOpenPointHasItsOwnSentence(): void
+    {
+        // Question 33 of DA1: "mit 1 offenen Punkten" was one.
+        $one = $this->renderAutoimporter('', VIRTUSPHERE_RUN_OUTCOME_WARNING, '{"open_points":1}');
+        self::assertStringContainsString(h(__t('system_status_cards.fact_scan_open_points_one')), $one);
+        self::assertStringNotContainsString(h(__t('system_status_cards.fact_scan_open_points', ['count' => 1])), $one);
+        $two = $this->renderAutoimporter('', VIRTUSPHERE_RUN_OUTCOME_WARNING, '{"open_points":2}');
+        self::assertStringContainsString(h(__t('system_status_cards.fact_scan_open_points', ['count' => 2])), $two);
+    }
+
     public function testARunningRunIsItsOwnLineAndWarnsOnlyPastItsGrace(): void
     {
         $now = (int) strtotime('2026-11-09 14:00:00 UTC');

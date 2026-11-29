@@ -14,6 +14,7 @@ require_once __DIR__ . '/deploy_create_release.php';
 require_once __DIR__ . '/repo/deploy_supervisor_contract.php';
 require_once __DIR__ . '/repo/deploy_job_vm_states.php';
 require_once __DIR__ . '/permissions.php';
+require_once __DIR__ . '/machine_api_roles.php';
 
 /**
  * Every closed list a presenter field shows, by field (words without an owner of
@@ -62,6 +63,9 @@ function audit_code_vocabularies(): array
         // P3-6: the role a user was given; the German word is the role name of
         // the navigation (layout.role_*, AuditIdentifierLabelTest).
         'user_role' => VIRTUSPHERE_ROLES,
+        // DA1 question 7: the role of an allowlist entry; the German words are
+        // those of the settings page (settings.allowlist_role_*).
+        'machine_api_role' => [...VIRTUSPHERE_MACHINE_API_ROLES, VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE],
     ];
 
     return array_map(static fn (array $words): array => array_values(array_unique(array_map('strval', $words))), $lists);

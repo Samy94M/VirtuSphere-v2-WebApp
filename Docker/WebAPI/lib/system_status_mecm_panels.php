@@ -113,7 +113,7 @@ function system_status_autoimporter_fact(?string $outcome, array $parsed, ?array
     $scan = match ($outcome) {
         VIRTUSPHERE_RUN_OUTCOME_OK => __t('system_status_cards.fact_scan_ok'),
         VIRTUSPHERE_RUN_OUTCOME_WARNING => $openPoints > 0
-            ? __t('system_status_cards.fact_scan_open_points', ['count' => $openPoints])
+            ? __t('system_status_cards.fact_scan_open_points' . ($openPoints === 1 ? '_one' : ''), ['count' => $openPoints])
             : __t('system_status_cards.fact_scan_warning'),
         VIRTUSPHERE_RUN_OUTCOME_FAIL => __t('system_status_cards.fact_scan_fail'),
         default => __t('system_status_cards.fact_scan_none'),

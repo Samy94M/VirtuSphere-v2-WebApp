@@ -106,6 +106,26 @@ final class AuditCodeVocabularyContractTest extends TestCase
         self::assertSame([], $literals, 'an audit writer types a closed word instead of using its constant (lib/audit_vocabulary.php or the list owner)');
     }
 
+    /**
+     * DA1 question 8 (29.11.2026): a save without a change leaves `changes` out.
+     * A writer that stored the English sentence there kept a German reader from
+     * ever seeing the German one (audit_description_changes()).
+     */
+    public function testNoWriterStoresTheNoChangeSentenceAsAChange(): void
+    {
+        $sentence = trim($this->catalog('en')['no_field_changes'], ' ()');
+        self::assertNotSame('', $sentence);
+        $files = 0;
+        foreach ($this->firstPartyFiles() as $relative => $source) {
+            $files++;
+            self::assertStringNotContainsString("'" . $sentence . "'", $source, $relative);
+        }
+        self::assertGreaterThan(50, $files, 'zero-match: the file scan found almost nothing');
+        $row = static fn (string $locale): string => audit_event_description(VIRTUSPHERE_AUDIT_EVENT_CREDENTIAL_CHANGED, 'credential', '5', VIRTUSPHERE_AUDIT_RESULT_SUCCESS, ['action' => 'updated'], $locale);
+        self::assertStringContainsString($this->catalog('de')['no_field_changes'], $row('de'));
+        self::assertStringContainsString($this->catalog('en')['no_field_changes'], $row('en'));
+    }
+
     public function testTheIntegrationStatesAreTheOnesLibStatusAssigns(): void
     {
         $source = (string) file_get_contents(self::SOURCE_ROOT . '/lib/status.php');

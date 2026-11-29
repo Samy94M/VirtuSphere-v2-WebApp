@@ -240,7 +240,7 @@ function credentials_handle_post(mysqli $connection, array $user): string
                 }
                 audit_event_required($connection, VIRTUSPHERE_AUDIT_EVENT_CREDENTIAL_CHANGED, 'credential', $id, VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [
                     'action' => 'updated',
-                    'changes' => $credentialDiff === '' ? 'no field changes' : $credentialDiff,
+                    ...($credentialDiff === '' ? [] : ['changes' => $credentialDiff]),
                 ], (int) $user['id']);
                 if ($verificationDisabled) {
                     audit_event_required($connection, VIRTUSPHERE_AUDIT_EVENT_CREDENTIAL_CHANGED, 'credential', $id, VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [

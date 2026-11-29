@@ -200,12 +200,18 @@ function repo_reset_vm_mecm_id(mysqli $db, int $missionId, int $vmId, ?int $user
         // tombstone. Keeping the existing one fixes that at the cause.
         $existingTombstone = $state['mecm_previous_id'];
 
-        // Idempotent second click: the same revision is already waiting without
-        // a ResourceID and the snapshot already carries the desired name. No
-        // second status event, no second audit row, no revision bump - a repeat
-        // click must not invalidate the callbacks of the rollout it just armed.
+        // Idempotent second click: the VM really waits for MECM already, which is
+        // the state this reset writes (lifecycle deployed, MECM axis pending), it
+        // holds no ResourceID and the snapshot already carries the desired name.
+        // No second status event, no revision bump - a repeat click must not
+        // invalidate the callbacks of the rollout it just armed. A missing
+        // ResourceID alone is not waiting: a VM whose job failed before the sync
+        // bound it would stay red after every click.
         $desired = $state['vm_hostname'];
-        if (($state['mecm_id'] === null || $state['mecm_id'] === '') && mecm_hostname_same($state['mecm_rollout_hostname'], $desired)) {
+        $waitsForMecm = $state['lifecycle_state'] === VIRTUSPHERE_LIFECYCLE_DEPLOYED
+            && $state['mecm_sync_state'] === VIRTUSPHERE_MECM_SYNC_PENDING
+            && ($state['mecm_id'] === null || $state['mecm_id'] === '');
+        if ($waitsForMecm && mecm_hostname_same($state['mecm_rollout_hostname'], $desired)) {
             return [
                 'changed' => false,
                 'reason' => 'already_pending',

@@ -8,8 +8,9 @@ require_once __DIR__ . '/deploy_constants.php';
  * The one decision "does the interval automation run for this ESXi credential".
  *
  * Deliberately dependency-free (scalars and one state row), so both sides can
- * load it: esxi_inventory_enqueue_due() skips on it, and the Credentials page
- * turns its answer into the cadence line under the status badge. Those two used
+ * load it: esxi_inventory_enqueue_due() skips on it (without the worker state:
+ * it enqueues into a stopped service), and the Credentials page and the
+ * inventory card turn its answer into the cadence line. Those two sides used
  * to restate the same three conditions in two places, which is the defect the
  * cadence line exists to prevent, one level up: a blocker added to the scheduler
  * alone would leave the row promising a cycle that no longer runs.

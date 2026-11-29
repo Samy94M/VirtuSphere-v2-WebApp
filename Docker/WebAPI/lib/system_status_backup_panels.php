@@ -24,6 +24,7 @@ require_once __DIR__ . '/backup_status.php';
 // portal_copy_value() for the host commands (R5/G34).
 require_once __DIR__ . '/copy_control.php';
 require_once __DIR__ . '/https_config.php';
+require_once __DIR__ . '/https_expiry_text.php';
 require_once __DIR__ . '/settings_page.php';
 require_once __DIR__ . '/status.php';
 require_once __DIR__ . '/system_status_shared_panels.php';
@@ -353,7 +354,7 @@ function system_status_backup_https_row(array $https, string $tone, array $user)
     $expiry = system_status_backup_https_expiry($https);
     $hint = match (true) {
         $expiry['valid_to'] > 0 && $expiry['expired'] => h(__t('system_status_backup.https_expired_hint')),
-        $expiry['valid_to'] > 0 && $expiry['expiring'] => h(__t('settings.https_meta_expires_soon', ['days' => max(0, $expiry['days'])])),
+        $expiry['valid_to'] > 0 && $expiry['expiring'] => h(https_expires_soon_text($expiry['days'])),
         default => '',
     };
     if ($hint !== '' && can('system.config', $user)) {

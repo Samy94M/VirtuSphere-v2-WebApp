@@ -79,7 +79,7 @@ return [
     'conn_dns' => 'Der Host „:host“ konnte nicht aufgelöst werden. Prüfen Sie den Hostnamen.',
     'conn_unreachable' => 'Der Host „:host“ ist nicht erreichbar. Prüfen Sie Port, Netzwerk und Firewall.',
     'conn_host_error' => 'Der Host „:host“ hat geantwortet, aber sein Verwaltungsdienst war nicht bereit. Meist ist das ein kurzer Aussetzer.',
-    'conn_certificate' => 'Das Zertifikat von „:host“ konnte nicht verifiziert werden. Prüfen Sie das gespeicherte CA-Bundle bzw. Serverzertifikat und den Hostnamen, oder wählen Sie im Zugang „Ohne Zertifikatsprüfung“.',
+    'conn_certificate' => 'Das Zertifikat von „:host“ konnte nicht verifiziert werden. Prüfen Sie das gespeicherte CA-Bundle bzw. Serverzertifikat und den Hostnamen, oder wählen Sie im Zugang „Ohne Zertifikatsprüfung (unsicher)“.',
     'conn_tls' => 'Die TLS-Verbindung zu „:host“ wurde abgelehnt. Prüfen Sie TLS-Version, Port und Gegenstelle.',
     'conn_auth' => 'Die Anmeldung wurde abgelehnt. Benutzername oder Passwort stimmt nicht.',
     'conn_authz' => 'Die Anmeldung hat funktioniert, aber dem Konto fehlen die nötigen Rechte.',

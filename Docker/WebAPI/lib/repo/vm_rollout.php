@@ -23,7 +23,7 @@ require_once __DIR__ . '/helpers.php';
 /**
  * The rollout row of one VM, or null when it does not exist.
  *
- * @return array{id:int, mission_id:int, vm_name:string, vm_hostname:string, mecm_id:?string, mecm_rollout_hostname:?string, mecm_rollout_revision:?int, mecm_previous_id:?string, is_template:bool}|null
+ * @return array{id:int, mission_id:int, vm_name:string, vm_hostname:string, mecm_id:?string, mecm_rollout_hostname:?string, mecm_rollout_revision:?int, mecm_previous_id:?string, lifecycle_state:string, mecm_sync_state:string, is_template:bool}|null
  */
 function repo_vm_rollout_state(mysqli $db, int $vmId, bool $lock = false): ?array
 {
@@ -35,7 +35,7 @@ function repo_vm_rollout_state(mysqli $db, int $vmId, bool $lock = false): ?arra
         $db,
         'SELECT v.id, v.mission_id, v.vm_name, v.vm_hostname, v.mecm_id,
                 v.mecm_rollout_hostname, v.mecm_rollout_revision, v.mecm_previous_id,
-                m.mission_name
+                v.lifecycle_state, v.mecm_sync_state, m.mission_name
            FROM deploy_vms v
            INNER JOIN deploy_missions m ON m.id = v.mission_id
           WHERE v.id = ? LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
@@ -55,6 +55,8 @@ function repo_vm_rollout_state(mysqli $db, int $vmId, bool $lock = false): ?arra
         'mecm_rollout_hostname' => $row['mecm_rollout_hostname'] === null ? null : (string) $row['mecm_rollout_hostname'],
         'mecm_rollout_revision' => $row['mecm_rollout_revision'] === null ? null : (int) $row['mecm_rollout_revision'],
         'mecm_previous_id' => $row['mecm_previous_id'] === null ? null : (string) $row['mecm_previous_id'],
+        'lifecycle_state' => (string) $row['lifecycle_state'],
+        'mecm_sync_state' => (string) $row['mecm_sync_state'],
         'is_template' => mission_name_is_template((string) $row['mission_name']),
     ];
 }
