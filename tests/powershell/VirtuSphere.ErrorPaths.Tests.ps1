@@ -938,6 +938,27 @@ Describe 'MECM-Installer: Abschlusstext folgt dem Modus (MI1)' {
         ($ip.Steps -join ' | ') | Should -Not -Match 'DNS-Eintrag'
     }
 
+    It 'nennt den Weg zu den IP-Freigaben mit den Woertern des Portals' {
+        # DA1-Antwort 9: Der Installer nannte eine Karte, die im Portal anders
+        # heisst. Der Weg kommt aus dem deutschen Katalog, damit eine Umbenennung
+        # dort hier auffaellt.
+        $catalogFile = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $script:RepoRoot 'Docker') 'WebAPI') 'lang') 'de') 'settings.php'
+        $catalog = [System.IO.File]::ReadAllText($catalogFile)
+        $way = @('title', 'tab_machine_api', 'allowlist_title' | ForEach-Object {
+            $entry = [regex]::Matches($catalog, "(?m)^    '" + $_ + "' => '([^'\\]+)',")
+            $entry.Count | Should -Be 1 -Because "lang/de/settings.php: $_"
+            $entry[0].Groups[1].Value
+        }) -join ' > '
+        $literals = @($script:MecmInstallerAst.FindAll({ param($n)
+            ($n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+             $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and $n.Value -match 'Einstellungen >'
+        }, $true))
+        $literals.Count | Should -Be 2 -Because 'Abschlusstext und 403-Meldung'
+        foreach ($literal in $literals) {
+            $literal.Value | Should -Match ([regex]::Escape($way) + '(\)\.| freischalten\.)$')
+        }
+    }
+
     It '<mode>: bei gesperrtem Client-Installer steht der Client nur als Hinweis, nie als Schritt' -ForEach @(
         @{ mode = 'install' }
         @{ mode = 'upgrade' }

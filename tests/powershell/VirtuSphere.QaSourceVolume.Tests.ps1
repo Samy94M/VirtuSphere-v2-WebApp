@@ -183,6 +183,118 @@ Describe 'QA source copy and stale-stack guard' {
     }
 }
 
+# NB-D (29.11.2026): the stale-stack guard compares file names, and PowerShell
+# decodes native output with the code page of the starting console. With code page
+# 850 the names with an umlaut never matched and every gate against a standing
+# stack ended as infrastructure_error. Each probe is a child with a console of its
+# own (CreateNoWindow), so the console of this run is never switched.
+Describe 'QA source comparison does not depend on the console code page' {
+    BeforeAll {
+        $script:EngineExe = (Get-Process -Id $PID).Path
+        # ASCII source: Windows PowerShell 5.1 reads this file as ANSI.
+        $script:UmlautFile = 'Screenshots/Oberfl' + [char]0xE4 + 'che.jpg'
+        $script:ProbeDir = Join-Path $TestDrive 'codepage'
+        New-Item -ItemType Directory -Path $script:ProbeDir | Out-Null
+        $script:ProbeScript = Join-Path $script:ProbeDir 'probe.ps1'
+        [System.IO.File]::WriteAllText($script:ProbeScript, @'
+param([int]$CodePage, [string]$ModuleDir, [string]$Root, [string]$Result)
+[Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding($CodePage)
+$before = [Console]::OutputEncoding.CodePage
+. (Join-Path $ModuleDir 'runtime.ps1')
+$repoRoot = $Root
+$qaProject = 'nbd-pester'
+$qaEnvFile = 'qa.env'
+$qaComposeOverride = 'qa.yml'
+$selection = Get-QaSourceSelection $repoRoot
+$stale = Confirm-QaSourceCurrent
+$report = @{ before = $before; after = [Console]::OutputEncoding.CodePage; files = @($selection.Files); class = 'current'; output = @() }
+if ($null -ne $stale) { $report.class = $stale.class; $report.output = @($stale.output) }
+[System.IO.File]::WriteAllText($Result, (ConvertTo-Json -InputObject $report), (New-Object System.Text.UTF8Encoding($false)))
+'@)
+
+        # A docker in front of the PATH that prints the stored list byte for byte,
+        # like the real one prints what cat writes in the container.
+        function Set-StoredList {
+            param([string[]]$Lines)
+            [System.IO.File]::WriteAllText((Join-Path $script:ProbeDir 'stored.sha256'), (($Lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+            if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+                [System.IO.File]::WriteAllText((Join-Path $script:ProbeDir 'docker.cmd'), "@type `"%~dp0stored.sha256`"`r`n")
+            } else {
+                $fake = Join-Path $script:ProbeDir 'docker'
+                [System.IO.File]::WriteAllText($fake, "#!/bin/sh`ncat `"`$(dirname `"`$0`")/stored.sha256`"`n")
+                & chmod '+x' $fake
+            }
+        }
+
+        function Invoke-CodePageProbe {
+            param([int]$CodePage, [string]$Root)
+            $result = Join-Path $script:ProbeDir ('result-' + [guid]::NewGuid().ToString('N') + '.json')
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $script:EngineExe
+            $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -CodePage {1} -ModuleDir "{2}" -Root "{3}" -Result "{4}"' -f $script:ProbeScript, $CodePage, $script:ModuleDir, $Root, $result
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.EnvironmentVariables['PATH'] = $script:ProbeDir + [System.IO.Path]::PathSeparator + $env:PATH
+            $process = [System.Diagnostics.Process]::Start($psi)
+            $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+            $stderrText = $process.StandardError.ReadToEnd()
+            $process.WaitForExit()
+            $process.Dispose()
+            if (-not (Test-Path -LiteralPath $result)) { throw ('probe wrote no result: ' + $stdoutTask.Result + $stderrText) }
+            return ([System.IO.File]::ReadAllText($result) | ConvertFrom-Json)
+        }
+    }
+
+    BeforeEach {
+        $script:CodePageRoot = New-SourceFixture
+        $path = Join-Path $script:CodePageRoot $script:UmlautFile
+        New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
+        [System.IO.File]::WriteAllText($path, 'jpg')
+        $files = @('.gitignore', 'Ansible/site.yml', 'Docker/WebAPI/lib/app.php', 'Docker/WebAPI/lib/new.php',
+            'Docker/WebAPI/vendor/autoload.php', 'Docker/WebAPI/vendor/bin/phpunit', $script:UmlautFile)
+        $script:StoredLines = Get-QaSourceHashLines $script:CodePageRoot $files
+    }
+
+    It 'code page <codePage>: the umlaut name is selected, the standing stack counts as current, the console stays as it was' -ForEach @(
+        @{ codePage = 850 }
+        @{ codePage = 65001 }
+    ) {
+        Set-StoredList $script:StoredLines
+        $probe = Invoke-CodePageProbe -CodePage $codePage -Root $script:CodePageRoot
+        $probe.before | Should -Be $codePage
+        $probe.after | Should -Be $codePage
+        @($probe.files) | Should -Contain $script:UmlautFile
+        (@($probe.output) -join '|') | Should -Be ''
+        $probe.class | Should -Be 'current'
+    }
+
+    It 'code page <codePage>: a changed file with an umlaut is still refused under its real name' -ForEach @(
+        @{ codePage = 850 }
+        @{ codePage = 65001 }
+    ) {
+        Set-StoredList $script:StoredLines
+        [System.IO.File]::WriteAllText((Join-Path $script:CodePageRoot $script:UmlautFile), 'other')
+        $probe = Invoke-CodePageProbe -CodePage $codePage -Root $script:CodePageRoot
+        $probe.class | Should -Be 'infrastructure_error'
+        @($probe.output) | Should -Be @('Inhalt weicht ab: ' + $script:UmlautFile)
+    }
+
+    It 'no runner module switches the encoding of the user''s console' {
+        $scripts = Join-Path $script:RepoRoot 'scripts'
+        $modules = @(Get-ChildItem -LiteralPath $script:ModuleDir -Filter '*.ps1' -File | ForEach-Object { $_.FullName }) + (Join-Path $scripts 'check.ps1')
+        $modules.Count | Should -BeGreaterThan 5
+        $assignments = foreach ($module in $modules) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($module, [ref]$null, [ref]$null)
+            $ast.FindAll({ param($n)
+                $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -match '^\[(System\.)?Console\]::(Output|Input)Encoding$'
+            }, $true) | ForEach-Object { '{0}:{1}' -f (Split-Path -Leaf $module), $_.Extent.StartLineNumber }
+        }
+        (@($assignments) -join '|') | Should -Be ''
+    }
+}
+
 Describe 'Fast-gate source volume of one run (C1)' {
     BeforeAll {
         function Get-QaSourceServiceBlock {

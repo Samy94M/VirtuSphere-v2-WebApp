@@ -9,6 +9,7 @@ require_once dirname(__DIR__, 2) . '/lib/db.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/deploy_jobs.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/deploy_create_identity.php';
 require_once dirname(__DIR__, 2) . '/lib/repo/credentials.php';
+require_once dirname(__DIR__, 2) . '/lib/deploy_worker_db_channel.php';
 require_once dirname(__DIR__, 2) . '/lib/deploy_worker_network_preflight.php';
 require_once dirname(__DIR__, 2) . '/lib/deploy_blockers.php';
 

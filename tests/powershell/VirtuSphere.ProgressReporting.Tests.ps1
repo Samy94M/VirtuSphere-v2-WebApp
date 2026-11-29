@@ -229,7 +229,9 @@ Describe 'Visible progress reporting contract' {
     }
 
     It 'streams the long PowerShell child while preserving its captured artifact' {
-        $script:CheckRuntime | Should -Match 'param\(\[string\]\$Exe, \[string\[\]\]\$Arguments = @\(\), \[switch\]\$Live\)'
+        $script:CheckRuntime | Should -Match 'param\(\[string\]\$Exe, \[string\[\]\]\$Arguments = @\(\), \[switch\]\$Live, \[switch\]\$Utf8\)'
+        # -Utf8 reads until the process ends, so it may never swallow live progress.
+        $script:CheckRuntime | Should -Match 'if \(\$Live -and \$Utf8\) \{ throw '
         $script:CheckRuntime | Should -Match 'if \(\$Live\) \{ Write-Host \$line \}'
         $script:FastGates | Should -Match "run-pester\.ps1'\)\) -Live"
     }
