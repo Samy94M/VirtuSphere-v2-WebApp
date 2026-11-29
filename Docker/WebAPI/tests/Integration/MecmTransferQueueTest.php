@@ -5,7 +5,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/ClientIpAllowlist.php';
-require_once dirname(__DIR__, 2) . '/lib/repo/vms_operations.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/vms.php';
 
 /**
  * AV-P0 (autoimporter version plan, AV-F01/AV-F02): an operator transfer of a

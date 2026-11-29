@@ -213,7 +213,7 @@ function Get-VsInstallerClosingText {
     switch ($Mode) {
         'install' {
             $action = 'Erstinstallation'
-            $steps.Add('Im Portal die IP DIESES MECM-Servers freischalten (Einstellungen > Machine-API > Zugriff auf das Portal (eingehend)).')
+            $steps.Add('Im Portal die IP DIESES MECM-Servers freischalten (Einstellungen > Machine-API > IP-Freigaben).')
             $steps.Add('Auch die IP des ANSIBLE-Hosts freischalten - sonst laeuft ein Deploy durch, ohne dass je eine MAC zurueckkommt (der Ansible-Host meldet die MACs ueber db_importMAC.php).')
             if (-not $WebApiIsIp) {
                 $steps.Add(('DNS-Eintrag "{0}" -> WebApp-Host im Deploy-VLAN-DNS anlegen (die per PXE frisch installierten Clients bekommen ihren DNS per DHCP und loesen darueber auf).' -f $WebApiHost))
@@ -1289,7 +1289,7 @@ try {
 } catch {
     $code = Get-VsErrorStatusCode -ErrorRecord $_
     if ($code -eq 403) {
-        Write-Warn 'Portal antwortet mit 403 - IP dieses Servers im Portal unter Einstellungen > Machine-API > Zugriff auf das Portal (eingehend) freischalten.'
+        Write-Warn 'Portal antwortet mit 403 - IP dieses Servers im Portal unter Einstellungen > Machine-API > IP-Freigaben freischalten.'
     } else {
         # Get-VsErrorDetail statt .Exception.Message: bei einem Fehler der WebApp
         # steht der Grund in ihrer JSON-Envelope, nicht in der Statuszeile.

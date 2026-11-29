@@ -11,6 +11,7 @@ require_once dirname(__DIR__, 2) . '/lib/repo/missions.php';
 require_once dirname(__DIR__, 2) . '/lib/deploy_worker_db_channel.php';
 require_once dirname(__DIR__, 2) . '/lib/deploy_worker_network_preflight.php';
 require_once dirname(__DIR__, 2) . '/lib/deploy_blockers.php';
+require_once dirname(__DIR__, 2) . '/lib/layout.php';
 
 final class VmNetworkContractIntegrationTest extends TestCase
 {

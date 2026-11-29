@@ -18,13 +18,14 @@ function Get-QaAppEnvFile {
     return $target
 }
 
+# -Utf8 wie bei Invoke-Tool: fuer Ausgaben, deren Text der Aufrufer vergleicht.
 function Invoke-QaCompose {
-    param([string[]]$Arguments)
+    param([string[]]$Arguments, [switch]$Utf8)
     return Invoke-Tool 'docker' (@('compose', '-p', $qaProject,
         '--env-file', $qaEnvFile,
         '-f', (Join-Path $repoRoot 'docker-compose.yml'),
         '-f', $qaComposeOverride,
-        '--project-directory', $repoRoot) + $Arguments)
+        '--project-directory', $repoRoot) + $Arguments) -Utf8:$Utf8
 }
 
 # Visual-Browser (VC1): der per Digest gepinnte Linux-Container, in dem allein
@@ -78,16 +79,7 @@ function Get-QaEnvValue {
 # Ordner kommen mit, damit ihr Modus erhalten bleibt.
 function Get-QaSourceSelection {
     param([string]$Root)
-    $previousEncoding = $null
-    try {
-        $previousEncoding = [Console]::OutputEncoding
-        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-    } catch { $previousEncoding = $null }
-    try {
-        $listed = Invoke-Tool 'git' @('-C', $Root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
-    } finally {
-        if ($null -ne $previousEncoding) { try { [Console]::OutputEncoding = $previousEncoding } catch { Write-Debug $_ } }
-    }
+    $listed = Invoke-Tool 'git' @('-C', $Root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard') -Utf8
     if ($listed.StartFailed -or ($listed.ExitCode -ne 0)) {
         return @{ Ok = $false; Detail = 'git ls-files fuer den Pruefstand nicht ausfuehrbar'; Output = $listed.Output }
     }
@@ -468,7 +460,9 @@ function Confirm-QaSourceCurrent {
     $selection = Get-QaSourceSelection $repoRoot
     if (-not $selection.Ok) { return New-InfraResult $selection.Detail $selection.Output }
     $hostLines = Get-QaSourceHashLines $repoRoot $selection.Files
-    $stored = Invoke-QaCompose @('run', '--rm', '--no-deps', '-T', '--entrypoint', 'cat', 'qa-source', '/qa-repo/meta/qa-source.sha256')
+    # UTF-8 fest: die Liste enthaelt Dateinamen mit Umlaut, und eine Konsole mit
+    # Codepage 850 las sie falsch ("Arbeitsbaum weicht ab", NB-D 29.11.2026).
+    $stored = Invoke-QaCompose @('run', '--rm', '--no-deps', '-T', '--entrypoint', 'cat', 'qa-source', '/qa-repo/meta/qa-source.sha256') -Utf8
     if ($stored.StartFailed -or ($stored.ExitCode -ne 0)) {
         return New-InfraResult 'stehender QA-Stack ohne gepruefte Quellliste in qa-repo; zuerst -Gate qa-stack' $stored.Output
     }
@@ -703,8 +697,16 @@ function New-NaResult    { param([string]$Detail = '') New-GateOutcome 'not_appl
 
 # Native Kommandos so ausfuehren, dass stderr unter PS 5.1 nicht als
 # NativeCommandError terminiert und der Exitcode erhalten bleibt.
+#
+# PowerShell dekodiert die Ausgabe nativer Programme mit der Codepage der
+# Startkonsole. Wer Text aus der Ausgabe vergleicht, der Nicht-ASCII enthalten
+# kann (Dateinamen), ruft mit -Utf8: dann liest Invoke-Utf8Process die Bytes
+# selbst als UTF-8, unabhaengig von der Konsole und ohne sie umzustellen. Die
+# stderr-Zeilen stehen dort hinter denen von stdout.
 function Invoke-Tool {
-    param([string]$Exe, [string[]]$Arguments = @(), [switch]$Live)
+    param([string]$Exe, [string[]]$Arguments = @(), [switch]$Live, [switch]$Utf8)
+    # -Utf8 liest bis zum Prozessende; Fortschritt liesse sich so nicht melden.
+    if ($Live -and $Utf8) { throw 'Invoke-Tool: -Live und -Utf8 schliessen sich aus' }
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $lines = @()
@@ -715,12 +717,18 @@ function Invoke-Tool {
     # unterscheiden (RH1, 03.11.2026: yaml-lint/shellcheck als "meldet Befunde").
     $startFailed = $false
     try {
-        $lines = @(& $Exe @Arguments 2>&1 | ForEach-Object {
-            $line = "$_"
-            if ($Live) { Write-Host $line }
-            $line
-        })
-        $code = $LASTEXITCODE
+        if ($Utf8) {
+            $run = Invoke-Utf8Process $Exe $Arguments
+            $lines = @($run.Lines)
+            $code = $run.ExitCode
+        } else {
+            $lines = @(& $Exe @Arguments 2>&1 | ForEach-Object {
+                $line = "$_"
+                if ($Live) { Write-Host $line }
+                $line
+            })
+            $code = $LASTEXITCODE
+        }
     } catch {
         $lines = @("$($_.Exception.Message)")
         $code = 127
@@ -729,6 +737,50 @@ function Invoke-Tool {
         $ErrorActionPreference = $prev
     }
     return @{ ExitCode = $code; Output = $lines; StartFailed = $startFailed }
+}
+
+# Ein Argument fuer ProcessStartInfo.Arguments (Windows PowerShell 5.1 hat noch
+# kein ArgumentList): Backslashes vor einem Anfuehrungszeichen verdoppeln.
+function ConvertTo-ProcessArgument {
+    param([string]$Value)
+    if ($Value -eq '') { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    return '"' + (($Value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
+
+# Nur ueber Invoke-Tool -Utf8. Wirft, wenn das Programm fehlt oder nicht startet.
+# Der Aufruf nennt seine Pfade absolut; das Arbeitsverzeichnis des Aufrufers
+# spielt keine Rolle.
+function Invoke-Utf8Process {
+    param([string]$Exe, [string[]]$Arguments = @())
+    $command = @(Get-Command -Name $Exe -CommandType Application -ErrorAction Stop)[0]
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $command.Source
+    if ($info.PSObject.Properties['ArgumentList']) {
+        foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
+    } else {
+        $info.Arguments = (@($Arguments | ForEach-Object { ConvertTo-ProcessArgument $_ }) -join ' ')
+    }
+    $info.WorkingDirectory = $PSScriptRoot
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = $utf8
+    $info.StandardErrorEncoding = $utf8
+    $process = [System.Diagnostics.Process]::Start($info)
+    try {
+        # Beide Stroeme zugleich lesen, sonst blockiert ein voller stderr-Puffer.
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $lines = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($text in @($stdout.Result, $stderr.Result)) {
+            if ($text -eq '') { continue }
+            foreach ($line in (($text -replace '\r?\n\z', '') -split '\r?\n')) { $lines.Add($line) }
+        }
+        return @{ ExitCode = $process.ExitCode; Lines = $lines.ToArray() }
+    } finally { $process.Dispose() }
 }
 
 function Get-ToolStartFailureDetail {
