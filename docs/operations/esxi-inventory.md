@@ -58,7 +58,7 @@ Die exakten Privilegien-Bezeichner werden bei der Umsetzung gegen die community.
 | `ansible_transport` | Sonstiger SSH-/Transportfehler zum Ansible-Host | SSH-Dienst, Transportweg und technischen Text im Auftragsprotokoll prüfen |
 | `http` | Nur lesbarer Legacy-Wert eines älteren Abrufs | Einen neuen Abruf starten; kein Lauf schreibt diesen Code |
 | `ssh` | Nur lesbarer Legacy-Wert eines älteren Abrufs ohne Herkunftstrennung; kein Producer schreibt ihn | Einen neuen Abruf starten; das Auftragsprotokoll des alten Abrufs nennt die tatsächliche Ursache |
-| `worker` | Worker- oder Datenbankfehler | Deploy-Worker, Datenbankverbindung und Jobprotokoll prüfen |
+| `worker` | Bereitstellungsdienst- oder Datenbankfehler | Bereitstellungsdienst, Datenbankverbindung und Auftragsprotokoll prüfen |
 | `parse` | Marker, Ausgabe oder Ergebnisvertrag unerwartet | Technischen Text im Auftragsprotokoll prüfen |
 | `config` | Portal-/Auftragskonfiguration vor dem entfernten Lauf unvollständig | Portal- und Auftragskonfiguration prüfen; Ansible-Voraussetzungen haben eigene Codes |
 
