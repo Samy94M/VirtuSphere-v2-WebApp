@@ -227,7 +227,8 @@ gewünscht, entfernt der Bediener sie in der MECM-Konsole von Hand, sonst bleibt
 sie stehen. Die WARN-Zeile im Device-Sync-Log nennt Operation, Collection und
 Revision. Die Übernahme im Portal, die die Entscheidung dieses ADR nennt
 (Etappe 9), gibt es heute nicht; vorhanden ist nur die Herkunft
-`explicitly_adopted` im Schema, kein Schreiber und keine Anzeige.
+`explicitly_adopted` im Schema, kein Schreiber und keine Anzeige (überholt seit
+Amendment 11: Übernahme und Anzeige gibt es im VM-Editor).
 Unverändert: Wire-Verträge (`reportMembership`, `reportDeviceCauses`), das
 Ursachenvokabular, Journalschema 1, Zustände, Bounds, Quarantäne und
 Instanzsperre. Verwaiste Einträge gelöschter VMs räumt dieser Nachtrag nicht ab.
@@ -269,7 +270,7 @@ Summary-Schlüssel und Kategorien bleiben gleich; die neuen Codes nimmt jedes
 Portal an, weil `detail` Freitext ist. Common-Vertrag 4, `autoimporter/2.4`.
 Register: `docs/register/2026-11-10-AR1.md`.
 
-## Amendment 7 (04.11.2026): DP-Verteilung nur anfordern und anzeigen (AV2)
+## Amendment 7 (04.11.2026, Updateauftrag durch Amendment 12 ersetzt): DP-Verteilung nur anfordern und anzeigen (AV2)
 
 Ersetzt die DP-Grenzen aus Amendment 5 und 6 sowie die Verteilwahrheit (B7),
 soweit sie Kopiernachweise, DP-Zielmengen und Contentidentitäten verlangen.

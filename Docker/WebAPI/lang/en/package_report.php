@@ -18,7 +18,7 @@ return [
     'wrapper_failed' => 'Failed',
     'reboot_required' => 'Restart requested',
     'reboot_initiated' => 'Restart initiated',
-    'wrapper_unknown' => 'Result unavailable',
+    'wrapper_unknown' => 'Result unclear',
     'back_vm' => 'Back to VM diagnostics',
     'back_list' => 'Back to filtered package reports',
     'detail_heading' => 'Package report',

@@ -158,3 +158,9 @@ confirmation.
 Unchanged: the device-sync still only adds memberships and removes its own rules,
 the explicit `Reset MECM ID` action is still the only point that resets the MECM
 identity, and nothing in MECM is deleted by the portal.
+
+## Note (2026-11-29)
+
+- The token API (`access.php`) is removed (ADR-0035).
+- The transition rule on `removeOldVersion` above has served its purpose: the
+  package template sets it, and ADR-0034 defines its meaning.

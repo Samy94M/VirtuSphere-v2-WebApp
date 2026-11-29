@@ -147,7 +147,7 @@ MECM-Zustand, Legacy-Status, Pickup-Merker, Zeitstempel und
 Hypervisoridentität unverändert. Die VM zählt zu den erfolgreichen,
 `updated_interfaces` nennt die geschriebenen Karten. In derselben Transaktion
 schreibt der Rückruf je VM eine Systemzeile ins Auftragslog. Aus ihr zeigt
-das Auftragsergebnis den DE/EN-Hinweis „MAC erstmals übernommen“ mit dem Rat,
+das Auftragsergebnis den DE/EN-Hinweis „MAC-Adresse erstmals übernommen“ mit dem Rat,
 bei einem Ersatz das Gerät in MECM zu löschen und die MECM-ID zurückzusetzen.
 Ein V2-Feld kommt dafür nicht hinzu. Nach der Log-Retention entfällt der
 Hinweis, die VM steht dann als „erfolgreich“ da. Weil dann eine MAC
@@ -190,7 +190,7 @@ separate Durable Runner bleibt dabei inaktiv.
 
 ## Zwei Ansible-Nachweise, zwei Aussagen
 
-Der Systemstatus hält den **Volltest** und den letzten **vom Worker bearbeiteten Missionsauftrag** absichtlich getrennt. Als bearbeitet gilt dabei nur ein Auftrag, den ein Worker mindestens einmal übernommen hat (`attempts > 0`); ein aus der Warteschlange abgebrochener Auftrag war nie in Ausführung und erscheint dort nicht. Der Volltest prüft aus dem Portal heraus SSH, die vollständige Toolchain, einen echten SFTP-Transfer sowie – bei konfigurierter Rückadresse – Portal-Erreichbarkeit und IP-Allowlist. Er läuft manuell oder automatisch nach dem Intervall unter Einstellungen → Kataloge und Inventar. Ablauf und Randfälle stehen unter [Automatischer Ansible-Volltest](ansible-full-test.md). Ist er älter als `VIRTUSPHERE_ANSIBLE_PREFLIGHT_STALE_AFTER_DAYS` Tage oder, falls größer, als das doppelte Prüfintervall, heißt sein Zustand deshalb „Veraltet“ (`lib/status.php`): kein bekannter Fehler, aber auch kein aktueller Gesamtnachweis. Ein bekannter Fehlschlag altert nicht ins Neutrale.
+Der Systemstatus hält den **Volltest** und den letzten **vom Worker bearbeiteten Missionsauftrag** absichtlich getrennt. Als bearbeitet gilt dabei nur ein Auftrag, den ein Worker mindestens einmal übernommen hat (`attempts > 0`); ein aus der Warteschlange abgebrochener Auftrag war nie in Ausführung und erscheint dort nicht. Der Volltest prüft aus dem Portal heraus SSH, die vollständige Toolchain, einen echten SFTP-Transfer sowie, bei konfigurierter Rückadresse, Portal-Erreichbarkeit und IP-Allowlist. Er läuft manuell oder automatisch nach dem Intervall unter Einstellungen → Kataloge und Inventar. Ablauf und Randfälle stehen unter [Automatischer Ansible-Volltest](ansible-full-test.md). Ist er älter als `VIRTUSPHERE_ANSIBLE_PREFLIGHT_STALE_AFTER_DAYS` Tage oder, falls größer, als das doppelte Prüfintervall, heißt sein Zustand deshalb „Veraltet“ (`lib/status.php`): kein bekannter Fehler, aber auch kein aktueller Gesamtnachweis. Ein bekannter Fehlschlag altert nicht ins Neutrale.
 
 Jeder Volltest gehört zu einer monotonen Konfigurationsrevision und
 Testgeneration. Zugang und verschlüsseltes Secret werden vor dem externen Lauf
@@ -327,8 +327,8 @@ Aufsicht löscht diese Sperre nicht.
 Beim Start und beim untätigen Wiederverbinden prüfen Deploy- und
 Wartungsworker den gemeinsamen Stopstatus vor jeder Verbindung und nach einem
 zurückgekehrten Verbindungsaufruf. Die Pausen zwischen Fehlversuchen laufen über
-`worker_idle_wait()`. Ein Stop liefert dort `null`, und beide Aufrufer beenden
-sich vor jeder weiteren DB-Nutzung. `--once` bleibt auf drei Versuche begrenzt.
+`worker_idle_wait()`, das bei einem Stop früher zurückkehrt. `worker_database_connect()`
+liefert dann `null`, und beide Aufrufer beenden sich vor jeder weiteren DB-Nutzung. `--once` bleibt auf drei Versuche begrenzt.
 Ein bereits laufender Datenbank-Verbindungsaufruf kann nicht durch den Helfer
 abgebrochen werden; die Reaktion folgt dann erst nach seiner Rückkehr. Ein
 aktiver Deploy-Schritt behält unverändert die Regel, seine aktuelle Arbeit bis
@@ -421,7 +421,7 @@ Im Auftragsprotokoll erscheint je Einheit eine technische, nicht übersetzte SYS
 Create summary: total=15 created=14 updated=0 unchanged=0 skipped=0 failed=1 uncertain=0 not_started=0
 ```
 
-`RUN`, `POLL`, `DONE`, `FAIL` und `HOLD` sind die fünf Verben; `HOLD` bedeutet, dass diese Einheit den Auftrag angehalten hat. Die Schlüssel der Zusammenfassung bleiben technisch, weil ein Operator sie greppt; die sichtbaren Zähler im Portal kommen aus denselben Zeilen über die Sprachkataloge.
+`RUN`, `POLL`, `RETRY`, `DONE`, `FAIL` und `HOLD` sind die Verben; `RETRY` bedeutet, dass die Einheit nach einem Modulfehler erneut versucht wird, `HOLD`, dass diese Einheit den Auftrag angehalten hat. Die Schlüssel der Zusammenfassung bleiben technisch, weil ein Operator sie greppt; die sichtbaren Zähler im Portal kommen aus denselben Zeilen über die Sprachkataloge.
 
 Der Abschluss folgt einer festen Matrix: alles erfolgreich oder übersprungen ergibt `succeeded`, mindestens eine erfolgreiche oder übersprungene Einheit ergibt `partial`, keine ergibt `failed` (`deploy_worker_create_job_status()`). `partial` ist hier eine echte Kategorie und keine gerundete Niederlage: Ein Auftrag, der vierzehn von fünfzehn VMs erstellt hat, hat den Zielhost verändert. Ein erfolgreiches Create-only stellt den fachlichen Lebenszyklus aus dem gespeicherten Vorzustand wieder her. Bei Fehler oder Abbruch entscheidet für jede VM der K15-Nachweis: nicht begonnene Einheiten werden wiederhergestellt, bekannte mutierende Einheiten fehlgeschlagen geführt, und ungeklärte Starts bleiben offen. Ein `full`-Auftrag nutzt dieselbe Regel für Create und die Folgeschritte.
 

@@ -1,6 +1,6 @@
 # Abläufe: Einstieg
 
-VirtuSphere rendert das Portal in PHP, speichert Aufträge in MySQL und lässt den Deploy-Worker über den Ubuntu-Ansible-Host mit ESXi arbeiten. MAC-Ergebnisse und MECM-Berichte gehen über die Maschinen-API zurück. Die [Bereitstellungskette](deploy-chain.md) beschreibt die Gesamtkette und ihre Übergaben; jeder Detailablauf hat einen Ort in der folgenden Landkarte.
+VirtuSphere rendert das Portal in PHP, speichert Aufträge in MySQL und lässt den Bereitstellungsdienst (`deploy-worker`) über den Ubuntu-Ansible-Host mit ESXi arbeiten. MAC-Ergebnisse und MECM-Berichte gehen über die Machine-API zurück. Die [Bereitstellungskette](deploy-chain.md) beschreibt die Gesamtkette und ihre Übergaben; jeder Detailablauf hat einen Ort in der folgenden Landkarte.
 
 | Thema | Dokument |
 |---|---|

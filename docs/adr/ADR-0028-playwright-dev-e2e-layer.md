@@ -59,3 +59,11 @@ Only `scripts/update-visual-baselines.ps1` writes that directory. It is not a ga
 Two decisions preserve the zero tolerance against the sub-pixel drift carried as an open finding since Etappe 14D. A control the portal does not style, the browser-drawn file input, is masked with its recorded reason: the portal cannot influence its rasterisation and therefore cannot regress it, and a mask that stops matching fails the capture so the exemption cannot silently grow. Everything the portal does own stays unmasked and is retried within a bounded number of attempts, because a design regression appears in every capture while rasterisation noise does not; a retry that was needed is reported rather than absorbed. Raising the threshold was rejected: a softened determinism contract admits exactly the drift it exists to catch.
 
 This revision changes QA tooling and its documentation only. Portal rendering code, help text, audit writers, deploy-job persistence, container runtime configuration and every machine-API wire shape remain untouched.
+
+## Note (2026-11-29): one Linux container owns the visual target set (VC1)
+
+The runner contract no longer pins a Windows host with Segoe UI. The pixel-owning
+Chromium runs in the digest-pinned Linux container `visual-browser` with Liberation
+fonts, locally and in CI alike; a host browser cannot satisfy the contract. Details:
+`docs/QA.md`, "Deterministic visual proof". Zero tolerance, manifest and the single
+writer are unchanged.

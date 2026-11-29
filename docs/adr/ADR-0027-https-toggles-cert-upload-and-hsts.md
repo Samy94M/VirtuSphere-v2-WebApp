@@ -55,3 +55,5 @@ machine API itself to HTTPS is an E3 decision, tracked in ADR-0019.
   settings; `HttpsConfigTest::testHttpAndHttpsDenyRulesStayInSync` fails when
   a deny rule is added to `default.conf` but not the generator.
 - Operations runbook: `docs/operations/https.md`.
+
+Note (2026-11-29): while Active Directory sign-in is enabled, the portal refuses to switch off HTTPS or the redirect (ADR-0039, `settings.https_err_directory_active`).

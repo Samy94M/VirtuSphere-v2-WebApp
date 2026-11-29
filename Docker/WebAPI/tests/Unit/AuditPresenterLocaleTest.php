@@ -99,7 +99,7 @@ final class AuditPresenterLocaleTest extends TestCase
             audit_event_description(VIRTUSPHERE_AUDIT_EVENT_AUTH_SESSION_ENDED, 'user', '42', VIRTUSPHERE_AUDIT_RESULT_DENIED, ['reason' => 'timeout'], 'de')
         );
         self::assertSame(
-            'Zugangsdaten mit ID 5 geprüft: Anmeldung am Ansible-Host abgelehnt',
+            'Zugang mit ID 5 geprüft: Anmeldung am Ansible-Host abgelehnt',
             audit_event_description(VIRTUSPHERE_AUDIT_EVENT_CREDENTIAL_TESTED, 'credential', '5', VIRTUSPHERE_AUDIT_RESULT_FAILURE, ['outcome' => 'ansible_auth', 'evidence_stored' => true], 'de')
         );
         self::assertSame(

@@ -350,7 +350,7 @@ return [
     'retry_blocked' => 'The retry is blocked by an unresolved remote execution, VM identity, or current network configuration. No new job was created.',
     'retry_network_ready_now' => 'The current portal network configuration is now unambiguous. The historical result remains unchanged.',
     'retry_network_still_blocked' => 'The current portal network configuration is still invalid. Correct it before retrying.',
-    'mac_result_legacy' => 'This is a historical V1 result without per-VM WDS verification.',
+    'mac_result_legacy' => 'This is an older result without per-VM WDS verification.',
     'mac_wds_heading' => 'WDS port group',
     'mac_reason_heading' => 'Reason',
     'mac_vm_success' => 'Successful',

@@ -63,7 +63,7 @@ flowchart TD
     domain{"Computer in einer Domäne?"} -->|ja| skipped["Erkennung Uebersprungen, Exit 0, keine Meldung"]
     domain -->|nein| wait{"vm_hostname binnen 60 s im veröffentlichten Satz?"}
     wait -->|nein| stop_wait["Exit 1, keine Erkennung, keine Meldung"]
-    wait -->|ja| clean{"Nach Bereinigung auf a-z, 0-9 und Bindestrich, höchstens 15 Zeichen, noch ein Name übrig?"}
+    wait -->|ja| clean{"Nach Bereinigung auf a-z, A-Z, 0-9 und Bindestrich, höchstens 15 Zeichen, noch ein Name übrig?"}
     clean -->|nein| failed_empty["Erkennung Fehler, hostname failed, Exit 1"]
     clean -->|ja| same{"Heißt Windows schon so?"}
     same -->|ja| already["Erkennung Erfolgreich, hostname finished, Exit 0"]
@@ -189,7 +189,7 @@ Der Wrapper entfernt den Erkennungswert vor jedem Teilskript, das wirklich läuf
 
 ## Paketreporter
 
-Der Paketreporter meldet einen Paketlauf als Diagnose an `mecm_report.php?action=reportPackageRun`: ein Ereignis `started`, eines je Teilskript und eines zum Abschluss. Er ändert nie das Ergebnis der Installation; sein aktives Zeitbudget beträgt zehn Sekunden je Lauf, und eine Überschreitung steht im Reporting-Log.
+Der Paketreporter meldet einen Paketlauf als Diagnose an `mecm_report.php?action=reportPackageRun`: ein Ereignis `started`, eines je Teilskript und eines zum Abschluss. Er ändert nie das Ergebnis der Installation; sein aktives Zeitbudget beträgt zehn Sekunden je Lauf, und eine Überschreitung steht im Reporting-Log. Ohne vollständigen Reporter-Satz in der Paketvorlage (Altvorlage bis zum Cutover) meldet der Wrapper nichts, der Grund `bundle_unavailable` gilt, und die Installation läuft unverändert.
 
 ```mermaid
 flowchart TD

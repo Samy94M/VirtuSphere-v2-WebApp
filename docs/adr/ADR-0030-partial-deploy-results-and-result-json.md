@@ -229,3 +229,13 @@ per-VM NIC limit; the VM cap is derived from the proven worst case (every VM
 failing, every identifier at its maximum stored byte length, two errors per
 interface) and re-measured by `MacImportBoundsTest`. The union of a stagger
 group is deliberately exempt, because it becomes one job per VM.
+
+## Note (2026-11-29): what later changes replaced
+
+- Job status words are localized through the status vocabulary
+  (`deploy_job_status_label()`, SY2); the stored ENUM values are unchanged.
+- A `failed` job whose MAC export succeeded completely and whose `failed_step` is
+  `start` or `autostart` is retried at that step (`deploy_job_resume_plan()`, K4b);
+  create and power cycle are still never repeated after a committed import.
+- The error code list above is the first one; the current list is
+  `VIRTUSPHERE_MAC_IMPORT_ERROR_CODES` in `lib/mac_import_constants.php`.

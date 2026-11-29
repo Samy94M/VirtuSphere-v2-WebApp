@@ -57,7 +57,7 @@ return [
     // Mission läuft oder wartet. Bewusst für beide Fälle ein Satz: es ist
     // derselbe Grund, und die Ablehnung ist hart (kein stiller Abbruch des
     // Auftrags), damit niemandes laufender Deploy nebenbei beendet wird.
-    'err_mission_active_job' => 'Für diese Mission läuft oder wartet ein Bereitstellungsauftrag. Den Auftrag zuerst abwarten oder abbrechen.',
+    'err_mission_active_job' => 'Für diese Mission läuft oder wartet ein Bereitstellungsauftrag. Warten Sie den Auftrag zuerst ab oder brechen Sie ihn ab.',
     'err_esxi_write_license' => 'Der gewählte ESXi-Host meldet eine kostenlose Lizenz: Seine API ist nur lesend, deshalb lässt sich dieser Modus nicht ausführen. Nur der MAC-Export und der Inventarabruf sind möglich. Nach einem Lizenzwechsel aktualisieren Sie das ESXi-Inventar.',
     // Create-Urteil aus der gemeldeten ESXi-Version (ADR-0023 Nachtrag 7).
     'err_esxi_create_host' => 'Auf dem gewählten ESXi-Host lassen sich keine VMs anlegen: Er meldet ESXi :release, VirtuSphere legt VMs ab ESXi :floor an. Nach einem Host-Update aktualisieren Sie das ESXi-Inventar.',

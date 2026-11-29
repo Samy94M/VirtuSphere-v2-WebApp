@@ -95,7 +95,7 @@ return [
     'conn_http' => 'Historical HTTP failure from an older pull (status :status).',
     'conn_ssh' => 'Legacy value from earlier pulls: fresh pulls no longer write it. A new pull replaces the result with a category that names the Ansible host or the ESXi host.',
     'conn_worker' => 'The pull failed because of a deploy service or database error.',
-    'conn_parse' => 'The pull marker, output or result contract was unexpected.',
+    'conn_parse' => 'The output of the pull was unexpected or unreadable.',
     'conn_config' => 'Portal or job configuration was incomplete before the remote run started.',
     'conn_unknown' => 'The connection failed.',
 ];

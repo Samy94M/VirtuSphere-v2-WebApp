@@ -26,3 +26,5 @@ New or changed portal text requires DE and EN catalog keys. Missing language par
 The portal can become bilingual without changing machine-facing integrations. Agents must distinguish portal UX text from API contracts before translating or renaming anything.
 
 Existing ADRs remain historically stable. This ADR adds the i18n/error-message contract and is referenced by `AGENTS.md`, `GROK.md`, `CLAUDE.md` and the path-scoped `.claude/rules`.
+
+Note (2026-11-29): since the entry files became a routing table, `GROK.md` and `docs/ai/reference/i18n.md` name this ADR; `AGENTS.md` routes there.

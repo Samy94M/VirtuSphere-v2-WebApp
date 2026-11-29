@@ -110,7 +110,7 @@ Bei HTTPS `https://` und den tatsächlich veröffentlichten Port verwenden.
 Im Portal unter *Einstellungen → Machine-API → IP-Freigaben* mindestens die IP des
 MECM-Servers eintragen. Die IP des Ansible-Hosts ebenfalls freischalten, weil er
 die ermittelten MAC-Adressen über `db_importMAC.php` meldet. Optional unter
-*Einstellungen → Rückkanal-Token* einen Token erzeugen und sicher bereithalten.
+*Einstellungen → Machine-API → Report-Token (optional)* einen Token erzeugen und sicher bereithalten.
 Den Token nie in ein Ticket, diese Dokumentation oder einen Kommandozeilenparameter
 kopieren; der Installer fragt ihn verdeckt ab.
 
@@ -223,7 +223,7 @@ PowerShell:
 ```
 
 `-Upgrade` übernimmt WebAPI, Schema, Zertifikatfingerabdruck, Paketpfade,
-DP-Gruppe, Provider, Rückkanal-Token und Intervalle vollständig aus
+DP-Gruppe, Provider, Report-Token und Intervalle vollständig aus
 `HKLM:\SOFTWARE\VirtuSphere\MECM`. Es gibt keine Tokenabfrage und keine lange
 Parameterkette. Der getrennte Parametersatz verhindert, dass ein vermeintlich
 reines Update nebenbei Konfigurationswerte überschreibt. Ohne vorhandene
@@ -472,7 +472,8 @@ und neuer MAC ein MAC-Konflikt, den der Device-Sync im Log meldet.
 
 Der Endpoint `mecm_report.php` nimmt POST-Meldungen entgegen (JSON). Der optionale
 Header `X-VirtuSphere-Token` gilt für die Server-Aufgaben (`action=heartbeat`,
-`action=reportRun` und `action=reportDeviceCauses`) und wird nur geprüft, wenn im Portal unter Einstellungen ein
+`action=reportRun`, `action=reportDeviceCauses` und
+`action=reportUnownedMemberships`) und wird nur geprüft, wenn im Portal unter Einstellungen ein
 Token generiert wurde. `action=reportPhase` (Clients) authentifiziert ausschließlich
 über IP-Allowlist bzw. bekannte MAC und braucht nie einen Token.
 
@@ -988,9 +989,10 @@ Wichtige Härtungen gegenüber den Altskripten:
 - **Alt-Versionen im Autoimporter:** Der normale Importlauf erkennt bei
   `removeOldVersion` nur exakte `^Name-<Version>$`-Kandidaten und entfernt sie
   nach belegtem, unmittelbar revalidiertem Ersatz automatisch.
-  Name und Ordner sind kein Eigentums-, Referenz- oder Ersatznachweis. Eine
-  spätere Löschung braucht einen separat geprüften Plan; bis dahin bleibt der
-  Stamp offen und der Bereinigungsbedarf sichtbar. `config.json` ohne
+  Name und Ordner sind kein Eigentums-, Referenz- oder Ersatznachweis;
+  entfernt wird nur, was der Plan unter „Altversionen und automatische sichere
+  Bereinigung“ belegt. Ein gesperrter Plan bleibt als offener Punkt
+  `package_cleanup_failed` sichtbar, der Dateistand wird trotzdem gemerkt. `config.json` ohne
   `ProjectName`/`version` wird übersprungen. `LogonRequirementType` verwendet
   den offiziellen Enum-Wert `WhetherOrNotUserLoggedOn`.
 - **Device-Sync:** Leerlauf-Abkürzung bei 0 Devices, Collection-Cache je Scan,
@@ -1321,9 +1323,10 @@ dem echten SMS-Provider geliefert haben.
 Jede Antwort steht als Zeile in `Checks` mit `Check`, `Target`, `Status`
 (`pass`, `fail`, `warn` oder `unknown`), `Code`, `Reason` und `Blocking`. Jede
 Zeile, die nicht `pass` ist, steht mit demselben Code und Grund zusätzlich in
-`Findings`. `fail` und `unknown` blockieren, `warn` nicht. Nur zwei Punkte sind
-`unknown`, ohne zu blockieren: Für sie hat der Provider kein Feld (siehe
-Deployment-Policy).
+`Findings`. `fail` und `unknown` blockieren, `warn` nicht. Nur drei Punkte sind
+`unknown`, ohne zu blockieren: die Bereiche der Site sind für den Aufrufer nicht
+lesbar (`rbac_view_unknown`), und für implizite Deinstallation und Simulation hat
+der Provider kein Feld (siehe Deployment-Policy).
 
 | Prüfung | Was sie liest | Bewertung |
 |---|---|---|
@@ -1409,7 +1412,7 @@ im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Heartbeat/Porta
 | Altes Journal enthält Add und Remove für dieselbe VM, Revision, ResourceID und CollectionID | Das bestätigte Add erhält die Provenienz; sein ACK entfernt das zusammengehörige Paar atomar aus dem Journal. Ein einzelner Remove braucht vor dem Replay eine erfolgreich gelesene aktuelle Abwesenheit. Bei vorhandener Regel oder unbekanntem Live-Bestand bleibt er `uncertain`, ohne Adoption oder Provenienzlöschung, und wird im nächsten Lauf geklärt. | WARN/ERROR |
 | Journal enthält `intent` oder `uncertain`, passt nicht mehr zu Revision/ResourceID oder erhielt beim Replay 409 oder ein 404 ohne die Antwort `Unknown VM id` | Der Sync klärt den Eintrag im nächsten Lauf selbst aus der gelesenen Mitgliedschaft (ADR-0034 Amendment 9): kein erneuter MECM-Write aus dem Eintrag, keine Adoption, keine Meldung; danach plant der Lauf aus Portal und MECM neu. Gesperrt bleibt die VM nur, solange die Mitgliedschaft nicht lesbar ist (Ursache `membership_query_failed`; Providerfehler beheben, der Lauf wiederholt sich selbst) oder solange bei geänderter ResourceID das alte MECM-Gerät noch besteht und die Regel trägt (Ursache `previous_resource_present`; altes Gerät in der MECM-Konsole löschen). Ist das Journal nicht schreibbar, gilt die nächste Zeile. Die Datei nie nur wegen des Alters löschen. | INFO/WARN „Journaleintrag …“ |
 | VM im Portal gelöscht, Journal hält noch Einträge | Lehnt das Portal einen Replay mit 404 und genau `{"error":"Unknown VM id"}` ab, entfernt der Sync alle Einträge dieser VM, je Eintrag eine Logzeile (ADR-0034 Amendment 10). VMs, die `getDeviceList` nicht mehr liefert, prüft er höchstens einmal je Stunde für höchstens fünf VMs und liest dabei die Mitgliedschaft in MECM (Amendment 11): Ohne Regel in MECM verlässt der Eintrag das Journal. Ein bestätigtes Add meldet er nur, wenn die Regel am Gerät des Eintrags noch besteht; lehnt das Portal es mit 409 ab, klärt er die Einträge ebenfalls aus MECM. Hält MECM die Regel, bleibt der Eintrag mit WARN-Zeile; VirtuSphere entfernt die Regel nie. Handgriff: Zuordnung in der MECM-Konsole prüfen und, wenn sie nicht mehr gebraucht wird, dort entfernen; der nächste Durchgang klärt den Eintrag. Ist MECM nicht lesbar, bleibt alles, der nächste Durchgang liest erneut. | WARN `Journaleintrag entfernt, VM im Portal geloescht …`, `… ohne bestaetigtes Add; kein Replay moeglich …`, INFO `… aus MECM geklaert, keine Regel vorhanden …`, WARN `… bleibt, Regel in MECM vorhanden … Handgriff …` |
-| Journaleintrag geklärt, Regel bleibt ohne Provenienz (`add_present_unowned`) | Die Regel ist in MECM vorhanden, aber nicht als eigene Operation belegt; VirtuSphere beansprucht sie nicht und entfernt sie ohne Übernahme nie. Der VM-Editor zeigt sie nach dem nächsten Sync unter „Nicht verwaltete Mitgliedschaften in MECM“. Soll VirtuSphere sie verwalten, dort „Übernehmen“ wählen; ist sie im Portal nicht mehr gewünscht, heißt der Knopf „Übernehmen und entfernen“, und der nächste Sync entfernt die VM aus der Collection (keine Deinstallation). Ohne Übernahme bleibt sie stehen oder wird in der MECM-Konsole von Hand entfernt. Die WARN-Zeile im Device-Sync-Log nennt Operation, Collection und Revision; das Journal liegt als `membership-journal.json` im Ordner der Serverskripte. | WARN |
+| Journaleintrag geklärt, Regel bleibt ohne Provenienz (`add_present_unowned`) | Die Regel ist in MECM vorhanden, aber nicht als eigene Operation belegt; VirtuSphere beansprucht sie nicht und entfernt sie ohne Übernahme nie. Der VM-Editor zeigt sie nach dem nächsten Sync (Meldung `reportUnownedMemberships`, Token und IP-Freigabe wie `reportRun`) unter „Nicht verwaltete Mitgliedschaften in MECM“. Soll VirtuSphere sie verwalten, dort „Übernehmen“ wählen; ist sie im Portal nicht mehr gewünscht, heißt der Knopf „Übernehmen und entfernen“, und der nächste Sync entfernt die VM aus der Collection (keine Deinstallation). Ohne Übernahme bleibt sie stehen oder wird in der MECM-Konsole von Hand entfernt. Die WARN-Zeile im Device-Sync-Log nennt Operation, Collection und Revision; das Journal liegt als `membership-journal.json` im Ordner der Serverskripte. | WARN |
 | Journal ist voll, nicht schreibbar oder beschädigt | Mutierender Device-Sync blockiert vor dem nächsten MECM-Write. Beschädigte Evidenz bleibt als `membership-journal.json.quarantine.*.json` erhalten und sperrt auch spätere Starts sowie ein ersetztes Hauptjournal. Speicher/ACL reparieren, Evidenz und Logs sichern; Operationen gegen aktuelle Rolloutrevision, ResourceID und exakte CollectionID in MECM und Portal klären. Quarantäne erst nach dokumentierter Ownership-Entscheidung entfernen, niemals lediglich als Neustartmaßnahme. | ERROR |
 | Client-Snapshot nicht veröffentlicht oder ACK ausstehend | `client_getinfo` entfernt zuerst `SetupState`, schreibt einen neuen versionierten Snapshot, liest Identität und Interfaceanzahl nach und veröffentlicht ihn über `ActiveSnapshot`. Folgephasen lesen nur diesen vollständigen Stand. Erst ein bestätigter Client-Ready-ACK setzt `SetupState=complete`; ein Retry erzeugt einen neuen Snapshot und der ACK bleibt idempotent. | ERROR/Phase `failed` |
 | Client-Application vorhanden, Deployment Type oder Abhängigkeit fehlt | Im MC01-Zwischenstand keine automatische Reparatur: Client- und Serverinstaller sind vor Writes gesperrt. Den Bestand im MC02-Preflight read-only erfassen; jede Änderung wartet auf den geordneten Cutover. | Blocker vor Mutation |
@@ -1417,7 +1420,7 @@ im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Heartbeat/Porta
 | Collection-Update nicht anstoßbar | Mitgliedschaft greift erst beim nächsten MECM-Zyklus | WARN |
 | ResourceID-Rückmeldung an WebApp scheitert | Sync läuft weiter, VM bleibt in der Warteschlange | WARN |
 | MECM-Vollabfrage (Devices/Task Sequences/Collections) scheitert | Lauf bricht ab und meldet `mecm_unavailable`; **kein** Weiterlaufen mit leeren Caches | ERROR |
-| Ursachenbericht `reportDeviceCauses` abgelehnt (Portal ohne die Aktion: 400, über 8 KB 413; 404) | Versand ruht 15 Minuten; Lauf, Zähler und Ampel bleiben unberührt | WARN je Pause (gedrosselt) |
+| Ursachenbericht `reportDeviceCauses` abgelehnt (Portal ohne die Aktion: 400, über 64 KiB 413; 404) | Versand ruht 15 Minuten; Lauf, Zähler und Ampel bleiben unberührt | WARN je Pause (gedrosselt) |
 | Ursachenbericht nicht zugestellt oder ohne Quittung (Timeout, 5xx, Antwort ohne `success` oder fremde Lauf-ID) | keine Pause; der nächste Lauf sendet erneut, gemerkt wird nur ein quittierter Stand | WARN gedrosselt |
 | Mehr als 500 VMs mit Ursache | die ersten 500 der Warteschlange mit `complete=false`; das Portal ergänzt dann nur und löscht nichts | WARN gedrosselt |
 
@@ -1630,14 +1633,17 @@ ist nicht nötig.
 **Status lesen.** Die Karte beginnt mit einer Fazitzeile („Keine Handlung nötig.“ oder „Handlung nötig.“), die das letzte Scanergebnis und die Verteilhinweise an Distribution Points (DP) getrennt nennt (SY3). „Abschluss offen“ zeigt eine Startmeldung ohne Abschluss; darunter steht „Läuft seit … (letzter Lauf …)“, und erst nach der Laufschonfrist der Hinweis „Länger als üblich“.
 Der Laufzustand bleibt neutral und beschreibt nur die empfangene Meldung; er beweist keinen laufenden oder gestoppten Prozess. Dauer, Zähler und
 Fehlerdetails gehören währenddessen zum letzten abgeschlossenen Lauf.
-Ein offener Lauf darf die feste Frist und, wenn das länger ist, bis zum Doppelten der Dauer brauchen, die sein letzter
-Abschluss gemeldet hat; ein normal langer SHA-256-Dateiscan bleibt deshalb in der
-Farbe des vorigen Ergebnisses. Erst ein Scan, der deutlich länger dauert als der
-letzte, überschreitet die Meldefrist. Seit AL1 sind ruhige Läufe kurz, weil nur
-neue oder geänderte Dateien gehasht werden. Der erste Lauf nach einem Neustart
-der Aufgabe hasht dagegen einmal den ganzen Baum; bei vielen großen Installern
-kann er die feste Frist überschreiten, und die Karte meldet ihn bis zu seinem
-Abschluss als verspätet.
+Ein offener Lauf darf die feste Frist und, wenn das länger ist, bis zum Doppelten
+der größeren von zwei Dauern brauchen, höchstens 6 Stunden: der Dauer, die sein
+letzter Abschluss gemeldet hat, und der Dauer des letzten Vollscans
+(`autoimporter/2.5` meldet sie). Ein normal langer SHA-256-Dateiscan bleibt deshalb
+in der Farbe des vorigen Ergebnisses, auch wenn dazwischen kurze Läufe lagen. Erst
+ein Scan, der deutlich länger dauert, überschreitet die Meldefrist. Seit AL1 sind
+ruhige Läufe kurz, weil nur neue oder geänderte Dateien gehasht werden. Der erste
+Lauf nach einem Neustart der Aufgabe hasht einmal den ganzen Baum; ein früher
+gemeldeter Vollscan deckt seine Dauer ab. Ohne eine solche Meldung (erster Lauf
+überhaupt, älteres Skript) kann er bei vielen großen Installern die feste Frist
+überschreiten, und die Karte meldet ihn bis zu seinem Abschluss als verspätet.
 „Sync-Lauf fehlgeschlagen“ kann auch einen abgebrochenen
 Dateiscan bezeichnen; der historische Wire-Code `mecm_unavailable` bleibt
 kompatibel, ist aber kein Beweis für einen MECM-Ausfall. Die Ampel nennt

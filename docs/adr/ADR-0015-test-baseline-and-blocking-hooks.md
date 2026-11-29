@@ -38,3 +38,5 @@ ADR-0031 replaced the single "minimal CI check-set" of this ADR with the canonic
 **Why.** The 2026-07 hardening campaign showed that dynamic skips rot silently: eight structurally skipped config-contract tests surfaced only when the Fast lane first ran with `--fail-on-skipped`. A skip that depends on runtime probing is indistinguishable from a test that stopped protecting anything.
 
 The PHPStan ratchet targets of this ADR (baseline only shrinks, scope widens after E3) are unchanged by the amendment.
+
+Note (2026-11-29): E3 is decided (ADR-0035); `access.php` and `api/` no longer exist. `mecm-*.php`, `db_importMAC.php` and `function.php` stay outside the PHPStan scope as a frozen wire surface (`phpstan.neon.dist`).

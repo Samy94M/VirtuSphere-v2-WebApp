@@ -578,7 +578,7 @@ carry the removal instead, without ESXi and without the network, each with a
 control case. First, with `vars_files: ./accounts.yml` as in the ESXi
 playbooks, a task that deletes the file makes the value undefined in the next
 task of a `block` and in its `always`; without the deletion both read it. On
-the pinned image (ansible-core 2.19.11) the deleting run ended with exit code 2
+the QA image of that day (ansible-core 2.19.11) the deleting run ended with exit code 2
 and six "'esxi_password' is undefined" lines. Second, with
 `PYTHONUNBUFFERED=1` and stderr on stdout as in the production command, a
 playbook whose reader closes the pipe after the first output ends with exit
@@ -636,7 +636,7 @@ arrived with Etappe 10A. Etappe G therefore shrinks to the progress card.
 Runtime versions are recorded rather than assumed. `Ansible/requirements.yml`
 is the only Collection install list; the `ansible-module-contract` gate records
 the installed versions and rejects a missing, version-wrong or newly unpinned
-direct or transitive Collection. The reviewed QA image also carried
+direct or transitive Collection. The QA image reviewed then also carried
 ansible-core 2.19.11 and Python 3.13.14. Production reported ansible-core 2.16.3
 in the incident; that number comes from the customer report, not from a machine
 this repository can reach, and it sits below the requirement declared by the
@@ -920,7 +920,7 @@ docker compose up -d php deploy-worker maintenance-worker
 docker exec virtusphere-v2-webapp-php-1 php -r "echo ini_get('upload_max_filesize'), ' ', ini_get('post_max_size'), PHP_EOL;"
 ```
 
-Erwartet wird die Ausgabe `4M 20M`. Ein blosses `docker compose restart` genügt
+Erwartet wird die Ausgabe `4M 20M`. Ein bloßes `docker compose restart` genügt
 nicht: es startet den alten Image-Stand mit den alten Grenzen.
 
 Run the migration preflight without mutating the database:
@@ -1005,7 +1005,7 @@ languages that carry the contract:
 - **Status derivation and repository (PHPUnit).** `last_event` drives the badge:
   fresh V2 `ok`/`warning`/`fail`/`unknown`, a fresh V1 heartbeat yellow as Legacy
   (again after a script rollback), the two-clock running run with "läuft seit" and
-  stale only after `max(3 × interval, 60 s, RUN_GRACE, 2 × last completed duration capped)`
+  stale only after `max(3 × interval, 60 s, RUN_GRACE, 2 × the longer of last completed run and last full scan, capped)`
   (a normal long autoimporter scan keeps its colour, a hang still turns red), group-scoped `missing` (site
   health does not make a sync red), and `failure_streak` counting consecutive `fail`
   only.
@@ -1014,7 +1014,8 @@ languages that carry the contract:
   status mapping `0→ok`, `1→warning`, `2→fail`, anything else `→unknown`; provider
   discovery order; `provider_unreachable` only after two consecutive failures; each
   loop turn sends at most one `started` and exactly one `completed`; the installer
-  registers exactly four task definitions, all `IgnoreNew`/SYSTEM/AtStartup/`PT0S`.
+  registers exactly four task definitions, all `IgnoreNew`/SYSTEM/`PT0S`, each with an
+  `AtStartup` trigger plus an hourly repeat.
   Interval resolution: every task reports the cadence it sleeps on (each
   `IntervalSeconds` argument carries the same variable as the sleep, a literal
   fails), `Resolve-VsInterval` clamps to the per-task range and logs the
@@ -1086,7 +1087,7 @@ Every portal error page shows a reference like `error [a1b2c3d4e5f60718]`. That 
 
 ## Drift Checks
 
-These checks guard SSoT mirrors, doc hygiene and the file-size budget. All but `check-audit-contract` (which runs as the gate `audit-contract`) run quietly on every Claude session start, and all must be green before commits that touch the mirrored places:
+These checks guard SSoT mirrors, doc hygiene and the file-size budget. All but `check-audit-contract` and `check-name-denylist` (they run as the gates `audit-contract` and `name-denylist`) run quietly on every Claude session start, the two PHP checks only where `php` is installed on the host, and all must be green before commits that touch the mirrored places:
 
 ```powershell
 sh scripts/check-enum-sync.sh          # PHP-Const-SSoT vs. ENUM in struktur.sql und migrate.php
@@ -1186,8 +1187,8 @@ Fragment navigation moves the keyboard focus twice in some engines. The browser 
 ```bash
 cd tests/e2e
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install   # once
-npm test                                          # all specs
-npx playwright test accessibility                 # one spec
+npm test                                          # all functional specs on Chromium (not the visual project)
+npx playwright test form-accessibility            # one spec
 npm run report                                    # last HTML report
 ```
 
@@ -1207,7 +1208,7 @@ Every transition is a compare-and-swap and the gate sits inside
 `repo_claim_next_deploy_job()`. To exercise a pause locally:
 
 ```powershell
-docker exec virtusphere-qa-mysql-1 mysql -uroot deploymentcenter -e "UPDATE deploy_runtime_identity SET claim_state='paused' WHERE id=1"
+"UPDATE deploy_runtime_identity SET claim_state='paused' WHERE id=1" | docker exec -i virtusphere-qa-mysql-1 sh -c 'exec mysql -uroot -p$MYSQL_ROOT_PASSWORD $MYSQL_DATABASE'
 ```
 
 A paused service is not degraded and `health.php` keeps answering `200` with
@@ -1263,7 +1264,7 @@ The pause must not change what the pages render (RH1, 03.11.2026). With the work
 
 #### Reviewed target baselines (Etappe 17)
 
-Comparing two runs of the same build proves the harness is deterministic and nothing else: a build whose every page had turned magenta would have passed it twice. Since Etappe 17 the pass criterion is the committed, reviewed PNG under `tests/e2e/visual/baselines/<theme>/<page>-<viewport>.png`. Missions and Deploy remain full-page targets; UX02 adds the bounded `.status-overview` component with deterministic, localized status variants including `Manuelle Klärung nötig`. All targets run across desktop (1440), wrap (860, the shell's own `max-width` breakpoint) and mobile (390), in both themes. The expected set is derived from the contract, so a capture that silently stopped being taken is a failure and not "nothing to report". `baselines/manifest.json` binds the set to the runner that produced it and carries a SHA-256 per file, a reason and a timestamp; a hand-swapped PNG or a set taken on another Chromium is caught before the first pixel comparison. A runner mismatch is `infrastructure_error`, a missing or altered image is a failure that a person has to answer.
+Comparing two runs of the same build proves the harness is deterministic and nothing else: a build whose every page had turned magenta would have passed it twice. Since Etappe 17 the pass criterion is the committed, reviewed PNG under `tests/e2e/visual/baselines/<theme>/<page>-<viewport>.png`. Missions and Deploy remain full-page targets; UX02 adds the bounded `.status-overview` component with deterministic, localized status variants including `Manuelle Klärung nötig`; SY3 adds the bounded autoimporter row of the MECM section (`system-status-autoimporter`). All targets run across desktop (1440), wrap (860, the shell's own `max-width` breakpoint) and mobile (390), in both themes. The expected set is derived from the contract, so a capture that silently stopped being taken is a failure and not "nothing to report". `baselines/manifest.json` binds the set to the runner that produced it and carries a SHA-256 per file, a reason and a timestamp; a hand-swapped PNG or a set taken on another Chromium is caught before the first pixel comparison. A runner mismatch is `infrastructure_error`, a missing or altered image is a failure that a person has to answer.
 
 The UX02 contract extension made the visual gate non-green until the writer below captured the six new System-status images and the resulting manifest was committed with them. On 25.10.2026 the agent wrote the whole current target set without a visual review by the user, by the user's decision of 24.10.2026, an explicit one-time exception to A25 and to the review rule in this section: the runner's Segoe UI hashes had changed with a Windows update (KB5127647), the System-status images were missing, and the Deploy page had been reworked since 08.09.2026. The writer, zero tolerance and the mask list stayed unchanged; the agent's verdict per image is recorded in the task register under „VB Visual-Sollbilder“. On 27.10.2026 the user made a second, narrower exception: for the German quotation marks of the quote package („Als JSON exportieren“ on the missions page) the agent writes and reviews exactly the six missions images (`light`/`dark` × `missions-desktop`, `missions-mobile`, `missions-wrap`) alone, with the same writer, zero tolerance and no new mask; any other image that differs, or a missions image that differs outside the quoted label, stops the update. On 30.10.2026 the user made a third exception for the Windows update of 29.10.2026 (10.0.26200 to 10.0.26300): the agent runs the writer for all images and reviews each diff itself, accepting only what the build change explains and reporting any content difference instead. On 31.10.2026 only `osRelease` had changed (fonts, Chromium and Playwright measured equal) and the new build changed no pixel beyond the known edge variants named below. Over fourteen writer runs the committed image was the clear majority in 16 files. The two `system-status-desktop` images alternated between two variants of the left badge edge in column 2 (23 and 33 pixels, deviation 1) about evenly, so the majority rule decides nothing there and either variant serves the bounded retry equally. The committed set is the first writer run whose 16 clear images are byte-identical to 27.10.2026; it carries the other badge-edge variant in `dark/system-status-desktop`, the one replaced image. The runner contract and the writer's manifest carry the new release. On 01.11.2026, by the user's decision F10 of 28.10.2026, the agent wrote and reviewed the six missions images alone for SP4 R1, the new "Phasen" column of the mission list (the fixture mission has no VMs, so the column shows its dash); same writer, zero tolerance, no new mask. Over five writer runs the six missions images were byte-identical in every run and changed only in the table (header and row from the "VMs" column on; on mobile the row grew by 13 pixels, because one more column shares the scrolled table's width). The other twelve images differed only in the known edge variants (both `system-status-desktop`, once `dark/deploy-desktop`); none of them was taken, and the committed set keeps their images and checksums unchanged. On 02.11.2026, by the user's decision of 01.11.2026 ("measure first, then fix"), the agent wrote and reviewed `light/system-status-desktop` alone for BK1, after the System-status badge fixture moved to parse time (below); same writer, zero tolerance, no new mask, no extra attempt. Under the new fixture timing the image had one variant in 40 measured replays, byte-identical to the second badge-edge variant the earlier runs had alternated with (33 pixels in the left caps of column 2, deviation 1); `dark/system-status-desktop` and all wrap and mobile images matched their committed images in every replay. The first two writer runs were not taken because `light/deploy-desktop` took its known second edge variant (14 pixels); the third run replaced exactly the one image and left the other 17 byte-identical. On 03.11.2026, by the user's decision of the same day on BK2 ("D übernehmen"), the agent wrote and reviewed `light/deploy-mobile` and `dark/deploy-mobile` alone after `--disable-partial-raster` joined the launch arguments (below); same writer, zero tolerance, no new mask, no extra attempt. Under the new flag each of the 18 images had exactly one form in 30 replays per theme; 16 matched their committed images, and the two mobile Deploy images took their known edge variants (light 13 pixels, dark 16 pixels, the top corners of the queue card, deviation 1), which had already appeared as the second-attempt noise of earlier lanes. The manifest's runner block changed with the launch arguments for all 18 entries. Every later baseline update again needs the review described here.
 
@@ -1404,7 +1405,7 @@ The baseline run is deferred to a dev host on purpose: this stack is air-gapped 
 
 ## Load Probe (dev-host only)
 
-`tests/load/` holds the k6 profiles (campaign reference: TESTPLAN 4.7), dev-host tooling on the same footing as the E2E and mutation layers: not vendored, not in CI. `portal-read.js` has each VU sign in as its own operator and poll the pages an operator sits on; `portal-write.js` drives the write path and refuses to run without an explicit throwaway-stack opt-in, because a load test must never mutate real rows. k6 runs from a container sharing the web server's network namespace. Commands, thresholds and the recorded baseline live **only** in `tests/load/README.md`; this page deliberately repeats none of those numbers. Run the probes if the volume behaviour of the list pages is ever in question, not on every change.
+`tests/load/` holds the k6 profiles (campaign reference: TESTPLAN 4.7), dev-host tooling on the same footing as the E2E and mutation layers: not vendored, not in CI. `portal-read.js` has each VU sign in as its own operator and poll the pages an operator sits on; `portal-write.js` drives the write path and refuses to run without an explicit throwaway-stack opt-in, because a load test must never mutate real rows. k6 runs from a container sharing the web server's network namespace. Profiles, required inputs and pass thresholds live **only** in `tests/load/README.md`; this page deliberately repeats none of those numbers. Run the probes if the volume behaviour of the list pages is ever in question, not on every change.
 
 ## Hook Scan
 

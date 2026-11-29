@@ -36,24 +36,25 @@ Die Phase (Spalte in VM-Liste und VM-Übersicht, Abzeichen im VM-Editor) wird be
 - **succeeded:** alle für den Modus erforderlichen Schritte sind erfolgreich abgeschlossen.
 - **partial:** mindestens ein Ziel war erfolgreich und mindestens eines nicht; die Einzelergebnisse sind maßgeblich.
 - **failed:** der Auftrag konnte seinen erforderlichen Umfang nicht erfolgreich abschließen.
+- **outcome_unknown:** (Anzeige „Ausgang unbekannt“) der Auftrag ist beendet, ohne dass bekannt ist, was der Lauf auf dem Ansible-Host bewirkt hat, etwa nach ausgebliebenem Herzschlag oder abgerissener SSH-Verbindung. Vor einer Wiederholung die VMs am Host prüfen (siehe [Störungsdiagnose](operations/troubleshooting.md)).
 
 ## MECM und Provenienz
 
 - **Collection:** MECM-Sammlung. VirtuSphere verwendet unter anderem Missions-, Betriebssystem- und Paket-Collections.
 - **ResourceID:** MECM-interne numerische Gerätekennung. Sie wird nach dem Import an das Portal zurückgemeldet.
 - **Rolloutname (Snapshot):** der Windows-Hostname, den VirtuSphere genau diesem Rollout an MECM und den PXE-Client liefert (`mecm_rollout_hostname`). Er friert mit der ersten Bindung ein und ist weder ein behaupteter Live-Name von Windows noch ein Rücklesewert aus MECM.
-- **Rolloutrevision:** monotoner Zähler je VM, den jede mutierende Rückmeldung dieses Rollouts trägt. Eine veraltete, fehlende oder zukünftige Revision wird ohne Seiteneffekt mit 409 abgewiesen.
+- **Rolloutrevision:** monotoner Zähler je VM, den jede mutierende Rückmeldung dieses Rollouts trägt. Eine veraltete oder zukünftige Revision wird ohne Seiteneffekt mit 409 abgewiesen; eine fehlende erst, sobald die VM zurückgesetzt wurde (Revision über 1) oder einen Tombstone trägt.
 - **Tombstone:** die beim Reset aufbewahrte vorherige ResourceID (`mecm_previous_id`). Sie hält die nächste Übergabe fail-closed, bis der Administrator das alte Gerät in MECM gelöscht hat; VirtuSphere löscht dort nie.
 - **Hostname-Claim:** Zeile in `deploy_vm_hostname_claims`, die einen normalisierten Rolloutnamen genau einer Nicht-Vorlagen-VM zuordnet. Eine VM darf ihren eingefrorenen und ihren neuen Namen gleichzeitig halten.
 - **owned:** eine Regel oder Collection ist durch VirtuSphere erstellt oder ausdrücklich adoptiert und darf deshalb innerhalb eines bestätigten Reconciliation-Plans verändert werden.
-- **manual:** außerhalb von VirtuSphere angelegt. Solche Regeln werden angezeigt beziehungsweise bewahrt, aber nie still übernommen oder entfernt.
+- **manual:** außerhalb von VirtuSphere angelegt. Eine Regel ohne gespeicherte Provenienz gilt immer als manuell. Solche Regeln werden angezeigt beziehungsweise bewahrt, aber nie still übernommen oder entfernt.
 - **Provenienz:** gespeicherter Nachweis aus Ziel, Typ, MECM-ID, Herkunft, Akteur und Zeitpunkt. Nur dieser Nachweis erlaubt eine automatische Entfernung eigener veralteter Regeln.
 - **Reconciliation:** Vergleich von gewünschtem Zustand, eigener Provenienz und tatsächlich vorhandenem MECM-Zustand. Das Ergebnis ist ein Plan aus Hinzufügen, Entfernen, Bewahren und Konflikten.
 
 ## Ansible-Nachweise
 
 - **Manueller Volltest:** auf Klick ausgeführter Gesamttest des gespeicherten Ansible-Zugangs: SSH, Toolchain, SFTP und – sofern konfiguriert – Portal-Rückweg samt IP-Allowlist. Er wird durch Missionsaufträge nicht erneuert.
-- **Test veraltet:** der letzte bestandene oder eingeschränkt bestandene Volltest liegt außerhalb des Gültigkeitsfensters. Das meldet keinen Defekt; der aktuelle Gesamtzustand ist unbekannt. Ein bekannter Fehlschlag bleibt dagegen rot.
+- **Veraltet (Ansible-Volltest):** der letzte bestandene oder eingeschränkt bestandene Volltest liegt außerhalb des Gültigkeitsfensters (mindestens `VIRTUSPHERE_ANSIBLE_PREFLIGHT_STALE_AFTER_DAYS` Tage, bei langem Intervall das Doppelte des Intervalls). Das meldet keinen Defekt; der aktuelle Gesamtzustand ist unbekannt. Ein bekannter Fehlschlag bleibt dagegen rot. Nach dem Bearbeiten eines Ansible-Zugangs steht „Keine Daten“, bis ein neuer Volltest vorliegt.
 - **Letzter vom Worker bearbeiteter Missionsauftrag:** jüngster terminaler, einer Mission zugeordneter Job des Ansible-Zugangs, den ein Worker mindestens einmal übernommen hat (`attempts > 0`). Er belegt nur den ausgeführten Modus und verweist auf dessen Auftragsprotokoll; missionslose Inventarjobs, laufende Aufträge und ein vor dem Start aus der Warteschlange abgebrochener Auftrag zählen nicht. Genannt werden der ausgeführte Modus und der **aktuelle** Missionsname, kein Namensschnappschuss des Laufs: nach einer Umbenennung steht dort der neue Name.
 
 ## ESXi-Identität und Diagnose
@@ -63,6 +64,6 @@ Die Phase (Spalte in VM-Liste und VM-Übersicht, Abzeichen im VM-Editor) wird be
 - **Adoption (VM):** ausdrücklich bestätigte Übernahme einer vorhandenen VM-Identität. Das Portal bietet sie nicht an; eine namensgleiche fremde VM blockiert, alte Auditzeilen dazu bleiben lesbar.
 - **Korrelations-ID:** durchgängige Kennung für eine Portal-Anfrage oder einen Auftrag. Sie verbindet Fehlermeldung, Auftragsprotokoll, Maschinenrückruf und Auditzeile.
 - **Trust-Modus `strict`:** ESXi-Zertifikat wird gegen ein CA-Bundle oder ein hinterlegtes Serverzertifikat geprüft.
-- **Trust-Modus `legacy_insecure`:** Zertifikatsprüfung ist ausdrücklich abgeschaltet. Der Modus ist für sichtbare Bestandsmigration gedacht, nicht als stiller Fallback.
+- **Trust-Modus `legacy_insecure`:** Zertifikatsprüfung ist ausdrücklich abgeschaltet (Anzeige „Ohne Zertifikatsprüfung“). Der Modus gilt für Bestandszugänge, ist für neue Zugänge vorausgewählt und im Portal gekennzeichnet; er ist kein stiller Fallback.
 
 Die Betriebswege stehen in [Go-live](operations/go-live.md), [Störungsdiagnose](operations/troubleshooting.md) und [Bereitstellungskette](operations/deploy-chain.md).

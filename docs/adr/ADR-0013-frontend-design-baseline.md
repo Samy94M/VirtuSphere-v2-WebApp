@@ -197,3 +197,11 @@ its `core.js` handler and its failure branch stay for the job id, the
 correlation id and the package report. The DHCP-dependent visibility and the
 adapter-specific button names of the 2026-09-13 amendment had no other caller
 and were removed with it.
+
+## Note (2026-11-29): names that changed since
+
+- The accent of the original decision (cyan) is indigo on slate since Etappe 16.
+- The exception list of `PortalConfirmContractTest` is `SAFE_ACTIONS`;
+  `UNCONFIRMED_BY_DESIGN` no longer exists.
+- `status.css` stays after every sheet it ties with in specificity;
+  `forced-colors.css` is the last sheet (`layout_style_registry()`).

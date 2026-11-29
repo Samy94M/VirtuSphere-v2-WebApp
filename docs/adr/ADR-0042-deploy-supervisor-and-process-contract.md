@@ -172,3 +172,7 @@ VM itself is the site acceptance (create plan, section 15.6, case 11). The
 measured cooldown and window values come from a local fault run of consecutive
 hangs, which is what the combined plan's measurement rule asks for; they are
 local process bounds, not site-dependent ones.
+
+Note (2026-11-29): the sentence in Context that a playbook keeps running on the
+Ansible host holds for the async create unit, not for a sequence step (ADR-0041,
+amendment K21).

@@ -165,3 +165,6 @@ of matching localized account names. The fully owned secret registry key is
 rebuilt from SYSTEM and Administrators ACEs, including removal of pre-existing
 explicit rules; unrelated shares remain diagnostic-only and are never
 recursively rewritten.
+
+Note (2026-11-29): the `$VsAllowSelfSignedTls` opt-in of the first decision no longer
+exists; the configured certificate thumbprint (`CertThumbprint`) replaces it.

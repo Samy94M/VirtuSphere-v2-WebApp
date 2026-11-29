@@ -29,7 +29,8 @@ Schritt steht genau einmal in einem Runbook. Diese Tabelle sagt nur, wo.
 | 7 | beide | ein echter `create`-Auftrag vor der Freigabe | [Create-Rauchtest](#create-rauchtest-vor-der-produktivfreigabe) | wie links |
 
 Schritt 0 gilt vor allen Zeilen. Die Zeilen 1 bis 2 (Docker-Host) und 3 bis 4
-(Ansible-Host) hängen nicht voneinander ab und können parallel laufen. Zeile 5
+(Ansible-Host) hängen nicht voneinander ab und können parallel laufen. Auf einem
+Linux-Host gehört Schritt 1a vor den ersten Stack-Start (Schritt 1, Punkt 3). Zeile 5
 braucht einen laufenden Stack, Zeile 6 beide Hosts. Fehlt die Ansible-Host-IP in
 der Freigabe-Liste aus Schritt 4.4 (IP-Freigaben), endet die Prüfung in Zeile 6 als Warnung mit
 genau dieser IP. Danach geht es mit MECM in Schritt 5 weiter. Ein späteres
@@ -38,11 +39,11 @@ dieser Tabelle.
 
 ## Schritt 0: Kompromittiertes Alt-Credential rotieren (einmalig, vor allem anderen)
 
-Bis zum 2026-07-13 lag im Repository eine Datei `functions.psm1` mit einem **Klartext-MySQL-Passwort** (Benutzer `testkonto`, fester Host, `SslMode=none`). Die Datei war toter WinForms-Code, von nirgends aufgerufen, und ist gelöscht.
+Bis zum 2026-07-13 lag im Repository eine Datei `functions.psm1` mit einem **Klartext-MySQL-Passwort** (festes Konto und fester Host, `SslMode=none`). Die Datei war toter WinForms-Code, von nirgends aufgerufen, und ist gelöscht.
 
 Das Passwort bleibt trotzdem kompromittiert: Die Datei stammt aus dem **Initial-Commit**, ein `git rm` entfernt sie also nicht aus der Historie, und jeder mit Repo-Zugriff kann sie weiterhin auslesen.
 
-- [ ] Existiert das Konto `testkonto` auf dem genannten MySQL-Host noch? Wenn ja: **löschen** oder Passwort rotieren.
+- [ ] Existiert das in der Datei genannte Konto auf dem dort genannten MySQL-Host noch? Wenn ja: **löschen** oder Passwort rotieren.
 - [ ] Prüfen, ob dieses Passwort anderswo wiederverwendet wurde (der Wert steht in der Git-Historie, `git log -p -- functions.psm1`).
 - [ ] Erst danach ist die Frage erledigt. Ein Repo-Rewrite (`filter-repo`) ist nur sinnvoll, wenn das Repo den Kunden je verlässt; die Rotation ist in jedem Fall Pflicht.
 
@@ -166,7 +167,7 @@ erlaubt keine Schreibzugriffe, das meldet der Systemstatus als Warnung).
 **Host-Schlüssel bestätigen.** Der Fingerabdruck des Ansible-Hosts wird im Portal unter **Zugangsdaten** in der Zeile unter dem Ansible-Zugang mit **Geprüften Host-Schlüssel bestätigen** bestätigt, nachdem er auf dem Host selbst verglichen wurde. Auf dem Ansible-Host liefert `sh virtusphere/Ansible/host-identity/virtusphere-host-identity.sh` je öffentlichem Host-Schlüssel die Zeile, die das Feld akzeptiert; sie wird kopiert, nicht abgetippt. Ablauf, Abweichung und zweite Bestätigung beschreibt [Verbindungen und Vertrauensanker](trust-flows.md#betrieb).
 
 Der Systemstatus benennt diesen Nachweis als **Volltest**. Nach dem
-Gültigkeitsfenster steht dort „Test veraltet": Das ist kein gemeldeter Fehler,
+Gültigkeitsfenster steht dort „Veraltet“: Das ist kein gemeldeter Fehler,
 sondern fehlender aktueller Gesamtnachweis. Der letzte vom Worker bearbeitete
 Missionsauftrag steht mit Ausgang, Zeit und direktem Jobprotokoll getrennt
 daneben und erneuert den Volltest nicht, weil sein Modus nur einen Teil der
@@ -261,8 +262,8 @@ Namenspräfix.
    einem Produktionshost ist der Weg in Schritt 4.1 trotzdem der bessere, weil das
    Passwort dort gar nicht erst in eine Datei kommt.
 
-3. Stack starten und **alle fünf** Container prüfen, besonders den
-   `maintenance-worker`:
+3. Auf einem Linux-Host zuerst Schritt 1a ausführen. Dann den Stack starten und
+   **alle fünf** Container prüfen, besonders den `maintenance-worker`:
 
    ```bash
    docker compose up -d
@@ -385,7 +386,9 @@ Backup) und optional seinen SHA-256-Fingerabdruck als
 (`docs/operations/backup.md`, Abschnitt „Verschlüsselung“).
 
 Restore-Probe (`sudo sh scripts/restore_test.sh`) mindestens einmal ausführen,
-bevor produktive Daten entstehen.
+bevor produktive Daten entstehen. Ist das Backup verschlüsselt, läuft die Probe auf
+einem Rechner mit dem privaten Schlüssel (`VIRTUSPHERE_BACKUP_PRIVATE_KEY`,
+[Backup](backup.md)).
 
 ## Schritt 3a: DB-Anwendungskonto rotieren (bei Bedarf)
 
@@ -490,7 +493,7 @@ funktionieren ohne MECM weiter.
 
 1. **Installer auf dem MECM-Server** ausführen:
    `Powershell-MECM/install-VirtuSphere-MECM.ps1`. Er schreibt die Registry
-   `HKLM:\SOFTWARE\VirtuSphere\MECM` (Vererbung aus, Lesezugriff nur SYSTEM und
+   `HKLM:\SOFTWARE\VirtuSphere\MECM` (Vererbung aus, Vollzugriff nur SYSTEM und
    Administratoren), legt Ordner an, kopiert die Skripte und registriert die vier
    selbstheilenden Aufgaben (Devices Sync, Packages Sync, Package Import, Site
    Health; alle SYSTEM, je zwei Trigger (AtStartup und stündliche Wiederholung), `MultipleInstances IgnoreNew`,
@@ -543,9 +546,14 @@ funktionieren ohne MECM weiter.
 1. **Autoimporter + Packages-Sync live** beobachten: `config.json`-Ordner
    (`D:\VirtuSphere\Packages\files`) → Katalog füllt sich in `deploy_packages`.
    Wildcard-Fix und `WhetherOrNotUserLoggedOn` werden hier erstmals real getestet.
+   Eine neue Application entsteht nur für eine `version` aus Zahlen und Punkten, die
+   höher ist als jede vorhandene desselben Produkts. Geänderte Dateien bei gleicher
+   `version` ändern nichts in MECM; der Systemstatus meldet „Dateien geändert, Version
+   nicht angehoben“.
 2. **Schutzschwelle** gegen die reale Kataloggröße prüfen (Default 30 %, Portal →
    Einstellungen → Paket-Sync-Schutzschwelle) und bei Bedarf anpassen.
-3. **Retire statt Löschen** einmal bewusst provozieren (Versionswechsel) und
+3. **Retire statt Löschen** einmal bewusst provozieren (`version` in der
+   `config.json` anheben) und
    prüfen, dass VM-Zuweisungen erhalten bleiben und nicht umgehängt werden, der
    VM-Editor „Update verfügbar“ zeigt, Vorlagen-VMs der neuen Version gefolgt
    sind und das Log „Zurückgezogene Paketversion weiter zugewiesen“ enthält.

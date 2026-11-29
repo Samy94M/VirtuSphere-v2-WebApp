@@ -6,7 +6,7 @@ return [
     'title' => 'Portgruppen',
     'confirm_delete' => 'Zurückgezogenen Katalog-Eintrag :name löschen? Existiert die Portgruppe auf ESXi noch, legt der nächste Abruf sie neu an.',
     'flash_deleted' => 'Katalog-Eintrag entfernt.',
-    'catalog_hint' => 'Die Portgruppen kommen aus dem Inventar der ESXi-Zugänge und werden hier nur angezeigt. Verschwindet eine Portgruppe, wird der Eintrag zurückgezogen, nicht gelöscht; Zuweisungen in Missionen und VMs bleiben als Name erhalten.',
+    'catalog_hint' => 'Die Portgruppen kommen aus dem Inventar der ESXi-Zugänge und werden hier nur angezeigt; zurückgezogene Einträge lassen sich löschen. Verschwindet eine Portgruppe, wird der Eintrag zurückgezogen, nicht gelöscht; Zuweisungen in Missionen und VMs bleiben als Name erhalten.',
     'link_credentials' => 'Zugangsdaten öffnen',
     'status_active' => 'Aktiv',
     'filter_label' => 'Statusfilter',

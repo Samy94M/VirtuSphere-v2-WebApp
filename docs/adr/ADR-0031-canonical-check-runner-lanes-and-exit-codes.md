@@ -143,3 +143,7 @@ lief die volle Integration-Lane auch auf unverändertem Stand. Nutzerwort
 - Die Angabe „Nightly“ bei der Integration-Lane oben und in ADR-0015 und
   ADR-0028 gilt für CI damit nicht mehr; lokal und für Release-Kandidaten
   bleibt die Lane unverändert.
+
+## Vermerk (29.11.2026)
+
+Die Lane-Listen oben sind der Stand vom 16.07.2026; maßgeblich ist `scripts/check.ps1 -List`. Der Legacy-C#-Build ist mit ADR-0035 entfallen, `windows-only` trägt heute `e2e-msedge`, und die Integration-Lane fährt `phpunit-full` mit `--fail-on-skipped` sowie Playwright.

@@ -6,7 +6,7 @@ return [
     'title' => 'Port groups',
     'confirm_delete' => 'Delete retired catalog entry :name? If the port group still exists on ESXi, the next fetch re-creates it.',
     'flash_deleted' => 'Catalog entry removed.',
-    'catalog_hint' => 'The port groups come from the inventory of the ESXi credentials and are only shown here. When a port group disappears, the entry is retired, not deleted; assignments in missions and VMs are kept as names.',
+    'catalog_hint' => 'The port groups come from the inventory of the ESXi credentials and are only shown here; retired entries can be deleted. When a port group disappears, the entry is retired, not deleted; assignments in missions and VMs are kept as names.',
     'link_credentials' => 'Open credentials',
     'status_active' => 'Active',
     'filter_label' => 'Status filter',

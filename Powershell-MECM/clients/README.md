@@ -96,7 +96,8 @@ genau der Name, unter dem MECM das Gerät importiert hat. Haben Import und Task
 Sequence ihn bereits angewandt, endet die Phase ohne Rename-Reboot.
 
 Die Client-Phasen authentifizieren sich über ihre bereits bekannte MAC; sie senden
-keinen Rückkanal-Token (der Token gilt nur für die Server-Heartbeats).
+keinen Report-Token (der Token gilt nur für die Meldungen der Server-Aufgaben:
+`reportRun`, `reportDeviceCauses` und `reportUnownedMemberships`).
 
 Alle URLs — einschließlich des ACK — laufen durch `Get-VsApiUrl`. `Scheme`
 ist Pflichtwert (`http` oder `https`), kein im Client eingebauter Default.

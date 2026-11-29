@@ -322,3 +322,5 @@ Decided (user, "C1 Präfix"):
 - **The operator is told what the portal cannot see.** The paused card warns, before the single pull, that one more failed attempt can lock the account (ESXi default: 15 minutes after 5 failed attempts), and states that the host counts the failed attempts of every client of that account. Both sentences come from `credential_esxi_lockout_notes()`; the warning follows the permission of the button it is about.
 
 Not measured, because it needs a real host: the wording for an account that is already locked, the fault of a sign-in in lockdown mode, and whether a successful sign-in resets the counter.
+
+Note (2026-11-29): the setting named `esxi_inventory_ansible_credential_id` above is `esxi_inventory_ansible_credential`, and the token API with its VLAN calls is removed (ADR-0035).
