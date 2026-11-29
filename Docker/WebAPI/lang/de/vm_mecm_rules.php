@@ -20,8 +20,8 @@ return [
     'confirm_adopt' => 'Mitgliedschaft in :name übernehmen? VirtuSphere verwaltet sie danach und entfernt sie, sobald sie im Portal nicht mehr gewünscht ist.',
     'confirm_adopt_remove' => 'Übernehmen und aus :name entfernen? Der nächste Sync entfernt die VM aus :name; installierte Software bleibt.',
     'flash_adopted' => 'Mitgliedschaft in :name übernommen. VirtuSphere verwaltet sie jetzt.',
-    'flash_adopted_remove' => 'Mitgliedschaft in :name übernommen und für die Übertragung an MECM vorgemerkt. Der nächste Sync entfernt die VM aus :name (keine Deinstallation).',
-    'err_not_observed' => 'Diese Mitgliedschaft ist nicht mehr als nicht verwaltet bekannt. Die Seite zeigt den aktuellen Stand.',
+    'flash_adopted_remove' => 'Mitgliedschaft in :name übernommen. Der nächste Sync entfernt die VM aus :name (keine Deinstallation).',
+    'err_not_observed' => 'Diese Mitgliedschaft steht nicht mehr in der Liste der nicht verwalteten Mitgliedschaften. Die Seite zeigt den aktuellen Stand.',
     'err_already_owned' => 'VirtuSphere verwaltet diese Mitgliedschaft bereits.',
     'err_template' => 'Vorlagen haben keine Mitgliedschaften in MECM.',
 ];

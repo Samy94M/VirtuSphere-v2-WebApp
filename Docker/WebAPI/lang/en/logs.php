@@ -41,7 +41,7 @@ return [
     'th_ip' => 'IP',
     'th_message' => 'Message',
     'retention_note' => 'Entries in this section are kept for :days days and are deleted automatically afterwards.',
-    'export_truncated_note' => 'The CSV export contains the first :limit of :total matches. Narrow the filter to obtain the remaining rows.',
+    'export_truncated_note' => 'The CSV export contains the newest :limit of :total matches. Narrow the filter to obtain the remaining rows.',
     'empty_filtered' => 'No logs match the current filter.',
     'empty' => 'No logs found.',
     // A rejected filter was never run. "Nothing found" would report a result

@@ -163,3 +163,9 @@ The cap is a diagnostic limit, not an authorization boundary. `users.manage`
 already decided that this reader may see every one of those rows; the cap exists
 so one click cannot hold a PHP worker and a MySQL cursor open over an unbounded
 result set.
+
+## Note (2026-11-29)
+
+- `LogRetentionTest` pins the five security categories (auth, users, credentials,
+  directory, machine_api).
+- `audit_event()` has no `audit()` alias any more.

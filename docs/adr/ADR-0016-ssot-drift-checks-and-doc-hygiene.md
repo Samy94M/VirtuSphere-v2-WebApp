@@ -28,3 +28,5 @@ Keep PHPStan/Psalm and a CI pipeline out of scope, consistent with ADR-0015; the
 ## Consequences
 
 SSoT drift is caught at the mirror before it reaches runtime, and the "fix at the SSoT, not the mirror" rule is now enforceable rather than aspirational. Doc regrowth is bounded. The checks are mechanical string/line comparisons, not semantic analysis: they assume the documented literal shapes (single-quoted const values, `FROM php:X.Y-fpm`, `ENUM(...)` on one line) and must be updated if those shapes change. Re-evaluate promoting these to a CI job at the E3 milestone alongside the ADR-0015 static-analysis decision.
+
+Note (2026-11-29): PHPStan (ADR-0015) and a CI workflow that runs the canonical runner (ADR-0031) exist; the exclusion above applied to the original package only.

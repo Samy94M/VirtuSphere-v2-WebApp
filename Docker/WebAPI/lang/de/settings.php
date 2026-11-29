@@ -229,7 +229,7 @@ return [
     'https_upload_hint' => 'Entweder eine PFX/PKCS#12-Datei (Export der Windows-Domänen-CA, Passwort unten) oder ein PEM-Paar aus Zertifikat- und Schlüsseldatei. Der FQDN des Portals muss als SAN im Zertifikat stehen. Der private Schlüssel wird nur abgelegt, nie angezeigt.',
     'https_cert_label' => 'Zertifikat (PFX oder PEM)',
     'https_key_label' => 'Privater Schlüssel (nur bei PEM)',
-    'https_password_label' => 'PFX-Passwort (falls gesetzt)',
+    'https_password_label' => 'Passwort (PFX oder verschlüsselter Schlüssel, falls gesetzt)',
     'https_upload_button' => 'Zertifikat installieren',
     'https_confirm_overwrite' => 'Vorhandenes Zertifikat überschreiben? Der Fingerabdruck ändert sich. Aktualisieren Sie angeheftete MECM-Server und Client-Bundles, sonst können sie keine Verbindung mehr herstellen.',
     'https_uploaded' => 'Zertifikat installiert. Ein aktivierter HTTPS-Listener übernimmt es innerhalb weniger Sekunden.',

@@ -125,7 +125,9 @@ Erwartet:
 - Alle Dienste laufen und sind `healthy`; `migrate.php --check` endet mit `check: ok`.
 - Freier Platz für die neuen Images (das Bundle nennt die Größe; großzügig das
   Doppelte einplanen).
-- `--show` zeigt einen Backup-Zeitplan. Fehlt er, läuft kein automatisches
+- `--show` zeigt einen Backup-Zeitplan. Es liest nur `/etc/cron.d`; fehlt er dort,
+  einen systemd-Timer (`systemctl list-timers virtusphere-backup.timer`) und
+  `sudo crontab -l` prüfen. Läuft auch dort keiner, gibt es kein automatisches
   Backup: nach dem Update einrichten ([Backup](backup.md), „Zeitplan einrichten“).
 - Die `find`-Zeile gibt nichts aus. Nennt sie Ordner, gehören diese nicht dem
   Betriebskonto, und Git oder das Entpacken würden dort scheitern. Nur diese
@@ -246,6 +248,10 @@ Den Zeitstempel notieren; er ist der Rückweg. Die Zeile `Restore-Drill Nachweis
 heißt, dass Systemstatus und Backup-Karte diesen Drill zeigen; einen eigenen
 Nachweis-Aufruf gibt es nicht mehr.
 
+Das Portal bleibt bis zum Stopp in Schritt 3.5 offen. Was dort nach diesem Backup
+gespeichert wird, fehlt nach einem Restore; die Benutzer vorher bitten, nichts mehr
+zu bearbeiten.
+
 Der Drill läuft im Vordergrund der SSH-Sitzung. Sein Wegwerf-Netz hat ein festes
 Subnetz, und vorher prüft er, dass es keine Route und keine bestehende
 Verbindung des Hosts überdeckt, also auch nicht die eigene SSH-Sitzung
@@ -260,7 +266,9 @@ Für jeden laufenden Container wird das Image, auf dem er gerade läuft, unter e
 zusätzlichen Namen gesichert und in einer Liste festgehalten. Der Block nimmt das
 Image des Containers, nicht den Namen. Er ist deshalb wiederholbar, auch nach dem
 Laden der neuen Images, solange die Container noch nicht neu erzeugt sind (also bis
-vor Schritt 3.7); danach würde er die neuen Images als „vorher“ eintragen. `-a`
+vor Schritt 3.7); danach würde er die neuen Images als „vorher“ eintragen. Nach dem
+Quellwechsel in Schritt 3.5 nennt `HEAD` schon den neuen Commit: dann die `ALT`-Zeile
+durch `ALT=<alter commit>` ersetzen. `-a`
 erfasst auch die in Schritt 3.5 gestoppten Container:
 
 ```bash
@@ -306,7 +314,8 @@ Erst die Worker stoppen, dann den Code tauschen. Der Webserver bleibt bis nach
 der Migration aus, damit niemand das Portal mit halb neuem Stand benutzt.
 
 Vorher die Prüfung aus Schritt 3.1 wiederholen: Im Portal unter **Systemstatus >
-Bereitstellungsdienst** steht die Auftragsannahme auf „pausiert“, und kein Auftrag
+Bereitstellungsdienst** steht die Auftragsannahme auf „Nimmt keine Aufträge an“
+(nicht „Pausiert nach dem aktuellen Auftrag“), und kein Auftrag
 ist mehr laufend oder abbrechend. Läuft noch einer, den Stopp nicht ausführen. Ein Stopp
 beendet einen laufenden Auftrag nicht: der Worker führt ihn weiter, und erst nach
 der Frist von 600 Sekunden (`stop_grace_period` in `docker-compose.yml`) beendet
@@ -555,7 +564,7 @@ Systemstatus, auf der Seite Zugangsdaten und in Schritt 0. Wiederkehrende Beispi
 
 | Hinweis | Was zu tun ist |
 |---|---|
-| Ansible-Zugang „Vorläufig angeheftet, bitte bestätigen“ | Host-Schlüssel am Ansible-Host messen und bestätigen, siehe [Verbindungen und Vertrauensanker](trust-flows.md), Abschnitt „Betrieb“ |
+| Ansible-Zugang „Vorläufig angeheftet, Bestätigung offen“ | Host-Schlüssel am Ansible-Host messen und bestätigen, siehe [Verbindungen und Vertrauensanker](trust-flows.md), Abschnitt „Betrieb“ |
 | „Einträge ohne Rolle“ bei den IP-Freigaben | jedem Eintrag seine Rolle geben ([Go-Live](go-live.md), Schritt 4.4) |
 | „Backups unverschlüsselt“ | optional ein Zertifikat hinterlegen ([Backup](backup.md), „Verschlüsselung“) |
 | Ansible-Zugangstest meldet fehlenden Aufräum-Timer | Timer installieren wie in Schritt 4 |

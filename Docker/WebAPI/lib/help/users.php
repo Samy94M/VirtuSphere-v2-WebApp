@@ -75,6 +75,7 @@ $passwordMinLength = password_policy_min_length(db());
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3', ['minutes' => VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES])); ?></p>
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3_b')); ?></p>
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3_c')); ?></p>
+                    <p><?php echo h(__t('help_users.usersmgmt_safety_3_d', ['minutes' => VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES])); ?></p>
                 </li>
                 <li><?php echo h(__t('help_users.usersmgmt_safety_4')); ?></li>
             </ul>

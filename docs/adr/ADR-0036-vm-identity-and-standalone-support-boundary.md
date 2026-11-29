@@ -135,4 +135,6 @@ and the inventory refresh. Unbound legacy VMs are not taken over. `adopt_vm`,
 POST of the old action changes nothing. The audit event `vm.identity_adopted`
 stays registered and labelled as a historical event so that old rows remain
 readable. The consequence above about "explicit adoption" no longer applies:
-an unbound portal VM is bound only by its own create.
+an unbound portal VM is bound only by its own create. The adoption Playwright
+scenario named under Verification became "identity conflict: links instead of
+adoption" in `tests/e2e/specs/deploy-actions.spec.js`.

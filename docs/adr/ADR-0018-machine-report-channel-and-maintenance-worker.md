@@ -425,3 +425,10 @@ and thresholds of this ADR do not change; only their words, icons and ranks do.
   "warning" and below "critical", so a limited site outranks a delayed sync in
   every worst-of roll-up. `virtusphere_heartbeat_state_rank()` itself stays
   token-only.
+
+## Note (2026-11-29): names that changed since
+
+- The report token is stored as `machine_report_token_hash` (SHA-256); a setting
+  `machine_report_token` does not exist.
+- `deploy_worker_assert_not_cancelled()` no longer exists. Cancellation at step
+  boundaries is owned by ADR-0033.

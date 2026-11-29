@@ -79,3 +79,8 @@ panel modules. `VIRTUSPHERE_VM_EDIT_MODULES` closes that family in both
 directions, and portal scanners consume the registry or the complete owner glob.
 Every resulting PHP file is below the budget; a later owner may not hide by
 being added next to the facade without joining the registry.
+
+## Note (2026-11-29)
+
+Tab order and authorization of the help page are owned by the panel registry
+`VIRTUSPHERE_HELP_PANELS` in `lib/help_page.php`; `portal/help.php` only renders it.

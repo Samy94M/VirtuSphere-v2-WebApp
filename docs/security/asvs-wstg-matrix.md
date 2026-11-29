@@ -1,6 +1,6 @@
 # Security-Testmatrix: OWASP ASVS 5.0 Level 2 + WSTG
 
-Version 2 (2026-08-09, Härtungskampagne Etappen 9–10). Diese Matrix ist der versionierte
+Version 2 (2026-08-09, Härtungskampagne Etappen 9–10; seitdem fortgeschrieben, zuletzt mit SEC1 bis SEC3). Diese Matrix ist der versionierte
 Vertrag, WELCHE Sicherheitszusagen das Projekt prüft, WO der Beweis liegt und
 was offen ist. Sie behauptet nichts, wofür kein Test, Gate oder dokumentierter
 manueller Schritt existiert. Statuswerte: **automatisiert** (läuft in einer

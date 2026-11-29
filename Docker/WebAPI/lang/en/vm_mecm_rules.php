@@ -20,7 +20,7 @@ return [
     'confirm_adopt' => 'Adopt the membership in :name? VirtuSphere then manages it and removes it as soon as the portal no longer wants it.',
     'confirm_adopt_remove' => 'Adopt and remove from :name? The next sync removes the VM from :name; installed software stays.',
     'flash_adopted' => 'Membership in :name adopted. VirtuSphere manages it now.',
-    'flash_adopted_remove' => 'Membership in :name adopted and queued for the transfer to MECM. The next sync removes the VM from :name (no uninstall).',
+    'flash_adopted_remove' => 'Membership in :name adopted. The next sync removes the VM from :name (no uninstall).',
     'err_not_observed' => 'This membership is no longer known as unmanaged. The page shows the current state.',
     'err_already_owned' => 'VirtuSphere already manages this membership.',
     'err_template' => 'Templates have no memberships in MECM.',

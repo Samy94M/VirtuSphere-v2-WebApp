@@ -71,7 +71,8 @@ Bei überfälligen Prüfungen Intervall, Dienstzustand und Auftragsannahme prüf
 Bei Fehlern die benannte Komponente beheben. Nach einer Unterbrechung oder bei
 ungültiger Zuordnung kann **Volltest jetzt starten** aktuellen Nachweis erzeugen.
 Missionsaufträge erneuern diesen Volltest nicht. Das Gültigkeitsfenster der
-Ampel bleibt unabhängig vom Intervall; eine ausgeschaltete Automatik
+Ampel ist mindestens `VIRTUSPHERE_ANSIBLE_PREFLIGHT_STALE_AFTER_DAYS` Tage und
+mindestens das Doppelte des Intervalls; eine ausgeschaltete Automatik
 konserviert kein grünes Ergebnis.
 
 ## Aktualisierung einer Installation

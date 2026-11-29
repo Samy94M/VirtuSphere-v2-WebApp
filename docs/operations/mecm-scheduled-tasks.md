@@ -86,6 +86,8 @@ flowchart TD
 
 Die Ursache je VM ist ein eigener Anzeigekanal neben dem Laufbericht. Gepaart wird am Abschnitt einer VM: Ursachen, die nur eine Collection betreffen (Ordner, Task-Sequence-Collections, Collection-Aktualisierung), gehen nicht in den Bericht. Ein Lauf, der vor dem Ende abbricht, meldet nur die schon gesammelten Ursachen mit complete=false; ohne Ursache sendet er nichts. Den gesendeten Stand merkt sich das Skript erst, wenn das Portal mit `success` und derselben Lauf-ID quittiert.
 
+Ein zweiter Anzeigekanal, `reportUnownedMemberships`, folgt nach der Ursachenmeldung: Er meldet je VM mit vollständig gelesener Mitgliedschaft die Direktregeln ohne Provenienz, die das Portal im VM-Editor unter „Nicht verwaltete Mitgliedschaften in MECM“ zeigt. Er nutzt Token und IP-Freigabe wie `reportRun`, ändert weder Laufergebnis noch Journal und ruht nach 400, 404 oder 413 ebenfalls 15 Minuten.
+
 ## Packages Sync
 
 Meldet dem Portal den MECM-Katalog: Jede Device Collection im Ordner `VirtuSphere_Applications` ist ein Paket, jede Task Sequence ein Betriebssystem. Gesendet wird nur bei Änderung oder spätestens stündlich. Das Portal zieht fehlende Einträge zurück, löscht sie aber nicht; der Wartungsdienst entfernt zurückgezogene Pakete erst nach `VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS` Tagen und nur, wenn keine VM sie mehr nutzt und ihre Zuweisungen nie umgehängt wurden; ein Paket, dessen Zuweisungen einmal automatisch auf eine höhere Version umgehängt wurden (etwa bei Vorlagen-VMs), bleibt dauerhaft stehen. Echte VMs hängt das Portal nie selbst um. Wie das Portal die Lieferung annimmt, zeigt der [Paketkatalog](machine-api-flows.md#paketkatalog) der Maschinen-API.
@@ -113,7 +115,7 @@ flowchart TD
 
 ## Package Import (Autoimporter)
 
-Macht aus den Paketordnern unter `files` mit ihrer `config.json` MECM-Applications samt Deployment Type, mit `generateOwnDeviceColletion` auch Collection und Deployments. Die Verteilung an die DPs übernimmt MECM: Der Autoimporter fordert sie je neuer Version höchstens einmal an und zeigt den Stand nur an (AV2); geänderte Dateien ohne höhere `version` ändern nichts in MECM (AV-R01). Voll gescannt wird nur, wenn sich Dateien unter `files` oder `Package_Vorlage` geändert haben. Offene Punkte halten den Dateistand nicht mehr zurück (AR1): Jedes Paket mit offenen Punkten steht mit seinen Ursachen in einer Wiederholliste und wird allein erneut bearbeitet, wenn sein Termin fällig ist. Vorübergehende Ursachen wiederholt der Autoimporter nach dem Takt, danach mit doppeltem Abstand bis höchstens eine Stunde; was nur eine Änderung in MECM behebt (fehlende oder mehrdeutige `DeployTo`-Collection, Definitionsdrift), gleich nach einer Stunde; was nur eine Dateiänderung behebt (ungültige `config.json`, `DeployTo` auf die eigene Collection), gar nicht, denn die Dateiänderung löst ohnehin einen Vollscan aus. Jeder Lauf meldet alle offenen Punkte der Liste, auch ein ruhiger. Die Liste lebt im Prozess; nach einem Neustart scannt der erste Lauf voll. Die Prüfsumme liest nur neue oder geänderte Dateien (AL1): Der laufende Prozess merkt sich den Hash je Datei unter Pfad, Größe, Änderungszeit und NTFS-ChangeTime, die auch eine zurückgesetzte Änderungszeit verrät. Dateien, die in den letzten zwei Minuten geschrieben wurden, werden nie gemerkt, jeder Eintrag verfällt nach 12 bis 24 Stunden, und der erste Lauf nach einem Neustart der Aufgabe hasht alles. Die Paketprüfsummen des Scans nutzen denselben Speicher; eine gerade geschriebene Datei liest ein Lauf trotzdem nur einmal, weil er ihren Hash bis zum Laufende behält.
+Macht aus den Paketordnern unter `files` mit ihrer `config.json` MECM-Applications samt Deployment Type, mit `generateOwnDeviceColletion` auch Collection und Deployments. Die Verteilung an die DPs übernimmt MECM: Der Autoimporter fordert sie je neuer Version höchstens einmal an und zeigt den Stand nur an (AV2); geänderte Dateien ohne höhere `version` ändern nichts in MECM (AV-R01). Eine neue Application entsteht nur für eine `version` aus Zahlen und Punkten, die echt höher ist als jede vorhandene Version desselben Produkts (AV-R02, AV-R03); sonst bleibt das Paket mit `package_version_invalid` oder `package_version_not_higher` stehen, ohne Änderung in MECM. Voll gescannt wird nur, wenn sich Dateien unter `files` oder `Package_Vorlage` geändert haben. Offene Punkte halten den Dateistand nicht mehr zurück (AR1): Jedes Paket mit offenen Punkten steht mit seinen Ursachen in einer Wiederholliste und wird allein erneut bearbeitet, wenn sein Termin fällig ist. Vorübergehende Ursachen wiederholt der Autoimporter nach dem Takt, danach mit doppeltem Abstand bis höchstens eine Stunde; was nur eine Änderung in MECM behebt (fehlende oder mehrdeutige `DeployTo`-Collection, Definitionsdrift), gleich nach einer Stunde; was nur eine Dateiänderung behebt (ungültige `config.json`, `DeployTo` auf die eigene Collection, doppelter Quellordner, `version` nicht angehoben, nicht höher oder ungültig), gar nicht, denn die Dateiänderung löst ohnehin einen Vollscan aus. Ein unlesbarer Paketordner (gesperrte oder halb kopierte Datei) wird wie eine vorübergehende Ursache wiederholt und ist erst ab dem dritten Versuch in Folge ein offener Punkt (`package_source_unreadable`). Beschreiben zwei Ordner dasselbe Paket (Groß-/Kleinschreibung zählt nicht), bearbeitet der Autoimporter keinen von beiden, bis nur einer bleibt (`package_source_duplicate`). Jeder Lauf meldet alle offenen Punkte der Liste, auch ein ruhiger. Die Liste lebt im Prozess; nach einem Neustart scannt der erste Lauf voll. Die Prüfsumme liest nur neue oder geänderte Dateien (AL1): Der laufende Prozess merkt sich den Hash je Datei unter Pfad, Größe, Änderungszeit und NTFS-ChangeTime, die auch eine zurückgesetzte Änderungszeit verrät. Dateien, die in den letzten zwei Minuten geschrieben wurden, werden nie gemerkt, jeder Eintrag verfällt nach 12 bis 24 Stunden, und der erste Lauf nach einem Neustart der Aufgabe hasht alles. Die Paketprüfsummen des Scans nutzen denselben Speicher; eine gerade geschriebene Datei liest ein Lauf trotzdem nur einmal, weil er ihren Hash bis zum Laufende behält.
 
 ```mermaid
 flowchart TD
@@ -129,14 +131,16 @@ flowchart TD
   C -->|ja| B{"Ordner files vorhanden?"}
   B -->|nein| B1["Warnung source_missing, Dateistand nicht merken"] --> R
   B -->|ja| RC["Alle config.json lesen (ungültige sind offene Punkte package_config_invalid bis zur nächsten Dateiänderung: ProjectName und version nichtleer ohne Randleerraum und Wildcards, version ohne Bindestrich und Leerraum, ErrorAction Stop oder Continue, bekannter InstallationBehaviorType, DeployTo eine Zeichenkette ohne Randleerraum und Wildcards), je Produkt die höchste Version bestimmen. Bei geänderten Dateien jedes Paket bearbeiten, sonst nur die fälligen der Wiederholliste"]
-  RC --> T
+  RC --> AM
   subgraph JP["Je bearbeitetem Paketordner, mit eigenem Fehlerrahmen"]
-    T["Vorlage (install.ps1, Reporter) ins Paket kopieren, wenn sie abweicht; eine Altvorlage ohne reporting-Ordner gleicht bis zum Cutover nur install.ps1 ab"]
-    T -.->|nicht kopierbar| T1["Paket übersprungen, offener Punkt package_template_failed"]
-    T --> AM{"Applicationname eindeutig?"}
+    AM{"Applicationname eindeutig?"}
     AM -->|nein, mehrere| AM1["Paket übersprungen, keine Definition und kein Content verändert, offener Punkt package_definition_drift"]
     AM -->|ja| A{"Application Name-Version vorhanden?"}
-    A -->|nein| A1["Application (Marker) und Deployment Type anlegen: install.ps1, Erkennung per Registry-Schlüssel der Version"] --> DT
+    A -->|nein| NV{"version nur Zahlen und Punkte (ohne führende Null) und echt höher als jede vorhandene Version des Produkts in MECM?"}
+    NV -->|nein| NV1["Paket übersprungen, nichts angelegt, offener Punkt package_version_invalid oder package_version_not_higher; behoben nur durch eine höhere version"]
+    NV -->|ja| T["Nur bei der Neuanlage: Vorlage (install.ps1, Reporter) ins Paket kopieren, wenn sie abweicht; eine Altvorlage ohne reporting-Ordner gleicht bis zum Cutover nur install.ps1 ab. Bestehende Versionen behalten ihre Vorlage"]
+    T -.->|nicht kopierbar| T1["Paket übersprungen, offener Punkt package_template_failed"]
+    T --> A1["Application (Marker) und Deployment Type anlegen: install.ps1, Erkennung per Registry-Schlüssel der Version"] --> DT
     A1 -.->|Deployment Type scheitert| A2["Application wieder entfernen; das Paket endet mit package_scan_failed"]
     A -->|ja| DT{"Genau ein Deployment Type, Application eindeutig lesbar?"}
     DT -->|nein| DT1["Paket übersprungen, offener Punkt package_definition_drift oder package_content_unknown"]
@@ -144,9 +148,11 @@ flowchart TD
     CI -->|nein| CI1["Kein Contentauftrag in diesem Lauf, offener Punkt package_content_unknown; Collection und Deployments laufen weiter"] --> TR
     CI -->|ja| FA{"Gespeicherter Auftrag nennt eine andere Identität (Application neu angelegt), und sie hat weder VirtuSphere-Marker noch liegt sie in VirtuSphere_Applications?"}
     FA -->|ja, fremd| FA1["Paket übersprungen: kein Content, kein Deployment, offener Punkt package_definition_drift"]
-    FA -->|nein| CR{"Neues Dateimanifest, oder noch kein von MECM angenommener Auftrag?"}
-    CR -->|ja| CR1["Höchstens ein Auftrag je Manifest: Erstverteilung an die DP-Gruppe oder neue Contentversion; nicht angenommen oder keine DP-Gruppe konfiguriert: offener Punkt package_content_request_failed; DP-Gruppe ohne Verteilungspunkt: offener Punkt package_content_group_empty"] --> TR
-    CR -->|nein| TR["Verteilstand nur lesen: Fehler oder laufende Kopie auf DPs ist ein Hinweis, kein offener Punkt; DPs sperren nichts"]
+    FA -->|nein| FZ{"Dateien oder config.json anders als beim angenommenen Auftrag, version gleich?"}
+    FZ -->|ja| FZ1["Paket eingefroren: kein Content, keine Collection, kein Deployment, keine Bereinigung, offener Punkt package_version_not_raised; behoben durch eine höhere version oder die Rücknahme der Änderung"]
+    FZ -->|nein| CR{"Schon ein von MECM angenommener Auftrag?"}
+    CR -->|nein| CR1["Genau eine Erstverteilung an die DP-Gruppe anfordern; nicht angenommen oder keine DP-Gruppe konfiguriert: offener Punkt package_content_request_failed; DP-Gruppe ohne Verteilungspunkt: offener Punkt package_content_group_empty"] --> TR
+    CR -->|ja| TR["Verteilstand nur lesen: Fehler oder laufende Kopie auf DPs ist ein Hinweis, kein offener Punkt; DPs sperren nichts"]
     TR --> CO["Nur mit generateOwnDeviceColletion: Collection Name-Version und Deployment „Erforderlich“ anlegen; Fehlendes nachziehen. Ohne das Feld entsteht keine Collection, und das Paket fehlt im Portalkatalog, weil der Packages Sync nur Collections liest"]
     CO --> DD{"DeployTo gesetzt? Exakt in MECM prüfen (Device- oder User-Collection)"}
     DD -->|eigene Collection| DD1["Kein Deployment „Verfügbar“, offener Punkt package_deployto_invalid, keine Wiederholung bis zur Dateiänderung"]

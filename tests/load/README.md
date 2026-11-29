@@ -34,7 +34,8 @@ one accepted sample; it has no percentile latency threshold.
 
 ## Required read-profile inputs
 
-`portal-read.js` deliberately has no credential or target fallback. Provide the
+`portal-read.js` deliberately has no credential or target fallback; only `BASE`
+defaults to `http://localhost:8080/portal`, so always set it. Provide the
 following through an environment file kept outside the artifact directory:
 
 | Variable | Contract |

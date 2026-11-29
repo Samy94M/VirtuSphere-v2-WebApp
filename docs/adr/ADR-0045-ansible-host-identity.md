@@ -1,6 +1,6 @@
 # ADR-0045: SSH und SFTP prüfen die Hostidentität vor jeder Anmeldung
 
-Status: Zur Umsetzung beschlossen (AB-E1, AB-E1a); technische Abnahme von K1 ausstehend.
+Status: Angenommen und umgesetzt (AB-E1, AB-E1a); extern offen ist die Abnahme auf einem Testhost (LP-09).
 
 ## Kontext
 

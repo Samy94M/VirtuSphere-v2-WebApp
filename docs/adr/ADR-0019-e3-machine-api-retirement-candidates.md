@@ -252,3 +252,9 @@ Consequences:
   (`vm_disk_stored_name()`), and an import of an older export does the same.
 - `MachineApiWireTest` pins the key set per entry and the values for the
   legacy default, an auto name and an own name.
+
+## Note (2026-11-29)
+
+- The client script is `client_getInfos.ps1`; `client_getinfo.ps1` above means it.
+- `getDeviceInfos` also carries `device_generation` and `acceptance_generation`
+  since ADR-0044.

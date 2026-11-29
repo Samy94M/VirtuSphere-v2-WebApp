@@ -6,7 +6,7 @@ Portals (`lib/crypto.php`, libsodium secretbox). Das sind genau zwei Arten:
 - die Passwörter der ESXi- und Ansible-Zugänge (`deploy_credentials.secret_ciphertext`),
 - das Passwort des Active-Directory-Suchkontos (`deploy_ad_config.bind_secret_ciphertext`).
 
-Benutzerpasswörter sind gehasht, der Rückkanal-Token ist als SHA-256 gespeichert;
+Benutzerpasswörter sind gehasht, der Report-Token ist als SHA-256 gespeichert;
 beide hängen nicht am `APP_KEY`.
 
 Das Werkzeug `lib/app_key_rotate.php` verschlüsselt beide Arten mit einem neuen
@@ -106,6 +106,8 @@ nicht.
    - Kein Backup zwischen Schritt 4 und 7: Es enthielte die neue `.env` mit
      Chiffraten unter dem alten Schlüssel und taugt nicht als Rückweg. Die Zeit
      des Backup-Timers oder Cron-Eintrags vorher prüfen.
+   - Eine vorher geöffnete Anmeldeseite wird einmal abgelehnt (Seite neu laden),
+     und der Zähler der Fehlversuche beginnt neu; beides ist kein Datenverlust.
    Prüfen, dass alle drei Container den neuen Schlüssel tragen; die drei Werte
    müssen gleich sein:
    ```sh

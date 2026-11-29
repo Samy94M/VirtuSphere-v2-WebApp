@@ -104,7 +104,7 @@ verbleibende Frist der Anfrage begrenzt; ein DC, der nach einem
 TLS-1.2-Handshake schweigt, kostet höchstens diese Frist und gilt dann als
 `timeout`. Nach einem TLS-1.3-Handshake greift diese Frist in libldap nicht:
 Ein solcher DC hält die Anfrage bis zur FPM-Grenze von 300 s (unten; im
-Release 2026.11.7 enthalten, auf Systemen mit älterem `php`-Image erst nach
+Release 2026.11.8 enthalten, auf Systemen mit älterem `php`-Image erst nach
 dem Update), ohne Wechsel zum nächsten Controller. Gemessen im QA-Netz: mit TLS 1.2 Ende nach 3,0 s bei 3 s Frist,
 mit TLS 1.3 kein Ende. Ursache: Nach dem TLS-1.3-Handshake wecken die
 Session-Tickets des Servers das Warten in libldap, danach liest libldap
@@ -128,7 +128,7 @@ Anfragen über 30 s meldet FPM mit Skriptnamen im Containerlog
 (`docker compose logs php`, Meldung „executing too slow“). Eine eigene
 Slowlog-Datei unter `logs/` gibt es nicht, weil der FPM-Master ohne
 Dateirechte-Übersteuerung und ohne ptrace läuft; deshalb enthält die Meldung
-auch keinen Backtrace. Die Grenze ist im `php`-Image des Release 2026.11.7
+auch keinen Backtrace. Die Grenze ist im `php`-Image des Release 2026.11.8
 enthalten; ein System mit älterem Image hat sie erst nach dem Update. Ein sehr langsamer Client beim Herunterladen eines großen
 Roh-Deploylogs kann sie ebenfalls erreichen; der Download bricht dann ab.
 

@@ -131,7 +131,7 @@ return [
     'cadence_esxi_one' => 'Automatic, every hour',
     'cadence_esxi_off' => 'No automatic pull (interval 0)',
     'cadence_esxi_paused' => 'Sign-in paused, no automatic pull',
-    'esxi_lockout_retry' => 'Check the username and password before you choose "Start inventory pull": one more failed attempt can lock the ESXi account (default: for 15 minutes after 5 failed attempts).',
+    'esxi_lockout_retry' => 'Check the username and password before you save the credential or choose "Start inventory pull": one more failed attempt can lock the ESXi account (default: for 15 minutes after 5 failed attempts).',
     'esxi_lockout_shared' => 'ESXi counts every failed attempt with this account, including those of other services. After a password change, check those services as well.',
     'cadence_esxi_no_ansible' => 'No automatic pull, no Ansible credential selected',
     // The pull is a deploy job: without a running deploy service it is queued and

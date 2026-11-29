@@ -2,7 +2,7 @@
 
 - [ADR-0001: Server-rendered PHP Web App](ADR-0001-server-rendered-php-web-app.md)
 - [ADR-0002: Server-side SSH and Ansible](ADR-0002-server-side-ssh-and-ansible.md)
-- [ADR-0003: Full Desktop Feature Parity](ADR-0003-full-desktop-feature-parity.md)
+- [ADR-0003: Full Desktop Feature Parity](ADR-0003-full-desktop-feature-parity.md) (superseded by ADR-0035)
 - [ADR-0004: HTTP-first LAN Deployment](ADR-0004-http-first-lan-deployment.md)
 - [ADR-0005: Local Docker Development Baseline](ADR-0005-local-docker-development-baseline.md)
 - [ADR-0006: File Size Discipline](ADR-0006-file-size-discipline.md)
@@ -42,7 +42,7 @@
 - [ADR-0040: Durable Remote Execution separates offline implementation from site acceptance](ADR-0040-durable-remote-execution-offline-and-site-acceptance.md)
 - [ADR-0041: Creating VMs is one worker-driven unit per VM, with a persisted job id](ADR-0041-worker-driven-per-vm-create.md)
 - [ADR-0042: The deploy service has two process shapes, and switching between them is a decision](ADR-0042-deploy-supervisor-and-process-contract.md)
-- [ADR-0043: MECM erhält einen eingefrorenen Rolloutnamen, nicht den ESXi-VM-Namen](ADR-0043-mecm-rollout-hostname.md)
+- [ADR-0043: MECM receives a frozen rollout hostname, not the ESXi VM name](ADR-0043-mecm-rollout-hostname.md)
 - [ADR-0044: Package-wrapper reports are fenced by VM incarnation and restore generation](ADR-0044-package-wrapper-report-identity-and-replay.md)
 - [ADR-0045: SSH und SFTP prüfen die Hostidentität vor jeder Anmeldung](ADR-0045-ansible-host-identity.md)
 - [ADR-0046: Open ESXi access files lock their Ansible credential](ADR-0046-open-esxi-access-files-lock-ansible-credential.md)

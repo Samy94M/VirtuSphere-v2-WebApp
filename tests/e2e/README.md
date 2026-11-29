@@ -20,7 +20,7 @@ npx playwright install chromium firefox webkit
 
 ```bash
 cd tests/e2e
-npm test              # headless, all specs
+npm test              # headless, all functional specs on Chromium (the visual project runs only through the lane)
 npm run test:headed   # watch it drive the browser
 npm run test:matrix   # Firefox + WebKit + installed Windows Edge
 npm run report        # open the last HTML report
@@ -29,6 +29,8 @@ npm run report        # open the last HTML report
 The `setup` project seeds the `e2e_user` account (role `user`) through the PHP container and logs in once per role, caching `storageState` under `.auth/`. Specs reuse those sessions. A portal session ends 3600 s after login, so specs import `test` from `lib/test.js` instead of `@playwright/test`: it signs both roles in again at the start of every browser project and every 20 minutes, which keeps a long `test:matrix` run off the session-expiry dialog (M1). `tests/spec-imports.test.js` enforces the import.
 
 ## What it covers
+
+The complete spec list is `specs/`, the page matrix is `lib/pages.js`. Three entry points:
 
 - `specs/auth.setup.js` — seeds the user role, authenticates admin + user.
 - `specs/health-matrix.spec.js` (TESTPLAN 3.1) — every page in `lib/pages.js` × {light, dark} × {admin, user}: loads with the right access outcome, does not redirect away (a redirect answers 200 from its target, so everything after would be checked under the wrong page's name), no PHP error/notice in the HTML, no console error or CSP violation, no request off `127.0.0.1` (air-gap proof), no raw `module.key` leaking as text. The key prefixes come from the catalog filenames, not from a list. Under the admin role the same test then runs the TESTPLAN 3.6 accessibility step on the same page: every `<details>` opened, the form reference scan (`lib/form-accessibility.js`) and axe-core for WCAG 2.1/2.2 A+AA (one goto and one seed for both, QL4; this was `accessibility.spec.js`).

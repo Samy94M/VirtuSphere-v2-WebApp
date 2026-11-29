@@ -19,7 +19,7 @@ return [
     'running' => 'Läuft',
     'evidence_incomplete' => 'Keine Treffer, Beleg unvollständig',
     'legend_heading' => 'Statuswörter',
-    'legend_intro' => 'Jedes Statuswort hat auf allen Seiten dieselbe Farbe und dasselbe Symbol. Der fachliche Zustand sagt, ob ein Bereich in Ordnung ist; der Melderzustand sagt, ob seine Belege noch ankommen. Die Kopfzeile über dem Überblick nennt die Bereiche, die Aufmerksamkeit brauchen, den schwersten zuerst.',
+    'legend_intro' => 'Jedes Statuswort hat auf allen Seiten dieselbe Farbe und dasselbe Symbol. Der fachliche Zustand sagt, ob ein Bereich in Ordnung ist; der Melderzustand sagt, ob seine Belege noch ankommen. Die Kopfzeile über dem Überblick nennt die Bereiche, in denen Handlung nötig ist, den schwersten zuerst.',
     'axis_level' => 'Fachlicher Zustand',
     'axis_reporter' => 'Melderzustand',
     'axis_activity' => 'Laufzustand',

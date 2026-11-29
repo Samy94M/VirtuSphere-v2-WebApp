@@ -30,7 +30,7 @@ Die Installation stellt den gehärteten Portal- und Worker-Stack bereit:
 - `/portal/health.php` meldet DB, Log-Schreibbarkeit und Deploy-Worker-Status als JSON.
 - VM-Speicherpfade validieren Namen, OS, RAM/CPU, Disks, Interfaces, DNS und MAC serverseitig.
 - Credentials validieren Typ, Name, Host/URL, Port, Username, Secret-Pflicht und Duplicate-Namen je Typ.
-- Missionen, OS, VLANs und Packages validieren Pflichtfelder, Längen, Dubletten und fehlende IDs backendseitig.
+- Missionen validieren Pflichtfelder, Längen, Dubletten und fehlende IDs backendseitig; Betriebssysteme, Portgruppen und Pakete kommen aus MECM und ESXi und werden nur angezeigt.
 - Deploy-Jobs werden vor dem Einreihen auf Benutzer, Mission, mindestens eine VM und vollständige ESXi-/Ansible-Zugänge geprüft. Datacenter und Datastore werden nur für Modi verlangt, die einen Standort lesen; der Modus `autostart` schreibt allein die Startreihenfolge des Hosts und kommt ohne beide aus.
 - Login schützt zusätzlich gegen viele Fehlversuche von derselben IP.
 
@@ -93,6 +93,8 @@ angelegte `.env` bekommt den Modus 600.
 
 ## Setup starten
 
+Auf einem echten Linux-Host zuerst [Go-Live, Schritt 1a](operations/go-live.md#schritt-1a-stolpersteine-auf-einem-echten-linux-host) ausführen (Log-Rechte, Subnetz-Pin), denn das Setup startet den Stack selbst.
+
 ```bash
 Docker/scripts/setup.sh
 ```
@@ -149,10 +151,10 @@ Bei Zugriff von einem anderen Rechner statt `127.0.0.1` die Server-IP verwenden,
 ## Betriebsreihenfolge im Portal
 
 1. Anmelden.
-2. Unter `Einstellungen -> Bereitstellung` die API-Basis-URL prüfen. Entweder gilt `APP_PUBLIC_BASE_URL` aus der `.env`, oder im Portal wird ein vorrangiger Wert eingetragen und mit dem direkt danebenstehenden Knopf gespeichert. Die Übersicht "Wirksame Deploy-Konfiguration" zeigt Wert und Quelle. Beispiele und der Verbindungstest sind aufklappbar. "Auf .env-Fallback zurücksetzen" erscheint nur bei einem gespeicherten Portalwert und entfernt diesen.
-3. Unter Credentials je ein `esxi`- und ein `ansible`-Credential anlegen. Das `ansible`-Credential ist ausschließlich der SSH/SFTP-Zugang zum Ausführungs-Host; die API-Basis-URL ist die separate Rückadresse. Ein Deploy verwendet beides gemeinsam.
-4. Beim Ansible-Zugang „Verbindung und Umgebung prüfen" ausführen; geprüft werden SSH-Login, Toolchain (ansible-playbook, python3, pyvmomi, requests, community.vmware), ein SFTP-Schreibtest in /tmp und, bei gesetzter API-Basis-URL, die Portal-Erreichbarkeit. Ein Fehler nennt die betroffene Komponente; Ergebnis und Zeitpunkt bleiben als **manueller Volltest** unter Zugangsdaten und im Abschnitt „Ansible-Host" des Systemstatus sichtbar. Nach dem Gültigkeitsfenster heißt er „Test veraltet" (kein gemeldeter Fehler, aber kein heutiger Gesamtnachweis). Der letzte vom Worker bearbeitete Missionsauftrag wird dort mit Ausgang und Jobprotokoll getrennt angezeigt und erneuert den Volltest nicht; ein vor dem Start abgebrochener Auftrag erscheint dort nicht. Der Volltest kann direkt in dieser Statuszeile wiederholt werden. Nach dem Bearbeiten des Zugangs wird sein Ergebnis verworfen („Nicht getestet"); danach erneut prüfen. Bei mehreren Ansible-Zugängen unter Einstellungen → Kataloge und Inventar den globalen Zugang für ESXi-Inventaraufträge wählen.
-5. OS, VLANs und Packages pflegen.
+2. Unter `Einstellungen -> Bereitstellung` die API-Basis-URL prüfen. Entweder gilt `APP_PUBLIC_BASE_URL` aus der `.env`, oder im Portal wird ein vorrangiger Wert eingetragen und mit dem direkt danebenstehenden Knopf gespeichert. Die Übersicht "Wirksame Bereitstellungskonfiguration" zeigt Wert und Quelle. Beispiele und der Verbindungstest sind aufklappbar. "Auf .env-Fallback zurücksetzen" erscheint nur bei einem gespeicherten Portalwert und entfernt diesen.
+3. Unter Zugangsdaten je einen ESXi- und einen Ansible-Zugang anlegen. Benutzername und Passwort des ESXi-Zugangs vor dem Speichern prüfen: Weitere Fehlversuche können das ESXi-Konto sperren. Der Ansible-Zugang ist ausschließlich der SSH/SFTP-Zugang zum Ansible-Host; die API-Basis-URL ist die separate Rückadresse. Ein Deploy verwendet beides gemeinsam.
+4. Beim Ansible-Zugang den „Volltest“ ausführen; geprüft werden SSH-Login, Toolchain (ansible-playbook, python3, pyvmomi, requests, community.vmware), ein SFTP-Schreibtest in /tmp und, bei gesetzter API-Basis-URL, die Portal-Erreichbarkeit. Ein Fehler nennt die betroffene Komponente; Ergebnis und Zeitpunkt bleiben als **manueller Volltest** unter Zugangsdaten und im Abschnitt „Ansible-Host" des Systemstatus sichtbar. Nach dem Gültigkeitsfenster zeigt die Zeile „Veraltet“ (kein gemeldeter Fehler, aber kein heutiger Gesamtnachweis). Der letzte vom Worker bearbeitete Missionsauftrag wird dort mit Ausgang und Jobprotokoll getrennt angezeigt und erneuert den Volltest nicht; ein vor dem Start abgebrochener Auftrag erscheint dort nicht. Der Volltest kann direkt in dieser Statuszeile wiederholt werden. Nach dem Bearbeiten des Zugangs zählt sein Ergebnis nicht mehr (Status „Keine Daten“); danach erneut prüfen. Bei mehreren Ansible-Zugängen unter Einstellungen → Kataloge und Inventar den globalen Zugang für ESXi-Inventaraufträge wählen.
+5. Prüfen, dass die Kataloge gefüllt sind: Betriebssysteme und Pakete kommen aus dem MECM-Abgleich, Portgruppen aus dem Inventarabruf der ESXi-Zugänge. Im Portal werden sie nur angezeigt.
 6. Mission anlegen und Datacenter/Datastore sowie die exakte **WDS-Portgruppe (PXE)** setzen. Bleibt das Datacenter leer, muss der gewählte ESXi-Zugang genau einen unterstützten Semantik-2-Namen mit höchstens 48 Stunden alter positiver Evidenz liefern; Details und letzter Abrufversuch stehen im Systemstatus.
 7. Mindestens eine VM in der Mission anlegen. Jede Netzwerkkarte braucht einen nicht leeren exakten Portgruppennamen; derselbe Name darf innerhalb einer VM nur einmal vorkommen. Für MAC-Export muss genau eine Karte exakt der WDS-Portgruppe der Mission entsprechen. Groß-/Kleinschreibung wird nicht angeglichen.
 8. Deploy-Job queuen.
@@ -168,7 +170,7 @@ Docker/WebAPI/logs/error.log
 Docker/WebAPI/logs/php-error.log
 nginx access/error: docker compose logs webserver
 MECM-Server: %ProgramFiles%\VirtuSphere\Logs\yyyy-MM-dd_<komponente>.log
-Windows-Client: C:\Program Files\VirtuSphere\Logs\yyyy-MM-dd_<phase>.log
+Windows-Client: C:\Program Files\VirtuSphere\Logs\yyyy-MM-dd_<komponente>.log
 ```
 
 Die beiden PowerShell-Pakete schreiben denselben Sechs-Feld-Vertrag
@@ -249,13 +251,13 @@ sudo sh scripts/backup.sh                   # DB-Dump, Config-Archiv und SHA-256
 sudo sh scripts/restore_test.sh             # Restore-Drill in einer Wegwerf-Umgebung (berührt den Stack nicht)
 ```
 
-Auf einem Linux-Host mit `sudo`: Der Zeitplan läuft als `root`, `Docker/backups` gehört danach `root`, und Dump und Konfigurationsarchiv sind nur für `root` lesbar.
+Auf einem Linux-Host mit `sudo`: Der Zeitplan läuft als `root`, `Docker/backups` gehört danach `root`, und Dump und Konfigurationsarchiv sind nur für `root` lesbar. Ist das Backup verschlüsselt, läuft der Drill auf einem Rechner mit dem privaten Schlüssel (`VIRTUSPHERE_BACKUP_PRIVATE_KEY`).
 
 Der Drill verifiziert das Manifest, spielt den jüngsten Dump in einen Wegwerf-MySQL ein, lässt die Migrationen laufen, vergleicht das Schema gegen `struktur.sql`, prüft Invarianten und die Entschlüsselung der Zugangsdaten mit dem gesicherten `APP_KEY` und fährt einen App-Smoke (Health, Portal-Login, Machine API). Der Ernstfall-Ablauf steht in `docs/operations/backup.md` (Disaster Recovery).
 
 Wichtig: `.env` und `APP_KEY` sind für verschlüsselte Zugangsdaten kritisch. Ohne passenden `APP_KEY` können gespeicherte Secrets nicht sinnvoll entschlüsselt werden; genau das beweist der Drill in beide Richtungen. Den Schlüssel zu wechseln, mit dem Werkzeug zum Neuverschlüsseln, beschreibt [APP_KEY wechseln](operations/app-key-rotation.md).
 
-Jeder Backup-Lauf schreibt zusätzlich eine Statuszeile nach `Docker/backups/status/backup-status.jsonl`. Nur dieses `status/`-Unterverzeichnis wird read-only in den `php`-Container gemountet (`./Docker/backups/status:/var/backups/virtusphere-status:ro`), damit das Portal auf der Einstellungen-Seite eine Backup-Karte und bei Problemen ein Dashboard-Banner anzeigt (ADR-0021). Die Dumps und das Config-Tar (mit `.env`) werden nie gemountet. Nach dem ersten Start ohne Backup zeigt die Karte den Zustand `Unbekannt`, bis `scripts/backup.sh` einmal gelaufen ist.
+Jeder Backup-Lauf schreibt zusätzlich eine Statuszeile nach `Docker/backups/status/backup-status.jsonl`. Nur dieses `status/`-Unterverzeichnis wird read-only in den `php`-Container gemountet (`./Docker/backups/status:/var/backups/virtusphere-status:ro`), damit das Portal auf der Einstellungen-Seite eine Backup-Karte und bei Problemen ein Dashboard-Banner anzeigt (ADR-0021). Die Dumps und das Config-Tar (mit `.env`) werden nie gemountet. Nach dem ersten Start ohne Backup zeigt die Karte „Keine Daten“, bis `scripts/backup.sh` einmal gelaufen ist.
 
 ## HTTPS
 

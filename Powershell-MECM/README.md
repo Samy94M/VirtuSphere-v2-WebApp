@@ -97,8 +97,8 @@ beide Installer und die Abnahmecheckliste.
        -PackagesShare \\MECM-01\VirtuSphere\Packages\files
    ```
 
-   Optionaler Rückkanal-Token (vorher im Portal unter *Einstellungen →
-   Rückkanal-Token* generieren): den Installer **ohne** `-ReportToken` starten,
+   Optionaler Report-Token (vorher im Portal unter *Einstellungen →
+   Machine-API → Report-Token (optional)* generieren): den Installer **ohne** `-ReportToken` starten,
    dann fragt er den Token verdeckt ab (`Read-Host -AsSecureString`) und schreibt
    ihn in die nur für Administratoren lesbare Registry. Den Token nicht als
    Klartext-Argument übergeben, da er sonst in der PowerShell-History und
@@ -107,8 +107,8 @@ beide Installer und die Abnahmecheckliste.
    ausdrücklich leer übergebenen Parameter. Alle drei Ausgänge (behalten,
    ersetzt, gelöscht) stehen im Tageslog, die Löschung als WARN-Zeile, nie der
    Wert selbst.
-3. Im Portal unter *Einstellungen → Machine-API → Zugriff auf das Portal (eingehend)* die IP des
-   MECM-Servers freischalten, dann den *Systemstatus* beobachten – die
+3. Im Portal unter *Einstellungen → Machine-API → IP-Freigaben* die IP des
+   MECM-Servers mit der Rolle *MECM-Server* freigeben, dann den *Systemstatus* beobachten – die
    Quellen Devices Sync, Packages Sync, Package Import und Site Health sollten
    auf „OK“ springen.
 
@@ -136,7 +136,7 @@ gesperrt; bis dahin gilt der Aufruf aus „Reines Serverupdate“:
 ```
 
 Der Upgrade-Modus übernimmt WebAPI, Schema, Zertifikatfingerabdruck,
-Paketwurzel/-freigabe, DP-Gruppe, Provider, Rückkanal-Token und alle vier
+Paketwurzel/-freigabe, DP-Gruppe, Provider, Report-Token und alle vier
 Intervalle aus `HKLM:\SOFTWARE\VirtuSphere\MECM`. Er fragt keinen Token ab und
 akzeptiert aufgrund seines eigenen Parametersatzes keine
 Konfigurationsänderungen. Fehlt die vorhandene Registry-Konfiguration oder einer
@@ -170,7 +170,7 @@ Jedes Paket aus `git archive` trägt Commit und Datum in `BUILD.json`. Der
 Installer schreibt daraus `manifest.json` (SHA-256 jeder Serverdatei) ins
 Installationsverzeichnis, den Build in die Registry und in die
 Aufgabenbeschreibung. Die Aufgaben melden ihn mit ihrer Kennung, etwa
-`device-sync/2.1+53ba24a`; `-abw` heißt, eine Datei weicht vom Manifest ab
+`device-sync/2.2+53ba24a`; `-abw` heißt, eine Datei weicht vom Manifest ab
 (Abschnitt 4c).
 
 `Common`, Autoimporter und Installer tragen zusätzlich denselben
@@ -450,12 +450,14 @@ Synchronisiert VMs aus der VirtuSphere-Datenbank nach MECM. Ablauf je Scan:
      Portal einen Replay mit 404 und genau `{"error":"Unknown VM id"}` ab,
      verlassen alle Einträge dieser VM das Journal, je Eintrag eine Logzeile
      „Journaleintrag entfernt, VM im Portal geloescht“. Für VMs, die
-     `getDeviceList` nicht mehr liefert, meldet der Sync höchstens einmal je
-     Stunde und für höchstens fünf VMs ein bestätigtes Add nach; nur die
-     Antwort entscheidet (quittiert, eindeutiges 404 oder unverändert). Ein
-     anderes 404, 409, 5xx und ein Transportfehler entfernen nichts. Einträge
-     einer gelöschten VM ohne bestätigtes Add bleiben und erscheinen als
-     WARN-Zeile „ohne bestaetigtes Add; kein Replay moeglich“.
+     `getDeviceList` nicht mehr liefert, liest der Sync höchstens einmal je
+     Stunde und für höchstens fünf VMs die Mitgliedschaft in MECM (Amendment
+     11): Ohne Regel verlässt der Eintrag das Journal. Ein bestätigtes Add
+     meldet er nur nach, solange die Regel am Gerät des Eintrags besteht; auf
+     409 klärt er die Einträge ebenfalls aus MECM. Besteht eine Regel ohne
+     bestätigtes Add, bleibt der Eintrag mit WARN-Zeile; die Regel entfernt
+     VirtuSphere nie. Ein anderes 404, 5xx, ein Transportfehler und eine nicht
+     lesbare Mitgliedschaft entfernen nichts.
      Beschädigte Journale werden unverändert quarantiniert; vorhandene
      `membership-journal.json.quarantine.*.json` sperren auch spätere Starts.
      Ein neues Hauptjournal hebt diese Grenze nicht auf. Vor dem Entfernen
@@ -470,6 +472,10 @@ Synchronisiert VMs aus der VirtuSphere-Datenbank nach MECM. Ablauf je Scan:
      Scan klärt sie aus der gelesenen Mitgliedschaft (ohne Nachmeldung der
      Provenienz) und läuft mit der aktuellen Revision durch.
 5. Collection-Updates gesammelt anstoßen (einmal je geänderter Collection).
+6. Nach dem Laufbericht zwei reine Anzeigemeldungen an `mecm_report.php`, mit
+   Token und IP-Freigabe wie `reportRun`: die Ursache je VM
+   (`reportDeviceCauses`) und die Regeln ohne Provenienz
+   (`reportUnownedMemberships`). Scheitern sie, bleibt das Laufergebnis gleich.
 
 ### Packages Sync (`mecm_Packages-TaskSeq-sync.ps1`, alle 60 s)
 
@@ -538,7 +544,10 @@ ContentLocation: `<PackagesShare>\<Paket>` (UNC aus der Registry).
   Projektnamen sind erlaubt. Werte werden nie still normalisiert. Ungültiges
   JSON oder `InstallationBehaviorType` wird ebenfalls protokolliert und
   übersprungen. `"0.2"` ist gültig, `0.2` und `"0.1-final"` sind ungültig.
-  Bestehendes `"0.1b"` bleibt importierbar, aber nicht numerisch bereinigbar.
+  Eine neue Application entsteht nur für eine `version` aus Zahlen und Punkten
+  ohne führende Null, die höher ist als jede vorhandene Version desselben
+  Produkts (`package_version_invalid`, `package_version_not_higher`). Bestehendes
+  `"0.1b"` bleibt importiert, aber nicht numerisch bereinigbar.
 - Je Paket (`Name-Version`):
   - **Alt-Versionen** (bei `removeOldVersion: "true"`): Der Autoimporter liest
     alle Objekte `Name-*` und entscheidet über einen Plan
@@ -593,8 +602,9 @@ ContentLocation: `<PackagesShare>\<Paket>` (UNC aus der Registry).
 - Offene Punkte halten den Datei-Stamp nicht zurück: Sie stehen je Paket in
   einer Wiederholliste, werden in jedem Lauf gemeldet und mit Abstand allein
   wiederholt (vorübergehend ab dem Takt, verdoppelt bis eine Stunde; nur in MECM
-  behebbar nach einer Stunde; nur per Dateiänderung behebbar nie, weil die
-  Änderung ohnehin einen Vollscan auslöst).
+  behebbar nach einer Stunde; nur per Dateiänderung behebbar nie, etwa ungültige
+  `config.json`, doppelter Quellordner und Versionsbefunde, weil die Änderung
+  ohnehin einen Vollscan auslöst).
 
 ### Site Health (`mecm_site-health.ps1`, alle 300 s)
 
@@ -706,7 +716,8 @@ splittet `Name-Version` am letzten Bindestrich).
 
 Ordner ohne `ProjectName`/`version` oder mit fehlendem bzw. ungültigem
 `ErrorAction` werden übersprungen und protokolliert; sie zählen als offener Punkt
-(`package_config_invalid`) und werden nicht importiert. `version`
+(`package_config_invalid`) und werden nicht importiert. Ein Ordner ohne jede
+Datei ist kein Paket und kein offener Punkt. `version`
 darf keinen Bindestrich enthalten (der Katalog trennt `Name-Version` am letzten
 Bindestrich). `ErrorAction` (`Stop`/`Continue`, ohne Unterschied bei Groß- und
 Kleinschreibung) steuert die paketeigene `install.ps1`. `DeployTo` leer lassen
@@ -773,13 +784,14 @@ behalten ihre alte Kommandozeile: Autoimporter und Clients-Installer setzen
 `InstallCommand` nur beim Anlegen. Wer die neue Zeile rückwirkend will, löscht
 die App einmal in der Konsole.
 
-> **Hinweis Self-Healing:** Die Standard-`install.ps1`, eine
+> **Hinweis Paketvorlage:** Die Standard-`install.ps1`, eine
 > `config.json`-Blaupause und das versionierte Reporter-Lieferbundle liefert der Installer nach
-> `<PackagesRoot>\Package_Vorlage`. Bei jedem Scan eines Pakets, nicht nur beim
-> Anlegen, gleicht der Autoimporter die paketeigene `install.ps1` mit der
-> Vorlage ab, überschreibt sie bei Abweichung und synchronisiert die in
-> `reporting\current.json` ausgewählte, vollständig gehashte Generation. Das ist
-> beabsichtigt (einheitliche Standard-Installation). SSoT ist der Repo-Ordner
+> `<PackagesRoot>\Package_Vorlage`. Nur bei der Neuanlage einer Version gleicht der
+> Autoimporter die paketeigene `install.ps1` mit der Vorlage ab und übernimmt die in
+> `reporting\current.json` ausgewählte, vollständig gehashte Generation (AV-R04).
+> Bestehende Versionen mit älterer Vorlage bleiben unverändert und erscheinen nur
+> als Hinweiszeile im Log, weil eine Vorlagenänderung keine Neuverteilung auslösen
+> darf. SSoT ist der Repo-Ordner
 > `Package_Vorlage/` für den Wrapper; Common, Client-Logging, Reporteradapter
 > und Prozesshost stammen dagegen ausschließlich aus `clients/`. Keine
 > generierten Kopien unter `Package_Vorlage/reporting` einchecken. Der Serverinstaller staged und

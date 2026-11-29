@@ -6,7 +6,8 @@ existing mission/VM locks before the editor changes the row, child rows or
 hostname claims.
 
 After a refused save both editors render the version the save was submitted
-with (`form_old()`), not the row's current one, so every further ordinary save
+with (`form_old()` in the mission editor, `vm_edit_sticky_vm()` in the VM
+editor), not the row's current one, so every further ordinary save
 fails until the operator either chooses "Continue with my input" or reloads on
 purpose. The conflict message names both ways and says that a reload discards
 the input.

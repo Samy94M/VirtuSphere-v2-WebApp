@@ -77,3 +77,5 @@ Amendment 1 left the scrub to a manual run next to the monthly drill, so a bit f
 - `--next` checks exactly one set beside the newest (which `backup.sh` has just hashed): first a set without a result, oldest first, otherwise the set checked longest ago. Without an older set it ends with exit 2 (`[scrub.no-old-set]`) and the previous result stays.
 - `backup-scrub.json` keeps one entry per set in `results` (`<stamp>:<epoch>:<ok|failed>`) and names the run's `mode` (`all` or `next`). `sets_checked`, `sets_failed` and `failed_sets` summarise every set still present with a result, so a mismatch stays reported until its set rotates away or a later check finds it intact. A file written before this amendment (no `results`) hands its failed sets on. The manual run without an argument checks every set and rewrites `results`.
 - Unchanged: the scrub is read-only, takes no lock of its own, writes only `backup-scrub.json`, and `lib/backup_evidence.php` reads only the summary fields. The System status row keeps its states.
+
+Note (2026-11-29): `health.php` carries no `backup` field; the endpoint is unauthenticated and answers with `status`, `db` and `php` only.
