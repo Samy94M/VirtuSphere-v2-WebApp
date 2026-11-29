@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../esxi_object_names.php';
+require_once __DIR__ . '/../inventory_error_constants.php';
 
 /**
  * ESXi inventory cache (ADR-0023). ESXi is the source; these rows are a
@@ -242,7 +243,7 @@ function repo_esxi_inventory_record_kind_evidence(mysqli $db, int $credentialId,
         $observations[$kind] = [
             'attempted_at' => $now,
             'outcome' => $answered ? 'answered' : 'failed',
-            'reason_code' => $answered ? null : ($failureReason !== '' ? $failureReason : ((int) (($parsed['name_failures'][$kind] ?? 0)) > 0 ? 'unsupported_inventory_name' : 'query_incomplete')),
+            'reason_code' => $answered ? null : ($failureReason !== '' ? $failureReason : ((int) (($parsed['name_failures'][$kind] ?? 0)) > 0 ? VIRTUSPHERE_INVENTORY_OBSERVATION_UNSUPPORTED_NAME : VIRTUSPHERE_INVENTORY_OBSERVATION_QUERY_INCOMPLETE)),
             'job_id' => $jobId !== null && $jobId > 0 ? $jobId : null,
             'raw_item_count' => $answered ? (int) ($counts['raw'] ?? 0) : null,
             'persisted_item_count' => $answered ? (int) ($counts['persistable'] ?? $counts['kept'] ?? 0) : null,

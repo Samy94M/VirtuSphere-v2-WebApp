@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 2) . '/lib/db.php';
@@ -97,8 +98,8 @@ final class MecmSyncDeployFailedTest extends TestCase
     {
         $vmId = $this->makeVm('PHPUNITMX02');
         repo_execute($this->db, "UPDATE deploy_interfaces SET mac = '02:AA:BB:CC:DD:70' WHERE vm_id = ?", 'i', [$vmId]);
-        // Bound to a ResourceID: an unbound VM whose rollout name already matches
-        // is the idempotent `already_pending` click, which resets nothing.
+        // Bound to a ResourceID, which becomes the tombstone. The unbound VM has
+        // its own cases below.
         repo_execute($this->db, "UPDATE deploy_vms SET lifecycle_state = ?, mecm_sync_state = ?, mecm_id = '4870' WHERE id = ?", 'ssi', [
             VIRTUSPHERE_LIFECYCLE_FAILED,
             VIRTUSPHERE_MECM_SYNC_DEPLOY_FAILED,
@@ -113,6 +114,82 @@ final class MecmSyncDeployFailedTest extends TestCase
             [VIRTUSPHERE_LIFECYCLE_DEPLOYED, VIRTUSPHERE_MECM_SYNC_PENDING, 1, null, '4870'],
             [$vm['lifecycle_state'], $vm['mecm_sync_state'], (int) $vm['updated'], $vm['mecm_id'], $vm['mecm_previous_id']]
         );
+    }
+
+    /**
+     * DA1 question 2 (29.11.2026): a failed VM without a ResourceID does not wait
+     * for MECM, so the click starts a new rollout. The second click finds the state
+     * the first one wrote and is the no-op again. The tombstone survives both.
+     */
+    public function testAFailedVmWithoutResourceIdIsResetAndTheSecondClickIsANoOp(): void
+    {
+        $vmId = $this->makeVm('PHPUNITMX03');
+        repo_execute($this->db, "UPDATE deploy_interfaces SET mac = '02:AA:BB:CC:DD:71' WHERE vm_id = ?", 'i', [$vmId]);
+        repo_execute($this->db, "UPDATE deploy_vms SET lifecycle_state = ?, mecm_sync_state = ?, mecm_id = NULL, mecm_previous_id = '4871', mecm_rollout_hostname = vm_hostname, mecm_rollout_revision = 3, updated = 0 WHERE id = ?", 'ssi', [
+            VIRTUSPHERE_LIFECYCLE_FAILED,
+            VIRTUSPHERE_MECM_SYNC_DEPLOY_FAILED,
+            $vmId,
+        ]);
+        $events = $this->statusEvents($vmId);
+
+        $result = repo_reset_vm_mecm_id($this->db, $this->missionId, $vmId);
+
+        self::assertTrue($result['changed'], json_encode($result, JSON_THROW_ON_ERROR));
+        self::assertSame(4, $result['revision'], 'a new rollout revision');
+        self::assertSame('4871', $result['previous_id'], 'the waiting tombstone is kept');
+        self::assertSame($events + 1, $this->statusEvents($vmId), 'one status event');
+        $after = $this->rolloutRow($vmId);
+        self::assertSame(
+            [VIRTUSPHERE_LIFECYCLE_DEPLOYED, VIRTUSPHERE_MECM_SYNC_PENDING, 1, null, '4871', 4],
+            [$after['lifecycle_state'], $after['mecm_sync_state'], (int) $after['updated'], $after['mecm_id'], $after['mecm_previous_id'], (int) $after['mecm_rollout_revision']]
+        );
+
+        $second = repo_reset_vm_mecm_id($this->db, $this->missionId, $vmId);
+
+        self::assertFalse($second['changed'], json_encode($second, JSON_THROW_ON_ERROR));
+        self::assertSame('already_pending', $second['reason']);
+        self::assertSame(4, $second['revision']);
+        self::assertSame($after, $this->rolloutRow($vmId), 'the second click writes nothing, the tombstone included');
+        self::assertSame($events + 1, $this->statusEvents($vmId), 'no second status event');
+    }
+
+    /** One axis alone is not waiting: both stored axes and the missing ResourceID decide together. */
+    #[DataProvider('notWaitingStates')]
+    public function testAnUnboundVmThatDoesNotWaitForMecmIsReset(string $name, string $lifecycle, string $mecm): void
+    {
+        $vmId = $this->makeVm($name);
+        repo_execute($this->db, "UPDATE deploy_interfaces SET mac = '02:AA:BB:CC:DD:72' WHERE vm_id = ?", 'i', [$vmId]);
+        repo_execute($this->db, 'UPDATE deploy_vms SET lifecycle_state = ?, mecm_sync_state = ?, mecm_id = NULL, mecm_rollout_hostname = vm_hostname, mecm_rollout_revision = 1 WHERE id = ?', 'ssi', [$lifecycle, $mecm, $vmId]);
+
+        $result = repo_reset_vm_mecm_id($this->db, $this->missionId, $vmId);
+
+        self::assertTrue($result['changed'], json_encode($result, JSON_THROW_ON_ERROR));
+        self::assertSame(2, $result['revision']);
+        $after = $this->rolloutRow($vmId);
+        self::assertSame([VIRTUSPHERE_LIFECYCLE_DEPLOYED, VIRTUSPHERE_MECM_SYNC_PENDING], [$after['lifecycle_state'], $after['mecm_sync_state']]);
+    }
+
+    /** @return array<string,array{0:string,1:string,2:string}> */
+    public static function notWaitingStates(): array
+    {
+        return [
+            'failed although the axis still waits' => ['PHPUNITMX04', VIRTUSPHERE_LIFECYCLE_FAILED, VIRTUSPHERE_MECM_SYNC_PENDING],
+            'deployed with the deploy failure mark' => ['PHPUNITMX05', VIRTUSPHERE_LIFECYCLE_DEPLOYED, VIRTUSPHERE_MECM_SYNC_DEPLOY_FAILED],
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private function rolloutRow(int $vmId): array
+    {
+        $row = repo_fetch_one($this->db, 'SELECT lifecycle_state, mecm_sync_state, vm_status, updated, mecm_id, mecm_previous_id, mecm_rollout_hostname, mecm_rollout_revision, mecm_transfer_generation, mecm_pending_since, updated_at FROM deploy_vms WHERE id = ?', 'i', [$vmId]);
+        self::assertNotNull($row);
+
+        return $row;
+    }
+
+    private function statusEvents(int $vmId): int
+    {
+        return (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_vm_status_events WHERE vm_id = ?', 'i', [$vmId]);
     }
 
     private function runMigration(): string

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/audit_vocabulary.php';
 require_once __DIR__ . '/machine_api_roles.php';
 require_once __DIR__ . '/repo/api_access.php';
 
@@ -72,7 +73,7 @@ function settings_allowlist_handle_action(mysqli $connection, array $user, strin
                     audit_event_required($connection, VIRTUSPHERE_AUDIT_EVENT_SETTINGS_MACHINE_IP, 'client_ip', (string) $entry['ipAddress'], VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [
                         'action' => 'role_assigned',
                         'role' => $role,
-                        'previous_role' => (string) ($before['role'] ?? 'none'),
+                        'previous_role' => (string) ($before['role'] ?? VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE),
                     ], (int) $user['id']);
                 });
                 flash_set('success', __t('settings.allowlist_role_saved'));

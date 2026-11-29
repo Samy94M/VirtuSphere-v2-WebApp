@@ -19,6 +19,7 @@ return [
     'run_running_last' => 'Running for :elapsed (last run :last).',
     'fact_scan_ok' => 'Last scan without open items.',
     'fact_scan_open_points' => 'Last scan with :count open items.',
+    'fact_scan_open_points_one' => 'Last scan with 1 open item.',
     'fact_scan_warning' => 'Last scan with open items.',
     'fact_scan_fail' => 'Last scan failed.',
     'fact_scan_none' => 'No completed scan established.',

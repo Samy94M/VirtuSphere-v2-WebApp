@@ -70,7 +70,7 @@ return [
     'bulk_skipped' => ':count übersprungen',
     'bulk_open_mecm_status' => 'MECM-Status prüfen',
     'skip_active_job' => 'aktiver Bereitstellungsauftrag',
-    'skip_no_mac' => 'keine importierte MAC-Adresse',
+    'skip_no_mac' => 'keine übernommene MAC-Adresse',
     'skip_template' => 'Vorlage',
     'skip_invalid_hostname' => 'Windows-Hostname ungültig',
     'skip_already_pending' => 'bereits eingereiht',

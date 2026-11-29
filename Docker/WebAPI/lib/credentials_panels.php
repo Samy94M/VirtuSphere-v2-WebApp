@@ -139,7 +139,7 @@ layout_header(__t('credentials.title'), $user, 'credentials', 'credentials');
                             ?>
                             <a href="<?php echo h(system_status_url('credential-' . $rowId, ['inventory' => $rowId])); ?>" title="<?php echo h(__t('credentials.esxi_state_link_title')); ?>"><?php echo esxi_state_badge($esxiAmpel); ?></a>
                             <small class="status-time"><?php echo $esxiState !== null && !empty($esxiState['last_attempt_at']) ? h(portal_format_timestamp($esxiState['last_attempt_at'])) : h(__t('credentials.status_never')); ?></small>
-                            <small class="status-cadence" data-credential-cadence><?php echo h(credential_cadence_esxi($inventoryIntervalHours, $esxiState, $ansibleHostSelected)); ?></small>
+                            <small class="status-cadence" data-credential-cadence><?php echo h(credential_cadence_esxi($inventoryIntervalHours, $esxiState, $ansibleHostSelected, $deployWorkerAlive)); ?></small>
                             <?php // This page requires credentials.manage, so every reader has the single-pull button. ?>
                             <?php foreach (credential_esxi_lockout_notes($esxiState, true) as $lockoutNote) { ?><small class="status-cadence"><?php echo h($lockoutNote); ?></small><?php } ?>
                             <?php if (credential_esxi_trust_mode($row) === VIRTUSPHERE_ESXI_TRUST_STRICT) { ?>

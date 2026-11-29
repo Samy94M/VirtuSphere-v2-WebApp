@@ -68,6 +68,13 @@ const VIRTUSPHERE_AUDIT_CONVERGENCE_REASON_STUCK = 'stuck in deploying without a
 const VIRTUSPHERE_AUDIT_ROLLOUT_EFFECT_CURRENT_PENDING = 'current_pending';
 const VIRTUSPHERE_AUDIT_ROLLOUT_EFFECT_NEXT_ROLLOUT = 'next_rollout';
 
+// The role a machine-API allowlist entry had before its first role (VIRTUSPHERE_MACHINE_API_ROLES).
+const VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE = 'none';
+
+// Which list an operator exported as CSV (mission.list_exported).
+const VIRTUSPHERE_AUDIT_MISSION_LIST_MISSIONS = 'missions';
+const VIRTUSPHERE_AUDIT_MISSION_LIST_TEMPLATES = 'templates';
+
 // The states lib/status.php gives an integration source (virtusphere_heartbeat_state_rank(),
 // virtusphere_integration_row_state()); the maintenance worker audits their transitions.
 const VIRTUSPHERE_AUDIT_INTEGRATION_STATES = ['ok', 'legacy', 'warning', 'danger', 'missing', 'unknown', 'stale'];

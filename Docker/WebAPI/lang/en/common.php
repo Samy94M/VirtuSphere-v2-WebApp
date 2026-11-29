@@ -79,7 +79,7 @@ return [
     'conn_dns' => 'The host ":host" could not be resolved. Check the host name.',
     'conn_unreachable' => 'The host ":host" is unreachable. Check port, network and firewall.',
     'conn_host_error' => 'The host ":host" answered, but its management service was not ready. This is usually a short outage.',
-    'conn_certificate' => 'The certificate of ":host" could not be verified. Check the stored CA bundle or server certificate and the host name, or choose "No certificate verification" in the credential.',
+    'conn_certificate' => 'The certificate of ":host" could not be verified. Check the stored CA bundle or server certificate and the host name, or choose "No certificate verification (insecure)" in the credential.',
     'conn_tls' => 'The TLS connection to ":host" was rejected. Check the TLS version, port and peer.',
     'conn_auth' => 'The sign-in was rejected. Username or password is wrong.',
     'conn_authz' => 'The sign-in succeeded, but the account lacks the required permissions.',

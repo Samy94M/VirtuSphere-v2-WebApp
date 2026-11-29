@@ -87,7 +87,7 @@ function missions_export_csv_if_requested(mysqli $connection, array $user, array
             portal_format_timestamp($mission['updated_at'] ?? ''),
         ];
     }
-    audit_event($connection, VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED, 'mission_list', $isTemplateView ? 'templates' : 'missions', VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [
+    audit_event($connection, VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED, 'mission_list', $isTemplateView ? VIRTUSPHERE_AUDIT_MISSION_LIST_TEMPLATES : VIRTUSPHERE_AUDIT_MISSION_LIST_MISSIONS, VIRTUSPHERE_AUDIT_RESULT_SUCCESS, [
         'row_count' => count($csvRows),
     ], (int) $user['id']);
     portal_send_csv($isTemplateView ? 'vorlagen' : 'missionen', $header, $csvRows);

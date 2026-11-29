@@ -79,7 +79,7 @@ function audit_event_description(string $eventCode, string $objectType, ?string 
             'changes_part' => audit_description_changes($context, $locale),
         ]),
         VIRTUSPHERE_AUDIT_EVENT_MISSION_TRANSFERRED => audit_mission_transfer_description($id, $context, $locale),
-        VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED => audit_t($locale, 'mission_list_exported', ['id' => $id, 'count' => (string) ($context['row_count'] ?? 0)]),
+        VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED => audit_t($locale, 'mission_list_exported', ['id' => audit_identifier_label($locale, 'mission_list', $id, $id), 'count' => (string) ($context['row_count'] ?? 0)]),
         VIRTUSPHERE_AUDIT_EVENT_VM_CHANGED => audit_t($locale, 'vm_changed', [
             'action' => $actionLabel,
             'id' => $id,
@@ -126,8 +126,8 @@ function audit_event_description(string $eventCode, string $objectType, ?string 
             'action' => $actionLabel,
             'id' => $id,
             'role_part' => isset($context['role']) ? audit_t($locale, 'role_part', [
-                'role' => (string) $context['role'],
-                'previous_part' => ($context['previous_role'] ?? '') !== '' ? audit_t($locale, 'previous_part', ['previous' => (string) ($context['previous_role'] ?? '')]) : '',
+                'role' => audit_code_label($locale, 'machine_api_role', (string) $context['role']),
+                'previous_part' => ($context['previous_role'] ?? '') !== '' ? audit_t($locale, 'previous_part', ['previous' => audit_code_label($locale, 'machine_api_role', (string) ($context['previous_role'] ?? ''))]) : '',
             ]) : '',
         ]),
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_QUEUED => audit_t($locale, 'deploy_queued', [

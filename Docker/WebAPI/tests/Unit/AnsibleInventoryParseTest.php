@@ -499,6 +499,26 @@ final class AnsibleInventoryParseTest extends TestCase
     }
 
     /**
+     * D1-INV, question 6 (29.11.2026): the module prefix is read before the rights
+     * needles, because the line carries the account name. A wrong password of an
+     * account whose name holds such a word pauses like any other.
+     */
+    public function testARightsWordInTheAccountNameDoesNotHideARejectedSignIn(): void
+    {
+        foreach (['svc-restricted', 'privilege-reader', 'permission_svc'] as $account) {
+            $category = ansible_categorize_inventory_error(self::failure('Unable to log on to vCenter or ESXi API at esxi01:443  as ' . $account . ': Cannot complete login due to an incorrect user name or password.'), 2);
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_AUTH, $category, $account);
+            self::assertTrue(inventory_error_pauses_credential($category), $account);
+        }
+        // The measured NoPermission wordings carry no such prefix and stay authz.
+        foreach (['no-permission', 'not-authenticated'] as $name) {
+            $lines = strtolower(implode("\n", ansible_inventory_failure_lines(self::fixture($name))));
+            self::assertStringNotContainsString('unable to log on', $lines, $name);
+            self::assertSame(VIRTUSPHERE_INVENTORY_ERROR_AUTHZ, ansible_categorize_inventory_error(self::fixture($name), 2), $name);
+        }
+    }
+
+    /**
      * D1-INV: a word that belongs to somebody else's failure pauses nothing.
      * Each of the three removed needles gets a line it used to pause.
      */

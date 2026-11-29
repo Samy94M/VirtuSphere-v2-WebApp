@@ -98,8 +98,8 @@ $passwordMinLength = password_policy_min_length(db());
             <ol>
                 <li><?php echo h(__t('help_users.directory_step_config')); ?></li>
                 <li><?php echo h(__t('help_users.directory_step_controller')); ?></li>
-                <li><?php echo h(__t('help_users.directory_step_import')); ?></li>
                 <li><?php echo h(__t('help_users.directory_step_enable')); ?></li>
+                <li><?php echo h(__t('help_users.directory_step_import')); ?></li>
             </ol>
             <p><?php echo h(__t('help_users.directory_controller_change')); ?></p>
             <p><?php echo h(__t('help_users.directory_breakglass')); ?></p>

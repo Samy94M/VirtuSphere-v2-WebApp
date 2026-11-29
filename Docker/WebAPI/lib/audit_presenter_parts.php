@@ -157,7 +157,8 @@ function audit_mission_transfer_description(string $id, array $context, string $
 
 /**
  * A fixed identifier a sentence names, which is no context word: the setting a
- * row is about, the log tab of an export, a retention area (P3-6, P3-10). Its
+ * row is about, the log tab of an export, a retention area (P3-6, P3-10), the
+ * list of a CSV export (DA1 question 7). Its
  * label from `ident_<kind>_<identifier>` when the catalog has one, else
  * $stored, the form the sentence has always written. The English label IS that
  * stored form, so the stored sentence keeps it byte for byte (i18n R10); only a

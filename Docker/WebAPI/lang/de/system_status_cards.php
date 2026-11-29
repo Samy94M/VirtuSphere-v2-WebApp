@@ -19,6 +19,7 @@ return [
     'run_running_last' => 'Läuft seit :elapsed (letzter Lauf :last).',
     'fact_scan_ok' => 'Letzter Scan ohne offene Punkte.',
     'fact_scan_open_points' => 'Letzter Scan mit :count offenen Punkten.',
+    'fact_scan_open_points_one' => 'Letzter Scan mit 1 offenem Punkt.',
     'fact_scan_warning' => 'Letzter Scan mit offenen Punkten.',
     'fact_scan_fail' => 'Letzter Scan fehlgeschlagen.',
     'fact_scan_none' => 'Kein abgeschlossener Scan belegt.',

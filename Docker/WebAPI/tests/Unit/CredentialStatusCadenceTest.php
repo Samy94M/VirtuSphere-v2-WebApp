@@ -42,6 +42,27 @@ final class CredentialStatusCadenceTest extends TestCase
         );
     }
 
+    /**
+     * DA1 question 1 (29.11.2026): the Credentials page read the worker state and
+     * never passed it, so its line promised a cycle the inventory card denied.
+     * Every page that renders the line hands the state over.
+     */
+    public function testEveryRenderedCadenceLinePassesTheWorkerState(): void
+    {
+        $calls = [];
+        $lib = dirname(__DIR__, 2) . '/lib';
+        foreach ([...(glob($lib . '/*.php') ?: []), ...(glob($lib . '/*/*.php') ?: [])] as $file) {
+            preg_match_all('/h\(credential_cadence_esxi\(([^()]*)\)\)/', (string) file_get_contents($file), $matches);
+            foreach ($matches[1] as $arguments) {
+                $calls[basename($file)] = array_map('trim', explode(',', $arguments));
+            }
+        }
+        self::assertGreaterThan(1, count($calls), 'zero-match: no rendered cadence line found');
+        foreach ($calls as $file => $arguments) {
+            self::assertSame('$deployWorkerAlive', $arguments[3] ?? null, $file . ' renders the line without the worker state');
+        }
+    }
+
     public function testOneHourGetsItsOwnSentence(): void
     {
         // __t() does not pluralize; "alle 1 Stunden" is what a single catalog

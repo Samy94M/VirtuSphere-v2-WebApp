@@ -27,9 +27,9 @@ function blockerPayload(blockers, canQueue = false) {
       context: 'Modus: Vollständige Pipeline · Geprüfter Umfang: 1 VM',
     },
     labels: {
-      prefix: 'Blocker:',
-      count: blockers.length === 1 ? '1 Blocker verhindert das Einreihen.' : `${blockers.length} Blocker verhindern das Einreihen.`,
-      jump: 'Zum ersten Blocker',
+      prefix: 'Voraussetzung:',
+      count: blockers.length === 1 ? '1 offene Voraussetzung verhindert das Einreihen.' : `${blockers.length} offene Voraussetzungen verhindern das Einreihen.`,
+      jump: 'Zur ersten offenen Voraussetzung',
     },
   };
 }
@@ -108,9 +108,9 @@ test('live blocker list and queue button use the same endpoint verdict', async (
   const summary = page.locator('[data-deploy-blocker-summary]');
   await expect(summary).toContainText('2 Voraussetzungen offen');
   await expect(page.locator('[data-deploy-preparation-context]')).toContainText('Geprüfter Umfang: 1 VM');
-  await expect(page.locator('[data-deploy-blocker-list]')).not.toContainText('Blocker:');
+  await expect(page.locator('[data-deploy-blocker-list]')).not.toContainText('Voraussetzung:');
   await expect(page.locator('[data-deploy-queue-button]')).toBeDisabled();
-  await summary.getByRole('link', { name: 'Zum ersten Blocker' }).click();
+  await summary.getByRole('link', { name: 'Zur ersten offenen Voraussetzung' }).click();
   await expect(page.locator('#deploy-blocker-1')).toBeFocused();
   const preparationGeometry = await page.locator('[data-deploy-blockers]').evaluate((root) => {
     const outer = root.getBoundingClientRect();
@@ -336,7 +336,7 @@ test('invalid content type fails closed and 403 stops later live requests', asyn
   const form = page.locator('form:has([data-deploy-mission])');
   await changeAndReadBlockerRequest(page, () => form.locator('select[name="credential_esxi_id"]').selectOption(String(ids.esxi)));
   await expect(page.locator('[data-deploy-queue-button]')).toBeDisabled();
-  await expect(page.getByText(/Blocker konnten nicht aktuell geprüft werden/)).toBeVisible();
+  await expect(page.getByText(/Voraussetzungen konnten nicht aktuell geprüft werden/)).toBeVisible();
   await expect(page.locator('[data-deploy-preparation-status]')).toHaveText('Nicht verlässlich aktuell geprüft');
 
   await page.unroute('**/deploy_blockers.php?*');
@@ -407,7 +407,7 @@ test('a JSON error answer or ok:false is a visible unreliable check, never a lin
   await expect(status).toHaveText('Nicht verlässlich aktuell geprüft');
   await expect(failure).toHaveClass(/alert-warning/);
   await expect(failure).not.toHaveAttribute('data-deploy-blocker', '');
-  await expect(failure).toContainText('Beim Einreihen prüft der Server alle Voraussetzungen erneut');
+  await expect(failure).toContainText('Die Voraussetzungen konnten nicht aktuell geprüft werden. Beim Einreihen prüft der Server sie alle erneut');
   await expect(button).toBeEnabled();
   expect(requests, 'a failed check is retried on every change, unlike 401/403').toBe(4);
 });

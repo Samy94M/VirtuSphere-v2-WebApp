@@ -254,6 +254,8 @@ return [
     'https_meta_valid_to' => 'Valid until',
     'https_meta_fingerprint' => 'SHA-256 fingerprint',
     'https_meta_expires_soon' => 'Expires in :days days, renew in time',
+    'https_meta_expires_soon_one' => 'Expires in 1 day, renew in time',
+    'https_meta_expires_soon_zero' => 'Expires in less than 1 day, renew in time',
     'https_toggles_title' => 'HTTPS, redirect and HSTS',
     'https_enabled_title' => 'HTTPS listener',
     'https_enabled_hint' => 'Serves the portal additionally over HTTPS on port :port. HTTP always stays reachable, so machine clients and the recovery path are never cut off.',

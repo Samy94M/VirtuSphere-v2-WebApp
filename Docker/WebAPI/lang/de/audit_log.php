@@ -8,7 +8,7 @@ declare(strict_types=1);
 // :Platzhalter wie in der englischen Datei (scripts/lang-audit.php).
 //
 // Geschlossene Wörter aus dem Kontext (Gründe, Zustände, Ergebnisse) stehen unten als
-// code_<Feld>_<Wort>; freie Werte (Namen, Hosts, IDs, Rollen, Fehlertexte) werden
+// code_<Feld>_<Wort>; freie Werte (Namen, Hosts, IDs, Fehlertexte) werden
 // unverändert eingesetzt. Ein Schlüssel action_<token> bekommt
 // ein Verb in Partizipform, das am Satzende steht, und ist nur vorhanden, wo die
 // Anwendung dieses Token tatsächlich schreibt.
@@ -206,6 +206,12 @@ return [
     // Schlüssel code_<Feld>_<Wort>; der englische Wert ist das gespeicherte Wort selbst.
     'code_user_role_user' => 'Benutzer',
     'code_user_role_admin' => 'Administrator',
+    'code_machine_api_role_mecm_server' => 'MECM-Server',
+    'code_machine_api_role_ansible_host' => 'Ansible-Host',
+    'code_machine_api_role_client' => 'Client',
+    'code_machine_api_role_none' => 'keine Rolle',
+    'ident_mission_list_missions' => 'Missionen',
+    'ident_mission_list_templates' => 'Vorlagen',
     'ident_setting_deploy_api_base_url' => 'API-Basis-URL',
     'ident_setting_portal_timezone' => 'Anzeige-Zeitzone',
     'ident_setting_ansible_test_interval_hours' => 'Prüfintervall des Volltests',
@@ -222,7 +228,7 @@ return [
     'ident_log_tab_security' => 'Sicherheit',
     'ident_log_tab_resources' => 'Ressourcen',
     'ident_log_tab_deploy' => 'Bereitstellung',
-    'ident_log_tab_system' => 'System und Integrationen',
+    'ident_log_tab_system' => 'System und Einstellungen',
     'ident_retention_portal_logs_security' => 'Protokoll (Sicherheit)',
     'ident_retention_portal_logs_general' => 'Protokoll (übrige Reiter)',
     'ident_retention_client_events' => 'Client-Ereignisse',

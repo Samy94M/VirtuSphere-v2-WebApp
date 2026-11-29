@@ -146,6 +146,13 @@ final class SystemStatusBackupPanelTest extends TestCase
         self::assertStringContainsString(h(__t('settings.https_meta_expires_soon', ['days' => VIRTUSPHERE_HTTPS_CERT_EXPIRY_WARN_DAYS])), $soon);
         self::assertStringContainsString('href="' . h(settings_url(VIRTUSPHERE_SETTINGS_TAB_HTTPS)) . '"', $soon);
 
+        // One and zero have their own sentences ("in 1 Tagen" was one).
+        foreach ([1 => 'settings.https_meta_expires_soon_one', 0 => 'settings.https_meta_expires_soon_zero'] as $days => $key) {
+            $row = $this->row($this->render(['https' => $meta($days)]), 'https-certificate');
+            self::assertStringContainsString(h(__t($key)), $row);
+            self::assertStringNotContainsString(h(__t('settings.https_meta_expires_soon', ['days' => $days])), $row);
+        }
+
         $expired = $this->row($this->render(['https' => $meta(-1)], self::OPERATOR), 'https-certificate');
         self::assertStringContainsString('badge-danger', $expired);
         self::assertStringContainsString(h(__t('system_status_backup.https_expired_hint')), $expired);

@@ -208,9 +208,10 @@ function esxi_inventory_enqueue_due(mysqli $db): int
 {
     $hours = (int) repo_setting_value($db, VIRTUSPHERE_SETTING_ESXI_INVENTORY_INTERVAL_HOURS, (string) VIRTUSPHERE_ESXI_INVENTORY_INTERVAL_HOURS_DEFAULT);
     $ansibleHostSelected = esxi_inventory_ansible_resolution($db)['credential_id'] !== null;
-    // Same predicate the Credentials page names in its cadence line, so the two
-    // cannot disagree about when this loop runs. The global blockers are checked
-    // once with a null state before any credential is read.
+    // Same predicate the Credentials page names in its cadence line. The worker
+    // state is left out on purpose: a pull queued while the deploy service is
+    // down waits and runs once the service is back (DA1 question 1). The global
+    // blockers are checked once with a null state before any credential is read.
     if (esxi_inventory_automation_blocker($hours, null, $ansibleHostSelected) !== null) {
         return 0;
     }

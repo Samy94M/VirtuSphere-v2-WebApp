@@ -50,7 +50,7 @@ return [
     'account_locked_address' => 'account locked from this address for :duration minutes after :failures failed sign-ins',
     'ip_rate_limited' => 'ip rate limited for :duration minutes after :failures failed sign-ins',
     'session_expired' => 'session expired after :seconds seconds',
-    'session_ended' => 'Active Directory session ended: :reason',
+    'session_ended' => 'Session ended: :reason',
 
     // Users and directory
     'user_created' => 'created :source user id :id:named',
@@ -205,6 +205,12 @@ return [
     // code_<field>_<word>; the English value is the stored word itself.
     'code_user_role_user' => 'user',
     'code_user_role_admin' => 'admin',
+    'code_machine_api_role_mecm_server' => 'mecm_server',
+    'code_machine_api_role_ansible_host' => 'ansible_host',
+    'code_machine_api_role_client' => 'client',
+    'code_machine_api_role_none' => 'none',
+    'ident_mission_list_missions' => 'missions',
+    'ident_mission_list_templates' => 'templates',
     // P3-6, P3-10: audit_identifier_label(); the value is the stored form (i18n R10).
     'ident_setting_deploy_api_base_url' => 'deploy api base url',
     'ident_setting_portal_timezone' => 'portal timezone',

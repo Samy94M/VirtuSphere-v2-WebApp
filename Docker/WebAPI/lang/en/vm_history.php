@@ -23,6 +23,7 @@ return [
     'older' => 'Older entries',
     'newest' => 'Show newest',
     'empty' => 'There are no entries for this selection.',
+    'entries_heading' => 'Entries',
     'retention_heading' => 'Retention',
     'retention_days' => ':source: entries are removed after :days days.',
     'retention_none' => ':source: no age limit while the mission exists.',

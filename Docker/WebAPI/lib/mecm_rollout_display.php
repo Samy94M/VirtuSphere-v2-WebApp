@@ -60,6 +60,18 @@ function mecm_rollout_awaits_device_deletion(array $vm): bool
 }
 
 /**
+ * The name the client's hostname phase would set for an illegal stored name:
+ * every character outside `[A-Za-z0-9-]` removed first, then the first
+ * VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH characters, in the order of
+ * Powershell-MECM/clients/client_hostname.ps1. Empty when nothing usable is
+ * left; the client then sets no name and reports the phase as failed.
+ */
+function mecm_rollout_client_hostname_preview(string $hostname): string
+{
+    return substr((string) preg_replace('/[^A-Za-z0-9-]/', '', $hostname), 0, VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH);
+}
+
+/**
  * Whether the editor has to show the "current vs next rollout name" pair at all.
  *
  * Deliberately narrow: while the desired value and the snapshot are the same

@@ -6,6 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 2) . '/lib/audit_presenter.php';
 require_once dirname(__DIR__, 2) . '/lib/constants.php';
+require_once dirname(__DIR__, 2) . '/lib/machine_api_roles.php';
 require_once dirname(__DIR__, 2) . '/lib/permissions.php';
 
 /**
@@ -52,7 +53,12 @@ final class AuditIdentifierLabelTest extends TestCase
             $retention[$name] = $name;
         }
 
-        return ['setting' => $settings, 'log_tab' => $tabs, 'retention' => $retention];
+        $lists = [];
+        foreach ($this->missionListsWrittenByTheCode() as $list) {
+            $lists[$list] = $list;
+        }
+
+        return ['setting' => $settings, 'log_tab' => $tabs, 'retention' => $retention, 'mission_list' => $lists];
     }
 
     public function testEveryIdentifierHasALabelInBothLocalesAndTheEnglishLabelIsTheStoredForm(): void
@@ -106,6 +112,10 @@ final class AuditIdentifierLabelTest extends TestCase
         foreach (VIRTUSPHERE_ROLES as $role) {
             self::assertSame($layout['role_' . $role] ?? null, $de[audit_code_key('user_role', $role)] ?? null, $role);
         }
+        $settings = $this->catalog('de', 'settings');
+        foreach (VIRTUSPHERE_MACHINE_API_ROLES as $role) {
+            self::assertSame($settings['allowlist_role_' . $role] ?? null, $de[audit_code_key('machine_api_role', $role)] ?? null, $role);
+        }
     }
 
     public function testTheStoredEnglishSentencesDoNotChange(): void
@@ -116,6 +126,8 @@ final class AuditIdentifierLabelTest extends TestCase
         self::assertSame('updated session lifetime minutes 30 -> 45', $en(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_CHANGED, 'setting', 'session_lifetime_minutes', ['action' => 'updated', 'old_value' => '30', 'new_value' => '45']));
         self::assertSame('changed role for user id 5 to admin', $en(VIRTUSPHERE_AUDIT_EVENT_USER_ROLE_CHANGED, 'user', '5', ['role' => 'admin']));
         self::assertSame('exported logs tab security as CSV (3 of 3 row(s))', $en(VIRTUSPHERE_AUDIT_EVENT_LOGS_CSV_EXPORTED, 'log_view', 'security', ['rows_exported' => 3, 'total_rows' => 3]));
+        self::assertSame('exported templates list as CSV (3 row(s))', $en(VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED, 'mission_list', VIRTUSPHERE_AUDIT_MISSION_LIST_TEMPLATES, ['row_count' => 3]));
+        self::assertSame('role_assigned machine API ip 192.0.2.12 as mecm_server (was none)', $en(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_MACHINE_IP, 'client_ip', '192.0.2.12', ['action' => 'role_assigned', 'role' => 'mecm_server', 'previous_role' => VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE]));
         self::assertSame('retention purge: job_log_lines: 33; status_events: 4', $en(VIRTUSPHERE_AUDIT_EVENT_SYSTEM_RETENTION_PURGED, 'maintenance', 'retention', ['items' => ['job_log_lines: 33', 'status_events: 4']]));
     }
 
@@ -142,6 +154,17 @@ final class AuditIdentifierLabelTest extends TestCase
         self::assertStringContainsString('unknown_area: 2', $purge, 'an unknown area stays as written');
         self::assertStringContainsString('free text item', $purge, 'an item of another shape stays as written');
         self::assertStringNotContainsString('job_log_lines', $purge);
+
+        // DA1 question 7: the exported list and the roles of an allowlist entry.
+        $list = $de(VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED, 'mission_list', VIRTUSPHERE_AUDIT_MISSION_LIST_TEMPLATES, ['row_count' => 3]);
+        self::assertStringContainsString($catalog['ident_mission_list_templates'], $list);
+        self::assertStringNotContainsString('templates', $list);
+        self::assertStringContainsString('reports', $de(VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED, 'mission_list', 'reports', ['row_count' => 3]), 'an unknown list stays as written');
+        $machineIp = $de(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_MACHINE_IP, 'client_ip', '192.0.2.12', ['action' => 'role_assigned', 'role' => 'mecm_server', 'previous_role' => VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE]);
+        self::assertStringContainsString($catalog['code_machine_api_role_mecm_server'], $machineIp);
+        self::assertStringContainsString($catalog['code_machine_api_role_none'], $machineIp);
+        self::assertStringNotContainsString('mecm_server', $machineIp);
+        self::assertStringContainsString('old_role', $de(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_MACHINE_IP, 'client_ip', '192.0.2.12', ['action' => 'allowlisted', 'role' => 'old_role']), 'an unknown role stays as written');
 
         // Other item lists keep their items as written: the kind is opt-in.
         $relinked = $de(VIRTUSPHERE_AUDIT_EVENT_MECM_PACKAGES_RELINKED, 'catalog', 'packages', ['items' => ['job_log_lines: 1'], 'item_count' => 1]);
@@ -178,6 +201,27 @@ final class AuditIdentifierLabelTest extends TestCase
         self::assertGreaterThan(5, count($ids), 'zero-match: the settings writer scan found almost nothing');
 
         return $ids;
+    }
+
+    /** @return list<string> Every list a VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED writer names. */
+    private function missionListsWrittenByTheCode(): array
+    {
+        $names = [];
+        $files = array_merge(glob(self::ROOT . '/lib/*.php') ?: [], glob(self::ROOT . '/lib/*/*.php') ?: [], glob(self::ROOT . '/portal/*.php') ?: []);
+        foreach ($files as $file) {
+            preg_match_all("/VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED,\s*'mission_list',\s*([^\n]*?),\s*VIRTUSPHERE_AUDIT_RESULT_/", (string) file_get_contents($file), $calls);
+            foreach ($calls[1] as $argument) {
+                preg_match_all('/VIRTUSPHERE_AUDIT_MISSION_LIST_[A-Z_]+/', $argument, $constants);
+                self::assertNotEmpty($constants[0], basename($file) . ' names the list without its constant');
+                self::assertStringNotContainsString("'", $argument, basename($file) . ' types a list by hand');
+                foreach ($constants[0] as $constant) {
+                    $names[] = (string) constant($constant);
+                }
+            }
+        }
+        self::assertGreaterThan(1, count($names), 'zero-match: no mission list writer found');
+
+        return array_values(array_unique($names));
     }
 
     /** @return list<string> Every retention area the retention job names. */

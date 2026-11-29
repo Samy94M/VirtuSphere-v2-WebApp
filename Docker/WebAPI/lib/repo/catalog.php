@@ -228,13 +228,6 @@ function repo_os_vm_counts(mysqli $db): array
     return usage_evidence_os_vm_counts($db);
 }
 
-function createOS($osName, $osStatus, $connection)
-{
-    $values = repo_validate_os_values($connection, $osName, $osStatus);
-
-    return repo_execute($connection, 'INSERT INTO deploy_os (os_name, os_status) VALUES (?, ?)', 'ss', [$values['os_name'], $values['os_status']]);
-}
-
 function deleteOS($osId, $connection)
 {
     $id = repo_id($osId);
@@ -246,24 +239,6 @@ function deleteOS($osId, $connection)
     $stmt->bind_param('i', $id);
     $stmt->execute();
     if ($stmt->affected_rows === 0) {
-        throw new RuntimeException('OS entry not found.');
-    }
-
-    return true;
-}
-
-function updateOS($osId, $osName, $osStatus, $connection)
-{
-    $id = repo_id($osId);
-    if ($id <= 0) {
-        throw new InvalidArgumentException('OS id is required.');
-    }
-
-    $values = repo_validate_os_values($connection, $osName, $osStatus, $id);
-    $stmt = $connection->prepare('UPDATE deploy_os SET os_name = ?, os_status = ? WHERE id = ?');
-    $stmt->bind_param('ssi', $values['os_name'], $values['os_status'], $id);
-    $stmt->execute();
-    if ($stmt->affected_rows === 0 && repo_fetch_one($connection, 'SELECT id FROM deploy_os WHERE id = ? LIMIT 1', 'i', [$id]) === null) {
         throw new RuntimeException('OS entry not found.');
     }
 
@@ -326,11 +301,4 @@ function updateVlan($vlanId, $vlanName, $connection)
     }
 
     return true;
-}
-
-function createVLAN($vlanName, $connection)
-{
-    $values = repo_validate_vlan_values($connection, $vlanName);
-
-    return repo_execute($connection, 'INSERT INTO deploy_vlan (vlan_name) VALUES (?)', 's', [$values['vlan_name']]);
 }

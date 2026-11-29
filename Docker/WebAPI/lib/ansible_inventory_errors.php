@@ -145,19 +145,24 @@ function ansible_categorize_inventory_error(string $output, int $exitCode): stri
     ) {
         return VIRTUSPHERE_INVENTORY_ERROR_CERTIFICATE;
     }
+    // The prefix community.vmware and vmware.vmware put in front of every
+    // InvalidLogin, PasswordExpired included, whatever the server text says
+    // (D1-INV, measured: fixtures/ansible-inventory-2.19). Before the rights
+    // needles, because the same line carries the account name: an account named
+    // "svc-restricted" with a wrong password would read as authz and never
+    // pause. "... required permission(s) to log on ..." lacks the prefix.
+    if (str_contains($lower, 'unable to log on')) {
+        return VIRTUSPHERE_INVENTORY_ERROR_AUTH;
+    }
     if (str_contains($lower, 'permission') || str_contains($lower, 'not authorized') || str_contains($lower, 'privilege') || str_contains($lower, 'restricted')) {
         return VIRTUSPHERE_INVENTORY_ERROR_AUTHZ;
     }
     // A category that pauses the automation needs wordings with a source, so a
     // bare `login` or `authentication` is not one: both occur in failures that
     // say nothing about the password (a method name in a traceback, a proxy).
-    // The first needle is the prefix community.vmware and vmware.vmware put in
-    // front of every InvalidLogin, PasswordExpired included, whatever the
-    // server text says (D1-INV, measured: fixtures/ansible-inventory-2.19).
-    // Then the server text itself and the fault name, for an output without
-    // that prefix. "... required permission(s) to log on ..." is authz above.
-    if (str_contains($lower, 'unable to log on')
-        || str_contains($lower, 'cannot complete login')
+    // These are the server text itself and the fault name, for an output
+    // without the prefix above.
+    if (str_contains($lower, 'cannot complete login')
         || str_contains($lower, 'incorrect user name or password')
         || str_contains($lower, 'invalidlogin')
     ) {

@@ -80,6 +80,7 @@ require_once __DIR__ . '/../copy_control.php';
                 <li><?php echo h(__t('help_stack.ops_backup_disk_low')); ?></li>
                 <li><?php echo h(__t('help_stack.ops_backup_unknown')); ?></li>
                 <li><?php echo h(__t('help_stack.ops_backup_unencrypted')); ?></li>
+                <li><?php echo h(__t('help_stack.ops_backup_scrub')); ?></li>
             </ul>
             <p class="muted"><?php echo h(__t('help_stack.ops_backup_more')); ?></p>
         </section>

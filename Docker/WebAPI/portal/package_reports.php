@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../lib/bootstrap.php';
 require_once __DIR__ . '/../lib/layout.php';
 require_once __DIR__ . '/../lib/forms.php';
+require_once __DIR__ . '/../lib/package_run_report_constants.php';
 require_once __DIR__ . '/../lib/repo/package_run_reads.php';
 require_once __DIR__ . '/../lib/repo/package_run_search.php';
 require_once __DIR__ . '/../lib/package_report_filter.php';
@@ -49,7 +50,7 @@ layout_header(__t('package_report.list_heading'), $user, 'packages', 'packages')
 <div class="stack">
     <section class="panel">
         <h2><?php echo h(__t('package_report.list_heading')); ?></h2>
-        <p class="muted"><?php echo h(__t('package_report.list_hint')); ?></p>
+        <p class="muted"><?php echo h(__t('package_report.list_hint', ['days' => VIRTUSPHERE_PACKAGE_REPORT_RETENTION_DAYS])); ?> <?php echo h(__t('common.timezone_note', ['tz' => portal_timezone()])); ?></p>
         <?php if ($filter['scope'] === 'package') { ?>
             <p><?php echo h(__t('package_report.fixed_package', [
                 'package' => $filter['project'], 'version' => $filter['version'],

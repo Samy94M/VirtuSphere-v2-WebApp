@@ -254,6 +254,8 @@ return [
     'https_meta_valid_to' => 'Gültig bis',
     'https_meta_fingerprint' => 'SHA-256-Fingerabdruck',
     'https_meta_expires_soon' => 'Läuft in :days Tagen ab, rechtzeitig erneuern',
+    'https_meta_expires_soon_one' => 'Läuft in 1 Tag ab, rechtzeitig erneuern',
+    'https_meta_expires_soon_zero' => 'Läuft in weniger als 1 Tag ab, rechtzeitig erneuern',
     'https_toggles_title' => 'HTTPS, Umleitung und HSTS',
     'https_enabled_title' => 'HTTPS-Listener',
     'https_enabled_hint' => 'Stellt das Portal zusätzlich über HTTPS auf Port :port bereit. HTTP bleibt in jedem Fall erreichbar, damit Maschinen-Clients und der Wiederherstellungsweg nie abgeschnitten sind.',
