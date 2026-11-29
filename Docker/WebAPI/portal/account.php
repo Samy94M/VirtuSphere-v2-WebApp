@@ -69,12 +69,13 @@ $summary = trim((string) ($user['email'] ?? '')) !== ''
         <div class="alert alert-info"><?php echo h(__t('account.directory_password_external')); ?></div>
         <?php } else { ?>
         <?php if ((int) $user['must_change_password'] === 1) { ?><div class="alert alert-error"><?php echo h(__t('account.must_change')); ?></div><?php } ?>
+        <?php echo form_required_legend(); ?>
         <form class="stack narrow-form" method="post" action="account.php">
             <?php echo csrf_field(); ?>
-            <label for="current_password"><?php echo h(__t('account.current_password')); ?><input id="current_password" name="current_password" type="password" autocomplete="current-password" required></label>
+            <label for="current_password"><?php echo h(__t('account.current_password')); ?><input id="current_password" name="current_password" type="password" autocomplete="current-password"<?php echo form_required_attr('account_password', 'current_password'); ?> required></label>
             <?php $passwordHintId = form_hint_id('account', 'passwords'); ?>
-            <label><?php echo h(__t('account.new_password')); ?><input name="new_password" type="password"<?php echo form_control_attrs('account', 'new_password', null, [$passwordHintId], ''); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required></label>
-            <label><?php echo h(__t('account.confirm_password')); ?><input name="confirm_password" type="password"<?php echo form_control_attrs('account', 'confirm_password', null, [$passwordHintId], ''); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required></label>
+            <label><?php echo h(__t('account.new_password')); ?><input name="new_password" type="password"<?php echo form_control_attrs('account', 'new_password', null, [$passwordHintId], '') . form_required_attr('account_password', 'new_password'); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required></label>
+            <label><?php echo h(__t('account.confirm_password')); ?><input name="confirm_password" type="password"<?php echo form_control_attrs('account', 'confirm_password', null, [$passwordHintId], '') . form_required_attr('account_password', 'confirm_password'); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required></label>
             <p class="hint" id="<?php echo h($passwordHintId); ?>"><?php echo h(__t('account.password_hint', ['min' => $passwordMinLength])); ?></p>
             <div class="actions"><button class="button" type="submit"><?php echo h(__t('account.change_password')); ?></button></div>
         </form>

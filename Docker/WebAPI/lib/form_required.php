@@ -33,6 +33,25 @@ const VIRTUSPHERE_FORM_REQUIRED_FIELDS = [
     'user_create' => ['name', 'password'],
     'user_reset_password' => ['password'],
     'allowlist' => ['ip_address', 'role'],
+    'account_password' => ['current_password', 'new_password', 'confirm_password'],
+    // The password and the CA of a saved configuration are kept when empty, and
+    // the controller is rendered only while the directory is active.
+    'directory_config_create' => ['bind_upn', 'bind_password', 'ca_certificate_pem'],
+    'directory_config_update' => ['bind_upn', 'controller_id'],
+    'directory_controller' => ['host', 'port'],
+    'directory_search' => ['directory_search'],
+    'settings_retire' => ['retire_threshold'],
+    // The Ansible access is rendered only while more than one is available.
+    'settings_esxi' => ['esxi_inventory_interval_hours', 'esxi_inventory_ansible_credential_id'],
+    'settings_ansible_test' => ['ansible_test_interval_hours'],
+    'settings_api' => ['api_base_url'],
+    'mission_import_upload' => ['import_file'],
+    'mission_import_confirm' => ['mission_name'],
+    'deploy_queue' => ['mission_id', 'credential_esxi_id', 'credential_ansible_id', 'mode'],
+    'vlan_reassign' => ['vlan_from', 'vlan_to'],
+    'host_identity' => ['host_fingerprint'],
+    'create_release' => ['reason', 'recent_tasks_checked'],
+    'recovery_document' => ['resolution_code', 'reason'],
 ];
 
 /**

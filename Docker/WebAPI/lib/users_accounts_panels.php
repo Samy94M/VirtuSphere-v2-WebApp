@@ -3,9 +3,37 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/directory_constants.php';
+require_once __DIR__ . '/form_error_summary.php';
 require_once __DIR__ . '/users_page.php';
 // portal_empty_value() (R5/G28).
 require_once __DIR__ . '/layout_presenters.php';
+
+/**
+ * The summary of the refused save, above the forms of both views. The forms of
+ * the AD view share one key, so the refused action decides which controls its
+ * errors link to; a row action without a field names its reason without a link.
+ */
+function users_summary_html(): string
+{
+    $html = form_remembered_summary_html('create', ['name', 'email', 'password']);
+    $html .= form_remembered_summary_html('directory', match (form_old('directory', 'action')) {
+        'directory_save_config' => ['bind_upn', 'bind_password', 'ca_certificate_pem', 'user_search_base_dn', 'controller_id'],
+        'directory_add_controller' => ['host', 'port'],
+        'directory_search' => ['directory_search'],
+        default => [],
+    });
+    foreach (array_keys(form_state()) as $form) {
+        if (str_starts_with((string) $form, 'row-')) {
+            $html .= form_remembered_summary_html((string) $form, match (form_old((string) $form, 'action')) {
+                'set_email' => ['email'],
+                'reset_password' => ['password'],
+                default => [],
+            });
+        }
+    }
+
+    return $html;
+}
 
 /** @param list<array<string,mixed>> $rows */
 function users_render_accounts(array $rows, array $actor, int $passwordMinLength): void
@@ -23,7 +51,7 @@ function users_render_accounts(array $rows, array $actor, int $passwordMinLength
             <label><?php echo h(__t('users.field_email')); ?><input name="email" type="email" value="<?php echo h(form_old('create', 'email')); ?>"<?php echo form_control_attrs('create', 'email'); ?>><?php echo form_error_html('create', 'email'); ?></label>
             <label><?php echo h(__t('users.field_password')); ?><input name="password" type="password"<?php echo form_control_attrs('create', 'password', null, true) . form_required_attr('user_create', 'password'); ?> autocomplete="new-password" minlength="<?php echo h((string) $passwordMinLength); ?>" required><?php echo form_error_html('create', 'password'); ?><small class="hint" id="<?php echo h(form_hint_id('create', 'password')); ?>"><?php echo h(__t('users.password_hint', ['min' => $passwordMinLength])); ?></small></label>
             <label><?php echo h(__t('users.field_role')); ?><select name="role"><?php $createRole = form_old('create', 'role', VIRTUSPHERE_ROLE_USER); foreach (role_options() as $roleOption) { ?><option value="<?php echo h($roleOption); ?>" <?php echo $createRole === $roleOption ? 'selected' : ''; ?>><?php echo h(role_label($roleOption)); ?></option><?php } ?></select></label>
-            <div class="actions"><button class="button" type="submit"><?php echo h(__t('common.create')); ?></button></div>
+            <div class="actions"><button class="button" type="submit" formnovalidate><?php echo h(__t('common.create')); ?></button></div>
         </form>
     </section>
 

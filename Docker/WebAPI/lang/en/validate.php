@@ -70,7 +70,7 @@ return [
     'mission_stale' => 'The mission was changed by someone else in the meantime. Saving again fails until you choose "Continue with my input" or reload the page. Reloading discards your input; the comparison above the form shows what differs.',
     'template_name_required' => 'Enter a template name.',
     'target_mission_name_required' => 'Enter a target mission name.',
-    'target_mission_no_prefix' => 'Target mission names must not start with the template prefix.',
+    'target_mission_no_prefix' => 'Target mission names must not start with the template prefix ":prefix".',
     'source_not_template' => 'The source is not a template.',
     'source_not_mission' => 'The source is not a normal mission.',
 
@@ -99,7 +99,7 @@ return [
     'mission_activation_vm_name_conflict' => 'Template cannot become a mission: VM name ":vm" is already used in mission ":mission".',
     'template_clone_name_conflicts' => 'Cannot copy the template to a mission: these VM names already exist in other missions: :names',
     'mission_name_invalid' => 'Enter a valid mission name (no spaces, max 255 characters).',
-    'mission_import_no_template' => 'Imported missions must not start with the template prefix.',
+    'mission_import_no_template' => 'Imported missions must not start with the template prefix ":prefix".',
     'mission_import_list_required' => ':field must be a list of entries in the file.',
     'mission_import_entry_invalid' => 'Entry :position in :field is not a readable entry and is not carried over.',
     'mission_import_vm_entry_invalid' => 'VM no. :position in the file is not a readable entry and is not carried over.',

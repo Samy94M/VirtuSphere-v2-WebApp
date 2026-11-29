@@ -35,7 +35,6 @@ return [
     'err_email_invalid' => 'Email must be a valid address.',
     'err_password_min' => 'Password must be at least :min characters.',
     'err_self_deactivate' => 'You cannot deactivate your own account.',
-    'err_last_admin' => 'The last active administrator cannot be deactivated or demoted.',
     'err_last_local_admin' => 'The last active local administrator cannot be deactivated or demoted.',
     'err_local_action_only' => 'This action is available only for a local account.',
     'err_user_missing' => 'The user account was not found.',
@@ -47,5 +46,4 @@ return [
     'flash_email_unchanged' => 'Email address unchanged.',
     'flash_password_reset' => 'Password reset.',
     'flash_lock_cleared' => 'Lock cleared.',
-    'flash_check_input' => 'Check your input.',
 ];

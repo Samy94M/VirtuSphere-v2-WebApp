@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/edit_conflict_view.php';
+require_once __DIR__ . '/form_error_summary.php';
 
 /**
  * Build the inventory-backed field state rendered by mission_details.php.
@@ -102,6 +103,60 @@ function mission_details_submitted_changes(array $post): array
         'autostart_stop_action' => request_string($post, 'autostart_stop_action'),
         'autostart_wait_for_heartbeat' => request_string($post, 'autostart_wait_for_heartbeat', '0'),
     ];
+}
+
+/**
+ * The template prefix rule of one settings save, as a field error the save is
+ * refused with together with every other one (repo_refuse_mission_values()).
+ *
+ * @return array<string, string>
+ */
+function mission_details_prefix_errors(string $name, bool $isTemplate): array
+{
+    $prefix = ['prefix' => VIRTUSPHERE_TEMPLATE_PREFIX];
+    if ($isTemplate && $name !== '' && !mission_name_is_template($name)) {
+        return ['mission_name' => __t('mission_details.err_template_prefix_keep', $prefix)];
+    }
+    if (!$isTemplate && mission_name_is_template($name)) {
+        return ['mission_name' => __t('mission_details.err_mission_prefix', $prefix)];
+    }
+
+    return [];
+}
+
+/**
+ * Remembers a refused save of one of the three forms of the page. The copy forms
+ * validate their single name as mission_name, so that error moves to their input.
+ *
+ * @param array<string, mixed> $post
+ */
+function mission_details_remember_refusal(array $post, ValidationException $exception): void
+{
+    $copyForms = [
+        'clone_template' => ['clone', 'target_mission_name'],
+        'save_as_template' => ['save_template', 'target_template_name'],
+    ];
+    $copy = $copyForms[request_string($post, 'action')] ?? null;
+    if ($copy === null) {
+        form_remember_refusal('update', $post, $exception);
+
+        return;
+    }
+    $errors = [];
+    foreach ($exception->errors() as $field => $message) {
+        $errors[$field === 'mission_name' ? $copy[1] : $field] = $message;
+    }
+    form_remember_refusal($copy[0], $post, new ValidationException($errors, $exception->getMessage()));
+}
+
+/** The summary of the refused save, above every form of the page. */
+function mission_details_summary_html(): string
+{
+    return form_remembered_summary_html('update', [
+        'mission_name', 'wds_vlan', 'hypervisor_datastorage', 'hypervisor_datacenter', 'domain', 'mission_notes',
+        'autostart_start_delay', 'autostart_stop_delay', 'autostart_stop_action',
+    ]) . form_remembered_summary_html('clone', ['target_mission_name'])
+        . form_remembered_summary_html('save_template', ['target_template_name']);
 }
 
 /**

@@ -94,11 +94,12 @@ if ($deployPreview !== null) {
     <?php if ($selectedMissionDeviates) { ?>
         <div class="alert alert-warning"><strong><?php echo h(__t('deploy.warning_prefix')); ?></strong> <?php echo h(__t('deploy.inventory_deviation_warn')); ?> <a href="<?php echo h(system_status_url(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_ESXI)); ?>"><?php echo h(__t('deploy.inventory_deviation_link')); ?></a></div>
     <?php } ?>
+    <?php echo form_required_legend(); ?>
     <form class="form-grid" method="post" id="deploy-queue-form" action="deploy.php<?php echo $selectedMissionId > 0 ? '?mission_id=' . h((string) $selectedMissionId) : ''; ?>">
         <?php echo csrf_field(); ?>
         <input type="hidden" name="vm_selection_mission_id" value="<?php echo h((string) $selectedMissionId); ?>">
         <label><?php echo h(__t('deploy.label_mission')); ?>
-            <select name="mission_id" required data-deploy-mission <?php echo $missions === [] ? 'disabled' : ''; ?>>
+            <select name="mission_id"<?php echo form_required_attr('deploy_queue', 'mission_id'); ?> required data-deploy-mission <?php echo $missions === [] ? 'disabled' : ''; ?>>
                 <option value=""><?php echo h(__t('deploy.select_mission')); ?></option>
                 <?php foreach ($missions as $mission) { ?>
                     <option value="<?php echo h((string) $mission['id']); ?>" <?php echo (int) $mission['id'] === $selectedMissionId ? 'selected' : ''; ?>><?php echo h($mission['mission_name'] ?? ''); ?></option>
@@ -106,7 +107,7 @@ if ($deployPreview !== null) {
             </select>
         </label>
         <label><?php echo h(__t('deploy.label_esxi')); ?>
-            <select name="credential_esxi_id"<?php echo form_control_attrs('schedule', 'credential_esxi_id'); ?> required data-deploy-esxi <?php echo $esxiCredentials === [] ? 'disabled' : ''; ?>>
+            <select name="credential_esxi_id"<?php echo form_control_attrs('schedule', 'credential_esxi_id') . form_required_attr('deploy_queue', 'credential_esxi_id'); ?> required data-deploy-esxi <?php echo $esxiCredentials === [] ? 'disabled' : ''; ?>>
                 <option value=""><?php echo h(__t('deploy.select_esxi')); ?></option>
                 <?php foreach ($esxiCredentials as $credential) { ?>
                     <option value="<?php echo h((string) $credential['id']); ?>" <?php echo $selectedEsxiId === (string) $credential['id'] ? 'selected' : ''; ?>><?php echo h($credential['name'] ?? ''); ?></option>
@@ -116,7 +117,7 @@ if ($deployPreview !== null) {
         </label>
         <label><?php echo h(__t('deploy.label_ansible')); ?>
             <?php $selectedAnsibleId = deploy_form_value('credential_ansible_id'); ?>
-            <select name="credential_ansible_id" required data-deploy-ansible <?php echo $ansibleCredentials === [] ? 'disabled' : ''; ?>>
+            <select name="credential_ansible_id"<?php echo form_required_attr('deploy_queue', 'credential_ansible_id'); ?> required data-deploy-ansible <?php echo $ansibleCredentials === [] ? 'disabled' : ''; ?>>
                 <option value=""><?php echo h(__t('deploy.select_ansible')); ?></option>
                 <?php foreach ($ansibleCredentials as $credential) { ?>
                     <option value="<?php echo h((string) $credential['id']); ?>" <?php echo $selectedAnsibleId === (string) $credential['id'] ? 'selected' : ''; ?>><?php echo h($credential['name'] ?? ''); ?></option>
@@ -141,7 +142,7 @@ if ($deployPreview !== null) {
         $staggerLockActive = (int) deploy_form_value('stagger_minutes') > 0;
         ?>
         <label class="form-grid-row-start"><?php echo h(__t('deploy.label_mode')); ?>
-            <select name="mode"<?php echo form_control_attrs('schedule', 'mode', null, $staggerLockActive ? [$staggerLockHintId] : false, ''); ?> required
+            <select name="mode"<?php echo form_control_attrs('schedule', 'mode', null, $staggerLockActive ? [$staggerLockHintId] : false, '') . form_required_attr('deploy_queue', 'mode'); ?> required
                     data-stagger-modes="<?php echo h(implode(',', VIRTUSPHERE_DEPLOY_STAGGER_MODES)); ?>"
                     data-powercycle-modes="<?php echo h(implode(',', ansible_modes_using_powercycle())); ?>"
                     data-start-wait-modes="<?php echo h(implode(',', ansible_modes_using_start())); ?>">

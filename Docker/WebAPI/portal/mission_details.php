@@ -92,14 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($action === 'update') {
             $name = request_trimmed($_POST, 'mission_name');
-            if ($isTemplate && $name !== '' && !mission_name_is_template($name)) {
-                throw new ValidationException(['mission_name' => __t('mission_details.err_template_prefix_keep')]);
-            }
-            if (!$isTemplate && mission_name_is_template($name)) {
-                throw new ValidationException(['mission_name' => __t('mission_details.err_mission_prefix')]);
-            }
             // One column list for this save and the conflict comparison (lib/mission_details_page.php).
             $missionChanges = mission_details_submitted_changes($_POST);
+            repo_refuse_mission_values($connection, $missionChanges, mission_details_prefix_errors($name, $isTemplate), $missionId, false, !$isTemplate);
             // $mission holds the pre-update row (loaded before the POST branch), so
             // the diff names which columns changed and from what: this is the entry
             // that answers "who moved the mission to the wrong datastore". Notes are
@@ -152,17 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash_set('error', $message, '', $action);
         redirect_to($detailsUrl);
     } catch (ValidationException $exception) {
-        $message = portal_error_message($exception);
-        if (($_POST['action'] ?? '') === 'clone_template') {
-            // The clone form has a single target_mission_name input, so surface any
-            // mission validation error against that field instead of mission_name.
-            form_remember('clone', $_POST, ['target_mission_name' => $message]);
-        } elseif (($_POST['action'] ?? '') === 'save_as_template') {
-            form_remember('save_template', $_POST, ['target_template_name' => $message]);
-        } else {
-            form_remember('update', $_POST, $exception->errors());
-        }
-        flash_set('error', $message);
+        // The summary names every error; a flash could name one.
+        mission_details_remember_refusal($_POST, $exception);
         redirect_to($detailsUrl);
     } catch (Throwable $exception) {
         $message = portal_error_message($exception);
@@ -204,6 +190,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
           // first panel like on every page (R5/G22); the way back to the list is
           // a different move and stays one. ?>
     <?php echo mission_detail_nav($missionId, $isTemplate, 'details', $workContext); ?>
+    <?php echo mission_details_summary_html(); ?>
     <section class="panel">
         <div class="actions">
             <?php echo portal_back_link($overviewBackUrl ?? $missionListUrl, $overviewBackUrl !== null ? vm_overview_back_label($overviewFilter) : __t('common.back')); ?>
@@ -341,8 +328,10 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                     <p class="hint" id="<?php echo h($heartbeatHintId); ?>"><?php echo h(__t('mission_details.autostart_heartbeat_hint')); ?></p>
                 </div>
                 <?php $delayHintId = form_hint_id('update', 'autostart_delays'); ?>
-                <label><?php echo h(__t('mission_details.autostart_start_delay')); ?><input type="number" name="autostart_start_delay"<?php echo form_control_attrs('update', 'autostart_start_delay', null, [$delayHintId]); ?> min="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MIN); ?>" max="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MAX); ?>" value="<?php echo h(form_old('update', 'autostart_start_delay', (string) ((int) ($mission['autostart_start_delay'] ?? VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT)))); ?>" <?php echo $missionWrite ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'autostart_start_delay'); ?></label>
-                <label><?php echo h(__t('mission_details.autostart_stop_delay')); ?><input type="number" name="autostart_stop_delay"<?php echo form_control_attrs('update', 'autostart_stop_delay', null, [$delayHintId]); ?> min="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MIN); ?>" max="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MAX); ?>" value="<?php echo h(form_old('update', 'autostart_stop_delay', (string) ((int) ($mission['autostart_stop_delay'] ?? VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT)))); ?>" <?php echo $missionWrite ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'autostart_stop_delay'); ?></label>
+                <?php // Text with a numeric keyboard: with formnovalidate a number input would send
+                      // an unreadable entry as empty, and empty means the default. ?>
+                <label><?php echo h(__t('mission_details.autostart_start_delay')); ?><input type="text" inputmode="numeric" maxlength="11" name="autostart_start_delay"<?php echo form_control_attrs('update', 'autostart_start_delay', null, [$delayHintId]); ?> value="<?php echo h(form_old('update', 'autostart_start_delay', (string) ((int) ($mission['autostart_start_delay'] ?? VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT)))); ?>" <?php echo $missionWrite ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'autostart_start_delay'); ?></label>
+                <label><?php echo h(__t('mission_details.autostart_stop_delay')); ?><input type="text" inputmode="numeric" maxlength="11" name="autostart_stop_delay"<?php echo form_control_attrs('update', 'autostart_stop_delay', null, [$delayHintId]); ?> value="<?php echo h(form_old('update', 'autostart_stop_delay', (string) ((int) ($mission['autostart_stop_delay'] ?? VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT)))); ?>" <?php echo $missionWrite ? '' : 'readonly'; ?>><?php echo form_error_html('update', 'autostart_stop_delay'); ?></label>
                 <label><?php echo h(__t('mission_details.autostart_stop_action')); ?>
                     <select name="autostart_stop_action"<?php echo form_control_attrs('update', 'autostart_stop_action'); ?> <?php echo $missionWrite ? '' : 'disabled'; ?>>
                         <?php foreach (VIRTUSPHERE_AUTOSTART_STOP_ACTIONS as $stopActionValue) { ?>
@@ -353,7 +342,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                 </label>
                 <p class="hint form-grid-span-2" id="<?php echo h($delayHintId); ?>"><?php echo h(__t('mission_details.autostart_delay_hint')); ?> <a href="<?php echo h(help_url('deploy', 'help-autostart')); ?>"><?php echo h(__t('common.help')); ?></a></p>
             </div>
-            <?php if (can('missions.write', $user)) { ?><?php echo form_unsaved_status_html(); ?><div class="actions"><button class="button" type="submit" data-busy-label="<?php echo h(__t('mission_details.save_busy')); ?>"><?php echo h(__t('common.save')); ?></button></div><?php } ?>
+            <?php if (can('missions.write', $user)) { ?><?php echo form_unsaved_status_html(); ?><div class="actions"><button class="button" type="submit" formnovalidate data-busy-label="<?php echo h(__t('mission_details.save_busy')); ?>"><?php echo h(__t('common.save')); ?></button></div><?php } ?>
         </form>
     </section>
 
@@ -365,7 +354,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="clone_template">
                 <label><?php echo h(__t('mission_details.target_mission_name')); ?><input name="target_mission_name" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('clone', 'target_mission_name')); ?>"<?php echo form_control_attrs('clone', 'target_mission_name') . form_required_attr('mission_clone', 'target_mission_name'); ?> required><?php echo form_error_html('clone', 'target_mission_name'); ?></label>
-                <div class="actions"><button class="button" type="submit"><?php echo h(__t('mission_details.copy')); ?></button></div>
+                <div class="actions"><button class="button" type="submit" formnovalidate><?php echo h(__t('mission_details.copy')); ?></button></div>
             </form>
         </section>
     <?php } ?>
@@ -379,7 +368,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="save_as_template">
                 <label><?php echo h(__t('mission_details.template_name')); ?><input name="target_template_name" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h(form_old('save_template', 'target_template_name', VIRTUSPHERE_TEMPLATE_PREFIX . ($mission['mission_name'] ?? ''))); ?>"<?php echo form_control_attrs('save_template', 'target_template_name') . form_required_attr('mission_save_template', 'target_template_name'); ?> required><?php echo form_error_html('save_template', 'target_template_name'); ?></label>
-                <div class="actions"><button class="button" type="submit"><?php echo h(__t('mission_details.save_as_template')); ?></button></div>
+                <div class="actions"><button class="button" type="submit" formnovalidate><?php echo h(__t('mission_details.save_as_template')); ?></button></div>
             </form>
         </section>
     <?php } ?>

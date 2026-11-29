@@ -71,13 +71,14 @@ function deploy_log_render_create_release(mysqli $db, array $job, array $user): 
                 <a href="<?php echo h($releaseInventoryUrl); ?>"><?php echo h(__t('deploy.create_progress_link_inventory')); ?></a>
             </div>
         <?php } else { ?>
+            <?php echo form_required_legend(); ?>
             <form class="form-grid" method="post" action="deploy.php">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="create_unit_release">
                 <input type="hidden" name="job_id" value="<?php echo h((string) $jobId); ?>">
                 <input type="hidden" name="position" value="<?php echo h((string) $unresolved['position']); ?>">
                 <label for="create-release-reason"><?php echo h(__t('deploy.create_release_label_reason')); ?>
-                    <textarea id="create-release-reason" name="reason" rows="3" required></textarea>
+                    <textarea id="create-release-reason" name="reason" rows="3"<?php echo form_required_attr('create_release', 'reason'); ?> required></textarea>
                 </label>
                 <label for="create-release-reference"><?php echo h(__t('deploy.create_release_label_reference')); ?>
                     <input id="create-release-reference" name="reference" maxlength="255">
@@ -86,7 +87,7 @@ function deploy_log_render_create_release(mysqli $db, array $job, array $user): 
                       // the record cannot later be read as a task check this
                       // system performed. ?>
                 <label for="create-release-attest">
-                    <input id="create-release-attest" type="checkbox" name="recent_tasks_checked" value="1" required>
+                    <input id="create-release-attest" type="checkbox" name="recent_tasks_checked" value="1"<?php echo form_required_attr('create_release', 'recent_tasks_checked'); ?> required>
                     <?php echo h(__t('deploy.create_release_attest')); ?>
                 </label>
                 <p class="muted"><?php echo h(__t('deploy.create_release_attest_note')); ?></p>

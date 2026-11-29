@@ -115,12 +115,13 @@ function missions_render_import_preview(array $importPreview, array $user): void
               // it leaves the view, the state ages out with the preview TTL (or
               // is replaced by the next upload), and Back within that window
               // shows this same preview again. ?>
+        <?php echo form_required_legend(); ?>
         <form class="form-grid" method="post" action="missions.php?type=missions">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="import_confirm">
             <input type="hidden" name="import_token" value="<?php echo h($importPreview['token']); ?>">
             <label><?php echo h(__t('missions.import_new_name_label')); ?>
-                <input name="mission_name"<?php echo form_control_attrs('import_confirm', 'mission_name', null, false, $nameError); ?> maxlength="255" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h((string) $importPreview['suggested_name']); ?>" required><?php echo form_error_html('import_confirm', 'mission_name', null, $nameError); ?>
+                <input name="mission_name"<?php echo form_control_attrs('import_confirm', 'mission_name', null, false, $nameError) . form_required_attr('mission_import_confirm', 'mission_name'); ?> maxlength="255" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h((string) $importPreview['suggested_name']); ?>" required><?php echo form_error_html('import_confirm', 'mission_name', null, $nameError); ?>
             </label>
             <div class="actions">
                 <button class="button" type="submit" data-busy-label="<?php echo h(__t('missions.import_confirm_busy')); ?>" <?php echo $blockedInFile ? 'disabled' : ''; ?>><?php echo h(__t('missions.import_confirm_btn')); ?></button>
@@ -141,6 +142,7 @@ function missions_render_import_upload(): void
         <?php // The size limit is named here rather than only in the rejection,
               // and it is interpolated from the constant, never spelled out. ?>
         <p class="muted"><?php echo h(__t('missions.import_hint', ['max' => virtusphere_human_bytes(VIRTUSPHERE_MISSION_IMPORT_MAX_BYTES)])); ?></p>
+        <?php echo form_required_legend(); ?>
         <form class="form-grid" method="post" action="missions.php?type=missions" enctype="multipart/form-data">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="import_preview">
@@ -151,7 +153,7 @@ function missions_render_import_upload(): void
                   // server compares $_FILES['size'] against the same constant. ?>
             <input type="hidden" name="MAX_FILE_SIZE" value="<?php echo h((string) VIRTUSPHERE_MISSION_IMPORT_MAX_BYTES); ?>">
             <label><?php echo h(__t('missions.import_file_label')); ?>
-                <input type="file" name="import_file" accept="application/json,.json" required>
+                <input type="file" name="import_file" accept="application/json,.json"<?php echo form_required_attr('mission_import_upload', 'import_file'); ?> required>
             </label>
             <div class="actions"><button class="button button-secondary" type="submit" data-busy-label="<?php echo h(__t('missions.import_preview_busy')); ?>"><?php echo h(__t('missions.import_preview_btn')); ?></button></div>
         </form>

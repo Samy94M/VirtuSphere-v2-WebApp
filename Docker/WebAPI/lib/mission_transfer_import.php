@@ -112,7 +112,7 @@ function mission_import(mysqli $db, array $payload, string $newName, bool $dryRu
         $report['name_invalid_message'] = validator_text('validate.mission_name_invalid', 'Enter a valid mission name (no spaces, max 255 characters).');
     } elseif (mission_name_is_template($newName)) {
         $report['name_invalid'] = true;
-        $report['name_invalid_message'] = validator_text('validate.mission_import_no_template', 'Imported missions must not start with the template prefix.');
+        $report['name_invalid_message'] = validator_text('validate.mission_import_no_template', 'Imported missions must not start with the template prefix ":prefix".', ['prefix' => VIRTUSPHERE_TEMPLATE_PREFIX]);
     }
     if ($report['name_invalid']) {
         $report['blocked'] = true;
