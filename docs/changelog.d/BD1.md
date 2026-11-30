@@ -1,1 +1,0 @@
-- **Offline-Bundle: Netzausfall beim Laden ist kein Fehler des Bundles (BD1, 30.11.2026).** Scheitert das Laden von `vendor`, Collections oder Wheels, fragt das Skript die Quellen dieses Schritts. Antwortet eine nicht, meldet das Gate `infrastructure_error` mit Klartext, sonst bleibt es rot. Wirkung auf Prod: keine.
