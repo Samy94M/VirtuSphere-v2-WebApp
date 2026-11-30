@@ -177,7 +177,7 @@ function repo_validate_mission_values(mysqli $db, array $missionData, int $exclu
 }
 
 /** @return list<array<string, mixed>> */
-function getMissions($connection)
+function getMissions(mysqli $connection): array
 {
     $stmt = $connection->prepare('SELECT m.*, (SELECT COUNT(*) FROM deploy_vms v WHERE v.mission_id = m.id) AS vm_count FROM deploy_missions m ORDER BY m.mission_name');
     $stmt->execute();
@@ -198,7 +198,7 @@ function getMissions($connection)
  * guards (repo_delete_credential, the bulk VM delete) already answered this
  * situation, and they answer it the same way: refuse, do not cancel.
  */
-function deleteMission($id, $connection)
+function deleteMission(int $id, mysqli $connection): bool
 {
     $missionId = repo_id($id);
     if ($missionId <= 0) {

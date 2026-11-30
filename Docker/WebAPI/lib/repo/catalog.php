@@ -42,7 +42,7 @@ function repo_vlan_name_exists(mysqli $db, string $name): bool
 // filtering matches the previous effective behavior of every caller
 // (including the legacy token API).
 /** @return list<array<string, mixed>> */
-function getPackages($connection, string $statusFilter = 'active')
+function getPackages(mysqli $connection, string $statusFilter = 'active'): array
 {
     $sql = match ($statusFilter) {
         'all' => 'SELECT * FROM deploy_packages ORDER BY package_name, package_version',
@@ -72,7 +72,7 @@ function repo_package_count(mysqli $db): int
 }
 
 /** @return list<array<string, mixed>> */
-function getOS($connection, bool $includeRetired = false)
+function getOS(mysqli $connection, bool $includeRetired = false): array
 {
     $sql = $includeRetired
         ? 'SELECT * FROM deploy_os ORDER BY os_name'
@@ -180,7 +180,7 @@ function repo_os_vm_counts(mysqli $db): array
     return usage_evidence_os_vm_counts($db);
 }
 
-function deleteOS($osId, $connection)
+function deleteOS(int $osId, mysqli $connection): bool
 {
     $id = repo_id($osId);
     if ($id <= 0) {
@@ -198,7 +198,7 @@ function deleteOS($osId, $connection)
 }
 
 /** @return list<array<string, mixed>> */
-function getVLAN($connection)
+function getVLAN(mysqli $connection): array
 {
     $stmt = $connection->prepare('SELECT * FROM deploy_vlan ORDER BY vlan_name');
     $stmt->execute();
@@ -221,7 +221,7 @@ function repo_active_vlans(mysqli $db): array
     return repo_fetch_all($stmt->get_result());
 }
 
-function deleteVLAN($vlanId, $connection)
+function deleteVLAN(int $vlanId, mysqli $connection): bool
 {
     $id = repo_id($vlanId);
     if ($id <= 0) {

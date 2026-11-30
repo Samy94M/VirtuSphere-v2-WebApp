@@ -9,7 +9,7 @@ declare(strict_types=1);
 const REPO_VM_RELATION_BATCH_SIZE = 500;
 
 /** @return list<array<string, mixed>> */
-function getVMs($connection, $missionId)
+function getVMs(mysqli $connection, int $missionId): array
 {
     $missionId = repo_id($missionId);
     $stmt = $connection->prepare('SELECT * FROM deploy_vms WHERE mission_id = ? ORDER BY vm_name');
