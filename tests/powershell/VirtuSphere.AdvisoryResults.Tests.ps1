@@ -250,33 +250,45 @@ Describe 'the offline bundle uses the same finding exit code' {
     }
 }
 
-# The section itself under a real shell: set -e ends a script at the first call that
-# fails, which no look at the text shows. Only dkr answers from a table.
-Describe 'the CVE section of the offline bundle, executed' {
+# Sections 2 to 4 under a real shell, with the real locks: set -e ends a script at the
+# first call that fails, which no look at the text shows. Only dkr answers from a table.
+Describe 'loading and CVE sections of the offline bundle, executed' {
     BeforeAll {
         $script:ShExe = Find-Sh
-        if (-not $script:ShExe) { throw 'sh not found: the CVE section of the bundle cannot be proven (infrastructure)' }
+        if (-not $script:ShExe) { throw 'sh not found: the sections of the bundle cannot be proven (infrastructure)' }
         $bundle = [System.IO.File]::ReadAllText((Join-Path (Join-Path $script:RepoRoot 'scripts') 'build-offline-bundle.sh')) -replace "`r`n", "`n"
-        $start = $bundle.IndexOf('# --- 4) SBOM + CVE-Bericht')
+        $start = $bundle.IndexOf('# --- 2) PHP-Abhaengigkeiten')
         $end = $bundle.IndexOf('# --- 5) ')
-        if ($start -lt 0 -or $end -le $start) { throw 'CVE section of the bundle not found (zero-match)' }
+        if ($start -lt 0 -or $end -le $start) { throw 'sections of the bundle not found (zero-match)' }
         $script:CveSection = $bundle.Substring($start, $end - $start)
         $script:CveStub = @'
 set -eu
 STAGE=.
+OUT_M=.
 ROOT_M=.
 TRIVY_REF=trivy
+ANSIBLE_IMAGE=ansible
+PHP_IMAGE=php
 dkr() {
     kind=report
     for last in "$@"; do
         case "$last" in
             spdx-json) kind=sbom ;;
             --exit-code) kind=scan ;;
+            *'composer install'*) kind=vendor ;;
+            ansible-galaxy) kind=galaxy ;;
+            pip) kind=wheels ;;
+            python3) kind=probe ;;
         esac
     done
+    case "$kind" in vendor|galaxy|wheels) last=load ;; esac
     printf '%s:%s\n' "$last" "$kind" >> calls
-    rc=$(sed -n "s/^$last:$kind=//p" answers)
-    return "${rc:-0}"
+    if [ "$kind" = wheels ]; then
+        mkdir -p deps/wheels
+        : > deps/wheels/ansible_core-1-py3-none-any.whl
+    fi
+    answer=$(sed -n "s|^$last:$kind=||p" answers)
+    return "${answer:-0}"
 }
 '@ -replace "`r`n", "`n"
         $script:CveRuns = 0
@@ -285,9 +297,9 @@ dkr() {
             param([string[]]$Answers = @())
             $script:CveRuns++
             $work = Join-Path $TestDrive ('cve-{0}' -f $script:CveRuns)
-            foreach ($directory in @('sbom', 'reports')) { New-Item -ItemType Directory -Path (Join-Path $work $directory) -Force | Out-Null }
+            foreach ($directory in @('sbom', 'reports', 'deps', 'runner', 'collections')) { New-Item -ItemType Directory -Path (Join-Path $work $directory) -Force | Out-Null }
             $files = @{
-                'run.sh'      = $script:CveStub + "`n" + $script:CveSection + "`necho reached-the-end`n"
+                'run.sh'      = $script:CveStub + "`nROOT='" + ($script:RepoRoot -replace '\\', '/') + "'`n" + $script:CveSection + "`necho reached-the-end`n"
                 'answers'     = (@($Answers | ForEach-Object { $_ + "`n" }) -join '')
                 '.all-images' = "a`tt`ti`td`tf`nb`tt`ti`td`tf`n"
             }
@@ -310,7 +322,54 @@ dkr() {
         $run = Invoke-CveSection
         $run.ExitCode | Should -Be 0
         $run.Text | Should -Match 'reached-the-end$'
-        $run.Calls | Should -Be @('a:sbom', 'a:report', 'a:scan', 'b:sbom', 'b:report', 'b:scan')
+        $run.Calls | Should -Be @('load:vendor', 'load:galaxy', 'load:wheels', 'a:sbom', 'a:report', 'a:scan', 'b:sbom', 'b:report', 'b:scan')
+    }
+
+    It 'ends with 2 when <Step> fails (exit <Code>) and <Source> does not answer' -TestCases @(
+        @{ Step = 'vendor'; Code = 100; Source = 'https://api.github.com/'; Text = 'composer vendor' }
+        @{ Step = 'vendor'; Code = 1; Source = 'https://api.github.com/'; Text = 'composer vendor' }
+        @{ Step = 'galaxy'; Code = 1; Source = 'https://galaxy.ansible.com/api/'; Text = 'Ansible-Collections' }
+        @{ Step = 'wheels'; Code = 1; Source = 'https://pypi.org/simple/pip/'; Text = 'Python-Wheels' }
+        @{ Step = 'wheels'; Code = 1; Source = 'https://files.pythonhosted.org/'; Text = 'Python-Wheels' }
+    ) {
+        param($Step, $Code, $Source, $Text)
+        $run = Invoke-CveSection @(('load:{0}={1}' -f $Step, $Code), ('{0}:probe=1' -f $Source))
+        $run.ExitCode | Should -Be 2
+        $run.Text | Should -Match ('(?m)^offline-bundle: \[bundle\.load\] {0} \(exit {1}\): {2} nicht erreichbar' -f $Text, $Code, [regex]::Escape($Source))
+        $run.Calls | Should -Contain ('{0}:probe' -f $Source)
+        $run.Calls | Should -Not -Contain 'a:sbom'
+    }
+
+    It 'stays a fail when <Step> fails while its sources answer' -TestCases @(
+        @{ Step = 'vendor'; Code = 100; Probes = 1 }
+        @{ Step = 'vendor'; Code = 1; Probes = 1 }
+        @{ Step = 'galaxy'; Code = 1; Probes = 1 }
+        @{ Step = 'wheels'; Code = 1; Probes = 2 }
+    ) {
+        param($Step, $Code, $Probes)
+        $run = Invoke-CveSection @('load:{0}={1}' -f $Step, $Code)
+        $run.ExitCode | Should -Be 1
+        $run.Text | Should -Match ('(?m)^offline-bundle: \[bundle\.load\] .* fehlgeschlagen \(exit {0}\)\.$' -f $Code)
+        @($run.Calls -match ':probe$').Count | Should -Be $Probes
+    }
+
+    It 'ends with 2 and asks no source when docker cannot run <Call>' -TestCases @(
+        @{ Call = 'load:vendor' }
+        @{ Call = 'load:galaxy' }
+        @{ Call = 'load:wheels' }
+        @{ Call = 'a:sbom' }
+    ) {
+        param($Call)
+        $run = Invoke-CveSection @($Call + '=125')
+        $run.ExitCode | Should -Be 2
+        $run.Text | Should -Match '\[bundle\.load\] .*docker konnte nicht starten'
+        @($run.Calls -match ':probe$').Count | Should -Be 0
+    }
+
+    It 'stays a fail when trivy cannot write an SBOM' {
+        $run = Invoke-CveSection @('a:sbom=1')
+        $run.ExitCode | Should -Be 1
+        $run.Text | Should -Match '\[bundle\.load\] SBOM fuer a fehlgeschlagen \(exit 1\)'
     }
 
     It 'ends with 2 when trivy has no result for <Call>, and still looks at the other image' -TestCases @(
@@ -341,5 +400,33 @@ dkr() {
         $both.ExitCode | Should -Be 1
         $both.Text | Should -Match ('fixbare Critical/High-CVEs in {0} ' -f $Finding)
         $both.Text | Should -Match ('ohne Bericht fuer {0} ' -f $Failure)
+    }
+
+    It 'asks every source a loading step uses' {
+        # Derived: every docker run of a loading step ends in load_failed.
+        $runs = [regex]::Matches($script:CveSection, '(?m)^\s*dkr run --rm(?:[^\n]*\\\n)+[^\n]*')
+        $runs.Count | Should -BeGreaterThan 4
+        foreach ($run in $runs) { $run.Value | Should -Match '\|\| (load_failed |cve_rc=\$\?)' }
+        $lock = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'Docker/WebAPI/composer.lock')) | ConvertFrom-Json
+        $hosts = @(@($lock.packages) + @($lock.'packages-dev') | ForEach-Object { ([uri]$_.dist.url).Host } | Sort-Object -Unique)
+        $asked = @((Invoke-CveSection @('load:vendor=1')).Calls -match ':probe$' -replace '^https://([^/]+)/:probe$', '$1')
+        $asked | Should -Be $hosts
+    }
+}
+
+Describe 'the offline-bundle gate says why the environment is incomplete' {
+    It 'shows the last line of the script behind exit 2, and keeps exit 1 a fail' {
+        $script:BundleResult = $null
+        $shExe = 'sh'
+        $null = $shExe
+        function Invoke-CheckShell { return $script:BundleResult }
+        $script:BundleResult = @{ ExitCode = 2; Output = @('==> x', 'offline-bundle: [bundle.load] composer vendor (exit 100): https://api.github.com/ nicht erreichbar, kein Urteil ueber das Bundle.'); StartFailed = $false }
+        $outcome = & $script:GateBodies['offline-bundle']
+        $outcome.class | Should -Be 'infrastructure_error'
+        $outcome.detail | Should -Be 'Bundle-Umgebung unvollstaendig: [bundle.load] composer vendor (exit 100): https://api.github.com/ nicht erreichbar, kein Urteil ueber das Bundle.'
+        $script:BundleResult = @{ ExitCode = 2; Output = @('sh: gone'); StartFailed = $false }
+        (& $script:GateBodies['offline-bundle']).detail | Should -Be 'Bundle-Umgebung unvollstaendig'
+        $script:BundleResult = @{ ExitCode = 1; Output = @('offline-bundle: [bundle.load] Python-Wheels fehlgeschlagen (exit 1).'); StartFailed = $false }
+        (& $script:GateBodies['offline-bundle']).class | Should -Be 'fail'
     }
 }

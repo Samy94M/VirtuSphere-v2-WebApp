@@ -222,7 +222,11 @@ function Register-ReleaseCheckGates {
         $bundleDir = ((Join-Path $artifactDir 'offline-bundle') -replace '\\', '/')
         $r = Invoke-CheckShell 'build-offline-bundle.sh' @('--release', $bundleDir)
         if ($null -eq $r) { return New-InfraResult 'kein sh verfuegbar' }
-        if ($r.ExitCode -eq 2) { return New-InfraResult 'Bundle-Umgebung unvollstaendig' $r.Output }
+        if ($r.ExitCode -eq 2) {
+            # Die letzte eigene Zeile des Skripts nennt den Grund (etwa [bundle.load]).
+            $reason = @($r.Output | Where-Object { $_ -match '^offline-bundle: ' } | Select-Object -Last 1) -replace '^offline-bundle: ', ': '
+            return New-InfraResult ('Bundle-Umgebung unvollstaendig' + ($reason -join '')) $r.Output
+        }
         Format-ToolResult $r ('Offline-Bundle gebaut und offline verifiziert: ' + $bundleDir) 'Offline-Bundle fehlgeschlagen'
     }
 

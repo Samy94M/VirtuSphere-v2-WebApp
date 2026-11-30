@@ -32,7 +32,8 @@
 # weil Altdateien sonst mit ins SHA256SUMS-Manifest gehasht wuerden.
 #
 # Exitcodes: 0 Bundle gebaut und verifiziert | 1 Qualitaet (CVE, dirty bei
-#            --release, Roundtrip-Bruch) | 2 Umgebung unvollstaendig.
+#            --release, Roundtrip-Bruch) | 2 Umgebung unvollstaendig (auch: eine
+#            Quelle war beim Laden oder fuer den CVE-Scan nicht erreichbar).
 set -eu
 
 # Git-Bash/MSYS wandelt absolute POSIX-Argumente (-w /tmp/app, --ignorefile
@@ -230,14 +231,54 @@ verify_image_set "$STAGE/.tool-refs" "$STAGE/tools/images.txt" "Werkzeug"
 cat "$STAGE/images.txt" "$STAGE/tools/images.txt" > "$STAGE/.all-images"
 
 # --- 2) PHP-Abhaengigkeiten: vendor.tar.gz ohne Dev-Pakete --------------------
+#
+# Ein Ladeschritt ohne Netz endet mit demselben Code wie ein echter Fehler:
+# ansible-galaxy und pip mit 1, composer mit 100 (gemessen). Nach einem Fehlschlag
+# entscheidet deshalb, ob die Quelle erreichbar ist: wenn nicht, ist die Umgebung
+# unvollstaendig (2), sonst bleibt es ein Fehler des Bundles (1). Jede HTTP-Antwort
+# unter 500 gilt als erreichbar. 125 meldet docker selbst.
+source_reachable() {
+    dkr run --rm "$ANSIBLE_IMAGE" python3 -c '
+import sys, urllib.error, urllib.request
+try:
+    urllib.request.urlopen(sys.argv[1], timeout=20)
+except urllib.error.HTTPError as error:
+    sys.exit(1 if error.code >= 500 else 0)
+except Exception:
+    sys.exit(1)
+' "$1"
+}
+load_failed() {
+    step=$1
+    rc=$2
+    shift 2
+    if [ "$rc" -eq 125 ]; then
+        echo "offline-bundle: [bundle.load] $step: docker konnte nicht starten (exit 125)."
+        exit 2
+    fi
+    for url in "$@"; do
+        if ! source_reachable "$url"; then
+            echo "offline-bundle: [bundle.load] $step (exit $rc): $url nicht erreichbar, kein Urteil ueber das Bundle."
+            exit 2
+        fi
+    done
+    echo "offline-bundle: [bundle.load] $step fehlgeschlagen (exit $rc)."
+    exit 1
+}
+
 echo "==> composer vendor (--no-dev) bauen"
+# composer install fragt nur die Quellen aus dem Lock.
+COMPOSER_SOURCES=$(awk '/"dist": [{]/ { dist = 1 } dist && /"url":/ { dist = 0; split($0, part, "/"); print "https://" part[3] "/" }' \
+    "$ROOT/Docker/WebAPI/composer.lock" | LC_ALL=C sort -u)
+# shellcheck disable=SC2086
 dkr run --rm \
     -v "$ROOT_M/Docker/WebAPI/composer.json:/tmp/app/composer.json:ro" \
     -v "$ROOT_M/Docker/WebAPI/composer.lock:/tmp/app/composer.lock:ro" \
     -v "$OUT_M/deps:/bundle-out" \
     -e COMPOSER_CACHE_DIR=/tmp/composer-cache -e COMPOSER_ALLOW_SUPERUSER=1 \
     -w /tmp/app "$PHP_IMAGE" \
-    sh -c 'composer install --no-dev --no-interaction --no-progress --no-scripts --quiet && tar czf /bundle-out/vendor.tar.gz vendor'
+    sh -c 'composer install --no-dev --no-interaction --no-progress --no-scripts --quiet && tar czf /bundle-out/vendor.tar.gz vendor' \
+    || load_failed 'composer vendor' $? $COMPOSER_SOURCES
 
 # --- 3) Ansible-Collections fuer den Air-Gap-Control-Node ---------------------
 echo "==> Ansible-Collections herunterladen"
@@ -245,7 +286,8 @@ dkr run --rm \
     -v "$ROOT_M/Ansible/requirements.yml:/tmp/requirements.yml:ro" \
     -v "$OUT_M/collections:/bundle-out" \
     "$ANSIBLE_IMAGE" \
-    ansible-galaxy collection download -r /tmp/requirements.yml -p /bundle-out
+    ansible-galaxy collection download -r /tmp/requirements.yml -p /bundle-out \
+    || load_failed 'Ansible-Collections' $? https://galaxy.ansible.com/api/
 
 # --- 3a) Durable Runner: offline und mit eigenem geschlossenem Manifest -------
 #
@@ -293,7 +335,8 @@ dkr run --rm \
     pip download --no-cache-dir --dest /bundle-out/wheels \
     --only-binary=:all: --python-version 312 \
     --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
-    $HOST_PKGS setuptools wheel
+    $HOST_PKGS setuptools wheel \
+    || load_failed 'Python-Wheels' $? https://pypi.org/simple/pip/ https://files.pythonhosted.org/
 ls "$STAGE/deps/wheels"/ansible_core-*.whl >/dev/null 2>&1 \
     || { echo "offline-bundle: [bundle.wheelhouse] kein ansible-core-Wheel im Wheelhouse gelandet." >&2; exit 1; }
 if ls "$STAGE/deps/wheels"/*musllinux*.whl >/dev/null 2>&1; then
@@ -310,7 +353,8 @@ while IFS="$(printf '\t')" read -r ref _tag _id _digest _file; do
     dkr run --rm \
         -v //var/run/docker.sock:/var/run/docker.sock \
         -v virtusphere-trivy-cache://root/.cache \
-        "$TRIVY_REF" image --quiet --format spdx-json "$ref" > "$STAGE/sbom/$safe.spdx.json"
+        "$TRIVY_REF" image --quiet --format spdx-json "$ref" > "$STAGE/sbom/$safe.spdx.json" \
+        || load_failed "SBOM fuer $ref" $?
     # Voller Bericht (inkl. unfixed) als Bundle-Artefakt; blockiert wird nur,
     # was fixbar ist (--ignore-unfixed) - dieselbe Politik wie das
     # image-cve-Gate, dokumentiert in .trivyignore.yaml. Ohne CVE-Datenbank
