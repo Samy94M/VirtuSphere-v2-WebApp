@@ -6,6 +6,7 @@ require_once __DIR__ . '/lang.php';
 require_once __DIR__ . '/audit_vocabulary.php';
 require_once __DIR__ . '/directory_constants.php';
 require_once __DIR__ . '/remote_execution_constants.php';
+require_once __DIR__ . '/integration_source_label.php';
 
 /**
  * Word and fragment helpers of the audit presenter (lib/audit_presenter.php). Every word
@@ -171,6 +172,18 @@ function audit_identifier_label(string $locale, string $kind, string $identifier
     $label = Lang::getIn($locale, $key);
 
     return $label === $key ? $stored : $label;
+}
+
+/**
+ * The reporting channel a row is about (NF2), named as the System status page
+ * names it. English keeps the source itself, because that sentence is the stored
+ * one (i18n R10); an unknown source shows as written.
+ */
+function audit_integration_source_label(string $locale, string $source): string
+{
+    $key = $locale === 'en' ? null : integration_source_label_key($source);
+
+    return $key === null ? $source : Lang::getIn($locale, $key);
 }
 
 /** @param array<string,mixed> $context */

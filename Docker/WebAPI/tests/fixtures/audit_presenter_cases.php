@@ -243,7 +243,7 @@ return [
     ['id' => 'deploy_recovery_reviewed_manual', 'event' => VIRTUSPHERE_AUDIT_EVENT_DEPLOY_RECOVERY_REVIEWED, 'object_type' => 'system', 'object_id' => null, 'result' => VIRTUSPHERE_AUDIT_RESULT_SUCCESS, 'context' => ['reviewed_count' => 4, 'requested_count' => 2, 'manual_count' => 1]],
     ['id' => 'deploy_recovery_reviewed_nothing', 'event' => VIRTUSPHERE_AUDIT_EVENT_DEPLOY_RECOVERY_REVIEWED, 'object_type' => 'system', 'object_id' => null, 'result' => VIRTUSPHERE_AUDIT_RESULT_WARNING, 'context' => ['reviewed_count' => 0, 'requested_count' => 0]],
 
-    // integration.state_changed: the sentence always says [maintenance-worker], whatever the source
+    // integration.state_changed: the stored sentence always says [maintenance-worker], whatever the source
     ['id' => 'integration_state_device_sync_stale', 'event' => VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE, 'object_type' => 'integration_source', 'object_id' => 'device-sync', 'result' => VIRTUSPHERE_AUDIT_RESULT_WARNING, 'context' => ['old_state' => 'ok', 'new_state' => 'stale']],
     ['id' => 'integration_state_deploy_worker_recovered', 'event' => VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE, 'object_type' => 'integration_source', 'object_id' => 'deploy-worker', 'result' => VIRTUSPHERE_AUDIT_RESULT_RECOVERED, 'context' => ['old_state' => 'stale', 'new_state' => 'ok']],
     ['id' => 'integration_state_site_health_degraded', 'event' => VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE, 'object_type' => 'integration_source', 'object_id' => 'mecm-site-health', 'result' => VIRTUSPHERE_AUDIT_RESULT_WARNING, 'context' => ['old_state' => 'ok', 'new_state' => 'degraded']],

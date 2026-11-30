@@ -103,13 +103,42 @@ final class AuditPresenterLocaleTest extends TestCase
             audit_event_description(VIRTUSPHERE_AUDIT_EVENT_CREDENTIAL_TESTED, 'credential', '5', VIRTUSPHERE_AUDIT_RESULT_FAILURE, ['outcome' => 'ansible_auth', 'evidence_stored' => true], 'de')
         );
         self::assertSame(
-            '[maintenance-worker] Integration mecm_sync: Zustand in Ordnung -> Warnung',
+            'Integration mecm_sync: Zustand in Ordnung, jetzt Warnung',
             audit_event_description(VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE, 'integration_source', 'mecm_sync', VIRTUSPHERE_AUDIT_RESULT_WARNING, ['old_state' => 'ok', 'new_state' => 'warning'], 'de')
         );
         self::assertSame(
             'Einstellung „Anzeige-Zeitzone“ geändert: Europe/Berlin -> UTC',
             audit_event_description(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_CHANGED, 'setting', 'portal_timezone', VIRTUSPHERE_AUDIT_RESULT_SUCCESS, ['action' => 'updated', 'old_value' => 'Europe/Berlin', 'new_value' => 'UTC'], 'de')
         );
+    }
+
+    /** NF2: the German reader gets the channel name of the System status page, the stored sentence keeps the source. */
+    public function testAnIntegrationRowNamesItsChannelAsTheSystemStatusPageDoes(): void
+    {
+        $status = require dirname(__DIR__, 2) . '/lang/de/system_status.php';
+        $render = static fn (string $source, string $locale): string => audit_event_description(VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE, 'integration_source', $source, VIRTUSPHERE_AUDIT_RESULT_WARNING, ['old_state' => 'ok', 'new_state' => 'stale'], $locale);
+        foreach (VIRTUSPHERE_INTEGRATION_SOURCES as $source) {
+            $key = (string) integration_source_label_key($source);
+            self::assertStringStartsWith('system_status.source_', $key, $source . ': no name');
+            $name = (string) ($status[substr($key, strlen('system_status.'))] ?? '');
+            self::assertNotSame('', $name, $key);
+            self::assertSame('Integration ' . $name . ': Zustand in Ordnung, jetzt veraltet', $render($source, 'de'));
+            self::assertSame('[maintenance-worker] integration ' . $source . ' state ok -> stale', $render($source, 'en'));
+            self::assertSame($name, integration_source_label($source), 'the page and the log differ');
+        }
+        self::assertSame('Integration some-future-worker: Zustand in Ordnung, jetzt veraltet', $render('some-future-worker', 'de'), 'an unknown source stays visible');
+    }
+
+    /** NF2: the process shape reads as words with its token; the stored sentence keeps the token alone. */
+    public function testASupervisorSwitchNamesTheProcessShape(): void
+    {
+        $render = static fn (string $result, array $context, string $locale): string => audit_event_description(VIRTUSPHERE_AUDIT_EVENT_DEPLOY_SUPERVISOR_CONTRACT, 'system', null, $result, $context, $locale);
+        $switched = ['previous_contract' => VIRTUSPHERE_SUPERVISOR_CONTRACT_WORKER, 'target_contract' => VIRTUSPHERE_SUPERVISOR_CONTRACT_SUPERVISOR];
+        self::assertSame('Prozessform des Bereitstellungsdienstes umgestellt: vorher ein Prozess (worker_v1), jetzt überwachter Prozess (supervisor_v1)', $render(VIRTUSPHERE_AUDIT_RESULT_SUCCESS, $switched, 'de'));
+        self::assertSame('switched the deploy process contract from worker_v1 to supervisor_v1', $render(VIRTUSPHERE_AUDIT_RESULT_SUCCESS, $switched, 'en'));
+        $refused = ['target_contract' => VIRTUSPHERE_SUPERVISOR_CONTRACT_SUPERVISOR, 'blocker' => 'switch_not_drained'];
+        self::assertSame('Umstellung der Prozessform des Bereitstellungsdienstes abgelehnt (Ziel: überwachter Prozess (supervisor_v1)): Aufträge laufen noch', $render(VIRTUSPHERE_AUDIT_RESULT_FAILURE, $refused, 'de'));
+        self::assertStringContainsString('vorher unbekannt, jetzt future_v9', $render(VIRTUSPHERE_AUDIT_RESULT_SUCCESS, ['target_contract' => 'future_v9'], 'de'), 'an unknown contract stays visible');
     }
 
     public function testTheEnglishDefaultIsTheStoredSentence(): void

@@ -6,6 +6,7 @@ declare(strict_types=1);
 // visible labels come from the portal-only display module, required here rather than
 // by the facade so this file's own require closure stays complete.
 require_once __DIR__ . '/portal_controls.php';
+require_once __DIR__ . '/integration_source_label.php';
 require_once __DIR__ . '/portal_status_display.php';
 require_once __DIR__ . '/status_badges.php';
 require_once __DIR__ . '/portal_time_display.php';
@@ -334,20 +335,7 @@ function vm_finding_badge(array $finding): string
     return portal_badge((string) $meta['badge'], portal_vm_finding_text($finding));
 }
 
-// Localized label and action hint for an integration heartbeat source.
-function integration_source_label(string $source): string
-{
-    return match ($source) {
-        VIRTUSPHERE_INTEGRATION_SOURCE_DEVICE_SYNC => __t('system_status.source_device_sync'),
-        VIRTUSPHERE_INTEGRATION_SOURCE_PACKAGES_SYNC => __t('system_status.source_packages_sync'),
-        VIRTUSPHERE_INTEGRATION_SOURCE_AUTOIMPORTER => __t('system_status.source_autoimporter'),
-        VIRTUSPHERE_INTEGRATION_SOURCE_SITE_HEALTH => __t('system_status.source_mecm_site_health'),
-        VIRTUSPHERE_INTEGRATION_SOURCE_MAINTENANCE => __t('system_status.source_maintenance_worker'),
-        VIRTUSPHERE_INTEGRATION_SOURCE_DEPLOY_WORKER => __t('system_status.source_deploy_worker'),
-        default => $source,
-    };
-}
-
+// Action hint for an integration heartbeat source (its name: lib/integration_source_label.php).
 // $openPoints: reported on time, the run itself had open points; Task Scheduler is not the cause.
 /** @param list<string> $failedJobs a degraded maintenance service (TS1-K4): name them, no restart */
 function integration_action_hint(string $source, bool $openPoints = false, array $failedJobs = []): string

@@ -203,15 +203,15 @@ function audit_event_description(string $eventCode, string $objectType, ?string 
         // Etappe 14C. A refusal names the ONE condition it stopped at, because
         // that condition is the operator's next task; "not ready" would not be.
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_SUPERVISOR_CONTRACT => $result === VIRTUSPHERE_AUDIT_RESULT_SUCCESS
-            ? audit_t($locale, 'supervisor_switched', ['previous' => (string) ($context['previous_contract'] ?? $unknown), 'target' => (string) ($context['target_contract'] ?? $unknown)])
-            : audit_t($locale, 'supervisor_refused', ['target' => (string) ($context['target_contract'] ?? $unknown), 'blocker' => audit_code_label($locale, 'supervisor_blocker', (string) ($context['blocker'] ?? $unknown))]),
+            ? audit_t($locale, 'supervisor_switched', ['previous' => audit_code_label($locale, 'supervisor_contract', (string) ($context['previous_contract'] ?? $unknown)), 'target' => audit_code_label($locale, 'supervisor_contract', (string) ($context['target_contract'] ?? $unknown))])
+            : audit_t($locale, 'supervisor_refused', ['target' => audit_code_label($locale, 'supervisor_contract', (string) ($context['target_contract'] ?? $unknown)), 'blocker' => audit_code_label($locale, 'supervisor_blocker', (string) ($context['blocker'] ?? $unknown))]),
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_RECOVERY_REVIEWED => audit_t($locale, 'recovery_reviewed', [
             'reviewed' => (string) ($context['reviewed_count'] ?? 0),
             'requested' => (string) ($context['requested_count'] ?? 0),
             'manual' => (string) ($context['manual_count'] ?? 0),
         ]),
         VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE => audit_t($locale, 'integration_state', [
-            'id' => $id,
+            'id' => audit_integration_source_label($locale, $id),
             'old_state' => audit_code_label($locale, 'integration_state', (string) ($context['old_state'] ?? $unknown)),
             'new_state' => audit_code_label($locale, 'integration_state', (string) ($context['new_state'] ?? $unknown)),
         ]),

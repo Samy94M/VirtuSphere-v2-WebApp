@@ -136,12 +136,12 @@ return [
     'recovery_documented' => 'Externe Prüfung für Bereitstellungsauftrag mit ID :id dokumentiert: :resolution_code (Auflösung :resolution_id)',
     'create_released' => 'Anlageschritt :position des Bereitstellungsauftrags mit ID :id als nicht angelegt freigegeben (Auflösung :resolution_id)',
     'create_refused' => 'Freigabe des Anlageschritts :position des Bereitstellungsauftrags mit ID :id abgelehnt: :blocker',
-    'supervisor_switched' => 'Prozessform des Bereitstellungsdienstes von :previous auf :target umgestellt',
-    'supervisor_refused' => 'Umstellung der Prozessform des Bereitstellungsdienstes auf :target abgelehnt: :blocker',
+    'supervisor_switched' => 'Prozessform des Bereitstellungsdienstes umgestellt: vorher :previous, jetzt :target',
+    'supervisor_refused' => 'Umstellung der Prozessform des Bereitstellungsdienstes abgelehnt (Ziel: :target): :blocker',
     'recovery_reviewed' => 'Prüfung der Wiederherstellung über veraltete Aufträge (:reviewed): :requested angefordert, :manual zur manuellen Prüfung offen',
 
     // Integrationen, System, Protokolle und Machine-API
-    'integration_state' => '[maintenance-worker] Integration :id: Zustand :old_state -> :new_state',
+    'integration_state' => 'Integration :id: Zustand :old_state, jetzt :new_state',
     'system_error' => 'Fehler [:id] :error_class',
     'retention_purge' => 'Aufbewahrungsbereinigung: :items',
     'logs_export' => 'Protokollreiter „:tab“ als CSV exportiert (Zeilen: :rows von :total)',
@@ -365,6 +365,8 @@ return [
     'code_create_blocker_release_inventory_name_present' => 'VM mit diesem Namen im Inventar',
     'code_create_blocker_release_inventory_uuid_present' => 'VM mit dieser Instance-UUID im Inventar',
 
+    'code_supervisor_contract_worker_v1' => 'ein Prozess (worker_v1)',
+    'code_supervisor_contract_supervisor_v1' => 'überwachter Prozess (supervisor_v1)',
     'code_supervisor_blocker_switch_activation_not_settled' => 'Aktivierung noch nicht abgeschlossen',
     'code_supervisor_blocker_switch_legacy_job_unresolved' => 'Altauftrag noch nicht geklärt',
     'code_supervisor_blocker_switch_claims_not_paused' => 'Auftragsannahme nicht pausiert',

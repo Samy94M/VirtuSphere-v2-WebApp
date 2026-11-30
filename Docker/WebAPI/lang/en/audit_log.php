@@ -365,6 +365,8 @@ return [
     'code_create_blocker_release_inventory_name_present' => 'release_inventory_name_present',
     'code_create_blocker_release_inventory_uuid_present' => 'release_inventory_uuid_present',
 
+    'code_supervisor_contract_worker_v1' => 'worker_v1',
+    'code_supervisor_contract_supervisor_v1' => 'supervisor_v1',
     'code_supervisor_blocker_switch_activation_not_settled' => 'switch_activation_not_settled',
     'code_supervisor_blocker_switch_legacy_job_unresolved' => 'switch_legacy_job_unresolved',
     'code_supervisor_blocker_switch_claims_not_paused' => 'switch_claims_not_paused',

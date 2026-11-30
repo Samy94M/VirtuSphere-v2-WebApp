@@ -56,6 +56,8 @@ function audit_code_vocabularies(): array
         'claim_state' => VIRTUSPHERE_DEPLOY_CLAIM_STATES,
         'resolution_code' => VIRTUSPHERE_RECOVERY_RESOLUTION_CODES,
         'create_blocker' => VIRTUSPHERE_CREATE_RELEASE_BLOCKERS,
+        // NF2: the process shape a switch names; the German word keeps the token.
+        'supervisor_contract' => VIRTUSPHERE_SUPERVISOR_CONTRACTS,
         'supervisor_blocker' => VIRTUSPHERE_SUPERVISOR_SWITCH_BLOCKERS,
         'integration_state' => VIRTUSPHERE_AUDIT_INTEGRATION_STATES,
         'callback_reason' => virtusphere_mac_import_callback_reasons(),
