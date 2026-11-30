@@ -117,6 +117,7 @@ final class AuditPresenterLocaleTest extends TestCase
     {
         $status = require dirname(__DIR__, 2) . '/lang/de/system_status.php';
         $render = static fn (string $source, string $locale): string => audit_event_description(VIRTUSPHERE_AUDIT_EVENT_INTEGRATION_STATE, 'integration_source', $source, VIRTUSPHERE_AUDIT_RESULT_WARNING, ['old_state' => 'ok', 'new_state' => 'stale'], $locale);
+        $upgraded = static fn (string $source, string $locale): string => audit_event_description(VIRTUSPHERE_AUDIT_EVENT_MECM_REPORTER_UPGRADED, 'integration_source', $source, VIRTUSPHERE_AUDIT_RESULT_RECOVERED, ['report_version' => 2], $locale);
         foreach (VIRTUSPHERE_INTEGRATION_SOURCES as $source) {
             $key = (string) integration_source_label_key($source);
             self::assertStringStartsWith('system_status.source_', $key, $source . ': no name');
@@ -125,8 +126,11 @@ final class AuditPresenterLocaleTest extends TestCase
             self::assertSame('Integration ' . $name . ': Zustand in Ordnung, jetzt veraltet', $render($source, 'de'));
             self::assertSame('[maintenance-worker] integration ' . $source . ' state ok -> stale', $render($source, 'en'));
             self::assertSame($name, integration_source_label($source), 'the page and the log differ');
+            self::assertSame('Melder ' . $name . ' von Legacy-Heartbeats auf V2-Ergebnismeldungen umgestellt', $upgraded($source, 'de'));
+            self::assertSame('reporter ' . $source . ' switched from legacy heartbeats to V2 result reports', $upgraded($source, 'en'));
         }
         self::assertSame('Integration some-future-worker: Zustand in Ordnung, jetzt veraltet', $render('some-future-worker', 'de'), 'an unknown source stays visible');
+        self::assertSame('Melder some-future-worker von Legacy-Heartbeats auf V2-Ergebnismeldungen umgestellt', $upgraded('some-future-worker', 'de'), 'an unknown source stays visible');
     }
 
     /** NF2: the process shape reads as words with its token; the stored sentence keeps the token alone. */

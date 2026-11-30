@@ -249,3 +249,97 @@ Describe 'the offline bundle uses the same finding exit code' {
         $script:Bundle.Substring($incomplete) | Should -Match '(?s)^.*?exit 2\s+fi'
     }
 }
+
+# The section itself under a real shell: set -e ends a script at the first call that
+# fails, which no look at the text shows. Only dkr answers from a table.
+Describe 'the CVE section of the offline bundle, executed' {
+    BeforeAll {
+        $script:ShExe = Find-Sh
+        if (-not $script:ShExe) { throw 'sh not found: the CVE section of the bundle cannot be proven (infrastructure)' }
+        $bundle = [System.IO.File]::ReadAllText((Join-Path (Join-Path $script:RepoRoot 'scripts') 'build-offline-bundle.sh')) -replace "`r`n", "`n"
+        $start = $bundle.IndexOf('# --- 4) SBOM + CVE-Bericht')
+        $end = $bundle.IndexOf('# --- 5) ')
+        if ($start -lt 0 -or $end -le $start) { throw 'CVE section of the bundle not found (zero-match)' }
+        $script:CveSection = $bundle.Substring($start, $end - $start)
+        $script:CveStub = @'
+set -eu
+STAGE=.
+ROOT_M=.
+TRIVY_REF=trivy
+dkr() {
+    kind=report
+    for last in "$@"; do
+        case "$last" in
+            spdx-json) kind=sbom ;;
+            --exit-code) kind=scan ;;
+        esac
+    done
+    printf '%s:%s\n' "$last" "$kind" >> calls
+    rc=$(sed -n "s/^$last:$kind=//p" answers)
+    return "${rc:-0}"
+}
+'@ -replace "`r`n", "`n"
+        $script:CveRuns = 0
+
+        function Invoke-CveSection {
+            param([string[]]$Answers = @())
+            $script:CveRuns++
+            $work = Join-Path $TestDrive ('cve-{0}' -f $script:CveRuns)
+            foreach ($directory in @('sbom', 'reports')) { New-Item -ItemType Directory -Path (Join-Path $work $directory) -Force | Out-Null }
+            $files = @{
+                'run.sh'      = $script:CveStub + "`n" + $script:CveSection + "`necho reached-the-end`n"
+                'answers'     = (@($Answers | ForEach-Object { $_ + "`n" }) -join '')
+                '.all-images' = "a`tt`ti`td`tf`nb`tt`ti`td`tf`n"
+            }
+            foreach ($name in $files.Keys) { [System.IO.File]::WriteAllText((Join-Path $work $name), $files[$name], (New-Object System.Text.UTF8Encoding($false))) }
+            # sh.exe started directly has no usr/bin in PATH (Invoke-CheckShell).
+            $previousPath = $env:PATH
+            $env:PATH = (Split-Path $script:ShExe -Parent) + [System.IO.Path]::PathSeparator + $env:PATH
+            Push-Location $work
+            try {
+                $output = @(& $script:ShExe 'run.sh')
+                return @{ ExitCode = $LASTEXITCODE; Text = ($output -join "`n"); Calls = @([System.IO.File]::ReadAllLines((Join-Path $work 'calls'))) }
+            } finally {
+                Pop-Location
+                $env:PATH = $previousPath
+            }
+        }
+    }
+
+    It 'goes on when every image is clean' {
+        $run = Invoke-CveSection
+        $run.ExitCode | Should -Be 0
+        $run.Text | Should -Match 'reached-the-end$'
+        $run.Calls | Should -Be @('a:sbom', 'a:report', 'a:scan', 'b:sbom', 'b:report', 'b:scan')
+    }
+
+    It 'ends with 2 when trivy has no result for <Call>, and still looks at the other image' -TestCases @(
+        @{ Call = 'a:report'; Code = 1; Text = 'ohne Bericht fuer a \(exit 1\)' }
+        @{ Call = 'b:report'; Code = 125; Text = 'ohne Bericht fuer b \(exit 125\)' }
+        @{ Call = 'a:report'; Code = 10; Text = 'ohne Bericht fuer a \(exit 10\)' }
+        @{ Call = 'a:scan'; Code = 1; Text = 'ohne Ergebnis fuer a \(exit 1\)' }
+        @{ Call = 'b:scan'; Code = 125; Text = 'ohne Ergebnis fuer b \(exit 125\)' }
+    ) {
+        param($Call, $Code, $Text)
+        $run = Invoke-CveSection @('{0}={1}' -f $Call, $Code)
+        $run.ExitCode | Should -Be 2
+        $run.Text | Should -Match ('\[bundle\.cve-scan\] trivy ' + $Text)
+        $run.Text | Should -Not -Match 'reached-the-end|fixbare Critical/High-CVEs in'
+        $run.Calls | Should -Contain $(if ($Call.StartsWith('a')) { 'b:scan' } else { 'a:scan' })
+    }
+
+    It 'ends with 1 on a finding in <Finding>, also while <Failure> could not be scanned' -TestCases @(
+        @{ Finding = 'a'; Failure = 'b' }
+        @{ Finding = 'b'; Failure = 'a' }
+    ) {
+        param($Finding, $Failure)
+        $alone = Invoke-CveSection @('{0}:scan=10' -f $Finding)
+        $alone.ExitCode | Should -Be 1
+        $alone.Text | Should -Match ('fixbare Critical/High-CVEs in {0} ' -f $Finding)
+        $alone.Text | Should -Not -Match 'bundle\.cve-scan'
+        $both = Invoke-CveSection @(('{0}:scan=10' -f $Finding), ('{0}:report=1' -f $Failure))
+        $both.ExitCode | Should -Be 1
+        $both.Text | Should -Match ('fixbare Critical/High-CVEs in {0} ' -f $Finding)
+        $both.Text | Should -Match ('ohne Bericht fuer {0} ' -f $Failure)
+    }
+}

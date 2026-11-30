@@ -313,16 +313,22 @@ while IFS="$(printf '\t')" read -r ref _tag _id _digest _file; do
         "$TRIVY_REF" image --quiet --format spdx-json "$ref" > "$STAGE/sbom/$safe.spdx.json"
     # Voller Bericht (inkl. unfixed) als Bundle-Artefakt; blockiert wird nur,
     # was fixbar ist (--ignore-unfixed) - dieselbe Politik wie das
-    # image-cve-Gate, dokumentiert in .trivyignore.yaml.
+    # image-cve-Gate, dokumentiert in .trivyignore.yaml. Ohne CVE-Datenbank
+    # faellt schon dieser Lauf aus; unter set -e beendete er das Skript mit 1.
+    cve_rc=0
     dkr run --rm \
         -v //var/run/docker.sock:/var/run/docker.sock \
         -v virtusphere-trivy-cache://root/.cache \
         -v "$ROOT_M/.trivyignore.yaml:/repo/.trivyignore.yaml:ro" \
         "$TRIVY_REF" image --quiet --scanners vuln --severity CRITICAL,HIGH \
-        --ignorefile /repo/.trivyignore.yaml "$ref" > "$STAGE/reports/cve-$safe.txt"
+        --ignorefile /repo/.trivyignore.yaml "$ref" > "$STAGE/reports/cve-$safe.txt" || cve_rc=$?
+    if [ "$cve_rc" -ne 0 ]; then
+        echo "offline-bundle: [bundle.cve-scan] trivy ohne Bericht fuer $ref (exit $cve_rc)"
+        CVE_UNSCANNED=1
+        continue
+    fi
     # Eigener Exitcode fuer Funde (wie das image-cve-Gate): trivy endet auch bei
     # Netz- und Datenbankfehlern mit 1, das ist kein Fund.
-    cve_rc=0
     dkr run --rm \
         -v //var/run/docker.sock:/var/run/docker.sock \
         -v virtusphere-trivy-cache://root/.cache \

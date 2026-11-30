@@ -252,7 +252,7 @@ function audit_event_description(string $eventCode, string $objectType, ?string 
         VIRTUSPHERE_AUDIT_EVENT_MECM_PACKAGE_RETIRED_ASSIGNED => audit_t($locale, 'retired_assigned', ['items' => audit_description_items($context, $locale)]),
         VIRTUSPHERE_AUDIT_EVENT_MECM_REPORT_TOKEN_REJECTED => audit_t($locale, 'report_token_rejected', ['action' => (string) ($context['action'] ?? audit_t($locale, 'report'))]),
         VIRTUSPHERE_AUDIT_EVENT_MECM_CLIENT_CAP => audit_t($locale, 'client_cap', ['id' => $id]),
-        VIRTUSPHERE_AUDIT_EVENT_MECM_REPORTER_UPGRADED => audit_t($locale, 'reporter_upgraded', ['id' => $id, 'version' => (string) ($context['report_version'] ?? VIRTUSPHERE_REPORT_CHANNEL_VERSION)]),
+        VIRTUSPHERE_AUDIT_EVENT_MECM_REPORTER_UPGRADED => audit_t($locale, 'reporter_upgraded', ['id' => audit_integration_source_label($locale, $id), 'version' => (string) ($context['report_version'] ?? VIRTUSPHERE_REPORT_CHANNEL_VERSION)]),
         default => throw new LogicException('No audit description for event ' . $eventCode),
     };
     $message .= audit_description_throttle($context, $locale);
