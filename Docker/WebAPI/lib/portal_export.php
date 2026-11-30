@@ -97,6 +97,9 @@ function portal_send_csv(string $listName, array $header, array $rows, array $me
     }
 
     $out = fopen('php://output', 'w');
+    if ($out === false) {
+        throw new RuntimeException('CSV response stream could not be opened');
+    }
     // UTF-8 BOM: makes Excel pick UTF-8 instead of the system code page.
     fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, array_map('portal_csv_guard', $header), ';', '"', '');

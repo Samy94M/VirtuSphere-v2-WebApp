@@ -89,10 +89,14 @@ function virtusphere_discard_session(): void
 
     session_destroy();
     $_SESSION = [];
-    unset($_COOKIE[session_name()]);
+    $sessionName = session_name();
+    if ($sessionName === false) {
+        return;
+    }
+    unset($_COOKIE[$sessionName]);
     if (!headers_sent()) {
         $params = session_get_cookie_params();
-        setcookie(session_name(), '', [
+        setcookie($sessionName, '', [
             'expires' => time() - 42000,
             'path' => $params['path'],
             'secure' => (bool) $params['secure'],

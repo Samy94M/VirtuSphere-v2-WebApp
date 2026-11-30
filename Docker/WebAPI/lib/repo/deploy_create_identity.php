@@ -106,7 +106,7 @@ function repo_deploy_create_commit_success(
         $stmt->bind_param('iissssi', $jobId, $position, $jobRunning, $jobCancelling, $workerId, $lockToken, $epoch);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();
-        if ($row === null || $row === false) {
+        if ($row === null) {
             return ['committed' => false, 'replayed' => false, 'outcome' => null, 'error_code' => null];
         }
         $status = (string) $row['status'];

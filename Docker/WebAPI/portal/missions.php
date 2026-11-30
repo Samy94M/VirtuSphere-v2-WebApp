@@ -213,10 +213,8 @@ missions_export_csv_if_requested($connection, $user, $rows, $isTemplateView);
 // the deploy_jobs FK cascade would silently drop those scheduled jobs (B4.5).
 $missionsWithScheduled = [];
 $scheduledResult = $connection->query("SELECT DISTINCT mission_id FROM deploy_jobs WHERE status = 'queued' AND cancelled_at IS NULL AND scheduled_at IS NOT NULL AND scheduled_at > UTC_TIMESTAMP()");
-if ($scheduledResult !== false) {
-    foreach ($scheduledResult->fetch_all(MYSQLI_ASSOC) as $scheduledRow) {
-        $missionsWithScheduled[(int) $scheduledRow['mission_id']] = true;
-    }
+foreach ($scheduledResult->fetch_all(MYSQLI_ASSOC) as $scheduledRow) {
+    $missionsWithScheduled[(int) $scheduledRow['mission_id']] = true;
 }
 
 // Inventory-deviation badge: current, evidence-qualified comparisons only.
