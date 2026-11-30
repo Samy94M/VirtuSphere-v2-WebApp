@@ -394,7 +394,11 @@ function Remove-FastGateSource {
 # Ausserhalb der Release-Lane liegt dort ein Volume je Checkout und Config,
 # sonst wuerde jeder Lauf kalt beginnen: PHPStan haelt genau eine Cachedatei je
 # tmpDir, zwei Configs auf einem Volume wuerden sich gegenseitig entwerten
-# (PS7, 30.11.2026). Ungueltig macht den Cache PHPStan selbst
+# (PS7, 30.11.2026). Beide Configs nennen lib und portal in paths, keine in
+# scanDirectories: Gescannte Dateien gehen als Ganzes in die Metadaten, jede
+# Aenderung in lib haette den tests-Cache verworfen (80 statt 27 s). Die
+# Typerweiterung steht in paths der Config, die sie laedt; nur dann verwirft
+# PHPStan den Cache nach ihrer Aenderung. Ungueltig macht den Cache PHPStan selbst
 # (2.2.5, ResultCacheManager::getMeta und restore): Config samt Baseline,
 # composer.lock und installed.php, PHP- und PHPStan-Version, Erweiterungen,
 # Level, Stub- und Bootstrap-Dateien vergleicht es als Metadaten, jede

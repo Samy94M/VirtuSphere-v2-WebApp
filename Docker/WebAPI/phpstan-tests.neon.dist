@@ -1,8 +1,12 @@
 # PHPStan fuer tests (ADR-0015, Amendment 2026-11-30): Level 5, eigene Baseline,
-# eigener Ergebniscache. lib und portal prueft phpstan.neon.dist; hier werden sie
-# nur gelesen, damit ihre Funktionen bekannt sind. Die mysqli-Typen des strikten
-# Modus gelten hier nicht: Tests pruefen Rueckgaben bewusst selbst.
+# eigener Ergebniscache. lib und portal stehen mit in paths, nicht in
+# scanDirectories: gescannte Dateien gehen als Ganzes in den Cacheschluessel, jede
+# Aenderung in lib haette den ganzen tests-Cache verworfen. Als analysierte
+# Dateien verfolgt PHPStan ihre Abhaengigen selbst; auf Level 5 gilt fuer sie die
+# Baseline von phpstan.neon.dist. Die mysqli-Typen des strikten Modus gelten hier
+# nicht: Tests pruefen Rueckgaben bewusst selbst.
 includes:
+    - phpstan-baseline.neon
     - phpstan-tests-baseline.neon
 
 parameters:
@@ -11,7 +15,6 @@ parameters:
     parallel:
         maximumNumberOfProcesses: 4
     paths:
-        - tests
-    scanDirectories:
         - lib
         - portal
+        - tests

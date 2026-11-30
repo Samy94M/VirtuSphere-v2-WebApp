@@ -56,20 +56,31 @@ final class MysqliStrictModeContractTest extends TestCase
         }
     }
 
-    /** Both configs together analyse lib, portal and tests; the extension belongs to the first. */
-    public function testTheTwoConfigsCoverTheSameScopeAsBefore(): void
+    /**
+     * Both configs analyse lib and portal, the second one tests as well. Neither
+     * scans: a scanned file is part of the cache key as a whole, so one change in
+     * lib would throw the tests cache away. The extension is analysed by the config
+     * that loads it, because only then does a change to it invalidate that cache.
+     */
+    public function testTheTwoConfigsCoverTheAgreedScope(): void
     {
         $app = $this->read('phpstan.neon.dist');
         $tests = $this->read('phpstan-tests.neon.dist');
 
-        self::assertSame(['lib', 'portal'], $this->listUnder('paths', $app));
-        self::assertSame(['tests'], $this->listUnder('paths', $tests));
-        self::assertSame(['lib', 'portal'], $this->listUnder('scanDirectories', $tests));
-        self::assertContains('tests/phpstan/mysqli-strict.php', $this->listUnder('includes', $app));
-        self::assertSame(['phpstan-tests-baseline.neon'], $this->listUnder('includes', $tests));
+        self::assertSame(['lib', 'portal', 'tests/phpstan'], $this->listUnder('paths', $app));
+        self::assertSame(['lib', 'portal', 'tests'], $this->listUnder('paths', $tests));
+        foreach ([$app, $tests] as $config) {
+            self::assertDoesNotMatchRegularExpression('/^\s*scan(?:Directories|Files):/m', $config);
+        }
+        self::assertSame(['phpstan-baseline.neon', 'tests/phpstan/mysqli-strict.php'], $this->listUnder('includes', $app));
+        self::assertSame(['phpstan-baseline.neon', 'phpstan-tests-baseline.neon'], $this->listUnder('includes', $tests));
         self::assertStringNotContainsString('ignoreErrors', $tests);
-        self::assertSame(1, preg_match_all('/^\s+- identifier:\s*(\S+)$/m', $app, $ignored));
-        self::assertSame(['missingType.iterableValue'], $ignored[1], 'the config ignores more than the one agreed identifier');
+        preg_match_all('/^\s+(?:- )?(?:identifier|message|path|paths|count): *(\S+)$/m', $app, $ignored);
+        self::assertSame(
+            ['missingType.iterableValue', 'if.alwaysTrue', 'lib/migrate.php', '1'],
+            $ignored[1],
+            'the config ignores more than the agreed identifier and the one finding of the released migration 0034'
+        );
         self::assertStringNotContainsString('path: tests/', $this->read('phpstan-baseline.neon'));
     }
 

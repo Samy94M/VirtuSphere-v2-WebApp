@@ -249,9 +249,8 @@ function esxi_inventory_any_unusable(array $groups, array $indexes, string $key)
 }
 
 /**
- * Reading order: what survives any host choice first, then partial presence,
- * then the single-host entries; within a scope by the credential labels, so the
- * list is stable across renders.
+ * Reading order: what survives any host choice, partial presence, then single-host
+ * entries; within a scope by the credential labels, stable across renders.
  *
  * @template T of array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}
  * @param array<string, T> $buckets

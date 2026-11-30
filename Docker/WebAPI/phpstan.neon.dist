@@ -17,6 +17,13 @@ parameters:
         # Projekt dort, wo sie eine Aussage haben; als Pflicht ueberall waere es
         # array<mixed> ohne Inhalt (ADR-0015, Amendment 2026-11-30).
         - identifier: missingType.iterableValue
+        # Freigegebene Migration 0034: prueft ein Ergebnis, das unter striktem mysqli
+        # nie false ist. Ihr Ablauf bleibt; auf Level 5 ohne die Typen kein Fund,
+        # deshalb hier und nicht als Kommentar an der Zeile.
+        -
+            identifier: if.alwaysTrue
+            path: lib/migrate.php
+            count: 1
     # Ohne Deckel startet PHPStan je CPU einen Worker (16 auf dem Dev-Host) und
     # die Docker-VM (8 GiB, geteilt mit den Stacks) killt Worker per OOM
     # (exit 137, "Result is incomplete because of severe errors"). Vier Prozesse
@@ -26,6 +33,10 @@ parameters:
     paths:
         - lib
         - portal
+        # Die Typerweiterung selbst: nur fuer analysierte Dateien verwirft PHPStan
+        # den Ergebniscache, wenn sie sich aendern. Ausserhalb der Pfade nutzt es
+        # den alten Cache weiter und endet bis zu dessen Loeschung mit Exit 1.
+        - tests/phpstan
     excludePaths:
         - vendor
         # var und logs sind gitignorierte Laufzeitverzeichnisse: in einem
