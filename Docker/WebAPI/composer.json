@@ -14,6 +14,7 @@
   },
   "scripts": {
     "stan": "phpstan analyse -c phpstan.neon.dist --memory-limit=512M --no-progress",
+    "stan:tests": "phpstan analyse -c phpstan-tests.neon.dist --memory-limit=512M --no-progress",
     "test": "phpunit",
     "test:unit": "phpunit --testsuite unit"
   },

@@ -12,7 +12,8 @@
 #   3. Keine Migrations-Stands-/Anzahl-Behauptung (konkrete Migrationsnamen
 #      als fachliche Referenz, z. B. "migration 0020", bleiben erlaubt).
 #   4. Keine Lastmesswerte (ms/Requests/VUs) ausserhalb von tests/load/.
-#   5. PHPStan-Level-Nennungen == level aus phpstan.neon.dist.
+#   5. PHPStan-Level-Nennungen == level aus phpstan.neon.dist (lib, portal) oder,
+#      als "level N for tests", aus phpstan-tests.neon.dist.
 #   6. "MySQL x.y"-Nennungen == mysql-Image in docker-compose.yml.
 #   7. "Node NN"-Nennungen == Hauptversion aus .node-version (VC1); ci.yml
 #      liest dieselbe Datei und nennt keine eigene node-version.
@@ -122,17 +123,36 @@ for f in $(docs_matching '\b[0-9]+ ?ms\b|\b[0-9]+ [Rr]equests\b|\b[0-9]+ ?VUs\b'
   fail load-metric "$f enthaelt Lastmesswerte; Baselines und Schwellen leben ausschliesslich bei den Lasttests (tests/load/README.md)."
 done
 
-# --- 5. PHPStan-Level gegen phpstan.neon.dist -----------------------------------
+# --- 5. PHPStan-Level gegen die beiden Configs ----------------------------------
+# Zwei Level seit PS7 (ADR-0015, Amendment 30.11.2026). Jede einzelne Nennung
+# einer Zeile wird gebunden: "level N for `tests`" (deutsch "für") an die
+# tests-Config, jede andere an die Config fuer lib und portal. So faellt auch
+# eine Zeile auf, die beide Zahlen nennt und sie vertauscht.
 stan_ssot='Docker/WebAPI/phpstan.neon.dist'
-stan_level=''
-[ -f "$stan_ssot" ] && stan_level=$(sed -n 's/^[[:space:]]*level:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$stan_ssot" | head -n 1)
-if [ -z "$stan_level" ]; then
-  fail no-ssot "PHPStan-Level nicht aus $stan_ssot lesbar; ohne SSoT kann keine Level-Nennung geprueft werden."
+stan_tests_ssot='Docker/WebAPI/phpstan-tests.neon.dist'
+stan_level_of() {
+  [ -f "$1" ] && sed -n 's/^[[:space:]]*level:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$1" | head -n 1
+}
+stan_level=$(stan_level_of "$stan_ssot")
+stan_tests_level=$(stan_level_of "$stan_tests_ssot")
+if [ -z "$stan_level" ] || [ -z "$stan_tests_level" ]; then
+  fail no-ssot "PHPStan-Level nicht aus $stan_ssot und $stan_tests_ssot lesbar; ohne SSoT kann keine Level-Nennung geprueft werden."
 else
   # shellcheck disable=SC2086
   for f in $([ -n "$active_docs" ] && grep -inHE 'phpstan' $active_docs 2>/dev/null \
-      | grep -iE "${doc_line}level [0-9]+" | grep -viE "${doc_line}level $stan_level\b" | report_doc_hits); do
-    fail phpstan-level "$f nennt ein anderes PHPStan-Level als $stan_ssot (level $stan_level); an der Nennung fixen, nicht am SSoT."
+      | awk -v app="$stan_level" -v tests="$stan_tests_level" '
+          {
+            rest = $0
+            sub(/^[^:]*:[0-9]+:/, "", rest)
+            rest = tolower(rest)
+            while (match(rest, /level [0-9]+/)) {
+              level = substr(rest, RSTART + 6, RLENGTH - 6)
+              rest = substr(rest, RSTART + RLENGTH)
+              want = (rest ~ /^ (for|f[^ ]*r) `?tests/) ? tests : app
+              if (level != want) { print; next }
+            }
+          }' | report_doc_hits); do
+    fail phpstan-level "$f nennt ein anderes PHPStan-Level als $stan_ssot (level $stan_level) oder $stan_tests_ssot (level $stan_tests_level); an der Nennung fixen, nicht am SSoT."
   done
 fi
 

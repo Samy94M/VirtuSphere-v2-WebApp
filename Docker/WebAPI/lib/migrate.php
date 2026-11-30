@@ -1018,6 +1018,7 @@ SQL;
 
         $total = 0;
         $active = 0;
+        // @phpstan-ignore if.alwaysTrue (released migration: the flow stays as shipped)
         if ($result = $db->query('SELECT COUNT(*) AS total, COALESCE(SUM(expired = 0), 0) AS active FROM deploy_tokens')) {
             $row = $result->fetch_assoc();
             $total = (int) ($row['total'] ?? 0);

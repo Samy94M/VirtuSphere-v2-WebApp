@@ -356,7 +356,7 @@ $docSemFixtureFiles = @(
     'docs/QA.md', 'docs/QUALITY-GATES.md', 'docs/TESTPLAN.md',
     'docs/DEPLOYMENT.md', 'docs/INSTALLATION-ANLEITUNG.md',
     'docs/operations', 'docs/security',
-    'Docker/WebAPI/phpstan.neon.dist', 'docker-compose.yml', '.github/workflows/ci.yml',
+    'Docker/WebAPI/phpstan.neon.dist', 'Docker/WebAPI/phpstan-tests.neon.dist', 'docker-compose.yml', '.github/workflows/ci.yml',
     # SSoT der Node-Regel (VC1): ohne sie meldet Regel 7 no-ssot.
     '.node-version',
     # SSoT der const-mirror-Regel: ohne sie meldet jede "aktuell N"-Nennung im
@@ -516,8 +516,25 @@ $cases = @(
     } }
     @{ Name = 'doc-semantics.stale-number'; Body = {
         $fx = New-Fixture $docSemFixtureFiles
-        Edit-Fixture $fx 'docs/QA.md' 'PHPStan (level 5' 'PHPStan (level 4'
+        Edit-Fixture $fx 'docs/QA.md' 'PHPStan (level 7' 'PHPStan (level 4'
         Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'check-doc-semantics.sh') @('--ci') $fx) @(1) '\[doc-semantics\.phpstan-level\]'
+    } }
+    # PS7: zwei Configs, zwei Level. Beide Zahlen sind irgendwo gueltig; rot muss
+    # werden, wenn eine beim falschen Bereich steht.
+    @{ Name = 'doc-semantics.phpstan-tests-level'; Body = {
+        $fx = New-Fixture $docSemFixtureFiles
+        Edit-Fixture $fx 'docs/QA.md' 'level 5 for `tests`' 'level 7 for `tests`'
+        Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'check-doc-semantics.sh') @('--ci') $fx) @(1) '\[doc-semantics\.phpstan-level\]'
+    } }
+    @{ Name = 'doc-semantics.phpstan-app-level'; Body = {
+        $fx = New-Fixture $docSemFixtureFiles
+        Edit-Fixture $fx 'docs/QA.md' 'level 7 for `lib`' 'level 5 for `lib`'
+        Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'check-doc-semantics.sh') @('--ci') $fx) @(1) '\[doc-semantics\.phpstan-level\]'
+    } }
+    @{ Name = 'doc-semantics.zero-match-tests'; Body = {
+        $fx = New-Fixture $docSemFixtureFiles
+        Edit-Fixture $fx 'Docker/WebAPI/phpstan-tests.neon.dist' 'level: 5' 'tier: 5'
+        Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'check-doc-semantics.sh') @('--ci') $fx) @(1) '\[doc-semantics\.no-ssot\]'
     } }
     # VC1: .node-version ist die eine Wahrheitsquelle der Node-Hauptversion. Ein
     # anderer Wert dort macht jede Doku-Nennung rot; ein eigenes Literal in
@@ -546,7 +563,7 @@ $cases = @(
     } }
     @{ Name = 'doc-semantics.zero-match'; Body = {
         $fx = New-Fixture $docSemFixtureFiles
-        Edit-Fixture $fx 'Docker/WebAPI/phpstan.neon.dist' 'level: 5' 'tier: 5'
+        Edit-Fixture $fx 'Docker/WebAPI/phpstan.neon.dist' 'level: 7' 'tier: 7'
         Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'check-doc-semantics.sh') @('--ci') $fx) @(1) '\[doc-semantics\.no-ssot\]'
     } }
     @{ Name = 'doc-semantics.phantom-path'; Body = {

@@ -747,7 +747,7 @@ Describe 'qa-stack over a standing QA stack (QA1)' {
 }
 
 # C1: PHPStan keeps its result cache between Fast runs, in one volume per
-# checkout, serialised by flock; the Release lane runs cold. Whether a cached
+# checkout and config, serialised by flock; the Release lane runs cold. Whether a cached
 # result is still valid is PHPStan's own decision (config, lock files, versions,
 # file hashes); these cases pin where the cache lives and that the gate can
 # neither share it unlocked nor carry it into a release proof.
@@ -778,37 +778,63 @@ Describe 'PHPStan result cache (C1)' {
         if ($env:OS -eq 'Windows_NT') { Get-CheckoutCacheKey 'c:/SYNTHETIC/checkout-a' | Should -Be $a }
     }
 
-    It 'mounts the checkout volume at the PHPStan tmpDir and runs PHPStan under flock outside the Release lane' {
+    It 'mounts the volume of checkout and config at the PHPStan tmpDir and runs PHPStan under flock outside the Release lane' {
         foreach ($lane in @('Fast', 'Integration')) {
-            $script:DockerCalls = @()
-            $setup = Get-PhpStanCacheSetup -Lane $lane
-            $setup.Outcome | Should -BeNullOrEmpty
-            $volume = 'virtusphere-phpstan-cache-' + (Get-CheckoutCacheKey $repoRoot)
-            ($script:DockerCalls[0] -join ' ') | Should -Be ('volume create --label virtusphere.check=phpstan-cache ' + $volume)
-            $setup.Mounts | Should -Be @('--mount', ('type=volume,source={0},target=/tmp/phpstan' -f $volume))
-            $setup.Command | Should -Be @('flock', '/tmp/phpstan/.lock', 'composer')
+            foreach ($config in Get-PhpStanConfigs) {
+                $script:DockerCalls = @()
+                $setup = Get-PhpStanCacheSetup -Lane $lane -Config $config.Name
+                $setup.Outcome | Should -BeNullOrEmpty
+                $volume = 'virtusphere-phpstan-cache-' + (Get-CheckoutCacheKey $repoRoot) + $config.CacheSuffix
+                ($script:DockerCalls[0] -join ' ') | Should -Be ('volume create --label virtusphere.check=phpstan-cache ' + $volume)
+                $setup.Mounts | Should -Be @('--mount', ('type=volume,source={0},target=/tmp/phpstan' -f $volume))
+                $setup.Command | Should -Be @('flock', '/tmp/phpstan/.lock', 'composer')
+            }
         }
     }
 
-    It 'gives two checkouts two cache volumes' {
-        $a = (Get-PhpStanCacheSetup -Lane 'Fast').Mode
-        $repoRoot = 'C:/synthetic/checkout-b'
-        $b = (Get-PhpStanCacheSetup -Lane 'Fast').Mode
-        $a | Should -Not -Be $b
+    It 'gives two checkouts and two configs four cache volumes' {
+        $modes = @()
+        foreach ($root in @('C:/synthetic/checkout-a', 'C:/synthetic/checkout-b')) {
+            $repoRoot = $root
+            foreach ($config in Get-PhpStanConfigs) { $modes += (Get-PhpStanCacheSetup -Lane 'Fast' -Config $config.Name).Mode }
+        }
+        @($modes | Select-Object -Unique).Count | Should -Be 4
+        { Get-PhpStanCacheSetup -Lane 'Fast' -Config 'other' } | Should -Throw
+        { Get-PhpStanCacheSetup -Lane 'Release' } | Should -Throw
     }
 
     It 'runs the Release lane cold, without any cache volume' {
-        $setup = Get-PhpStanCacheSetup -Lane 'Release'
-        $setup.Mounts.Count | Should -Be 0
-        $setup.Command | Should -Be @('composer')
-        $setup.Mode | Should -Be 'kalt'
+        foreach ($config in Get-PhpStanConfigs) {
+            $setup = Get-PhpStanCacheSetup -Lane 'Release' -Config $config.Name
+            $setup.Mounts.Count | Should -Be 0
+            $setup.Command | Should -Be @('composer')
+            $setup.Mode | Should -Be 'kalt'
+        }
         $script:DockerCalls.Count | Should -Be 0
         Get-PhpStanCacheState -Output @('Result cache restored. 0 files will be reanalysed.') -Mode 'kalt' | Should -Be 'Ergebniscache aus (Release-Lane, kalt)'
     }
 
     It 'reports an uncreatable cache volume as an infrastructure error' {
         $script:CreateExit = 1
-        (Get-PhpStanCacheSetup -Lane 'Fast').Outcome.class | Should -Be 'infrastructure_error'
+        (Get-PhpStanCacheSetup -Lane 'Fast' -Config 'app').Outcome.class | Should -Be 'infrastructure_error'
+    }
+
+    It 'is red when either config is red and names both' {
+        $configs = @(Get-PhpStanConfigs)
+        $green = @{ ExitCode = 0; Output = @('[OK] No errors'); StartFailed = $false }
+        $red = @{ ExitCode = 1; Output = @('Found 1 error'); StartFailed = $false }
+        $missing = @{ ExitCode = 127; Output = @('docker nicht gefunden'); StartFailed = $true }
+        $both = Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $green; State = 'a' }, @{ Config = $configs[1]; Result = $green; State = 'b' })
+        $both.Result.ExitCode | Should -Be 0
+        $both.Detail | Should -Be 'lib/portal gruen, a; tests gruen, b'
+        $first = Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $red; State = 'a' }, @{ Config = $configs[1]; Result = $green; State = 'b' })
+        $first.Result.ExitCode | Should -Be 1
+        $first.Detail | Should -Be 'lib/portal rot, a; tests gruen, b'
+        $second = Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $green; State = 'a' }, @{ Config = $configs[1]; Result = $red; State = 'b' })
+        $second.Result.ExitCode | Should -Be 1
+        $second.Detail | Should -Be 'lib/portal gruen, a; tests rot, b'
+        $second.Result.Output | Should -Contain 'Found 1 error'
+        (Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $green; State = 'a' }, @{ Config = $configs[1]; Result = $missing; State = 'b' })).Result.StartFailed | Should -BeTrue
     }
 
     It 'names what PHPStan said about its cache' {
@@ -822,19 +848,28 @@ Describe 'PHPStan result cache (C1)' {
     It 'relies on the default tmpDir, so the volume target is where PHPStan keeps its cache' {
         # The mount target /tmp/phpstan is sys_get_temp_dir() . '/phpstan'. A
         # tmpDir or resultCachePath in the project config would move the cache
-        # off the volume (every run cold) or, worse, into the checkout.
-        $config = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'Docker/WebAPI/phpstan.neon.dist') -Raw
-        $config | Should -Not -Match '(?m)^\s*(tmpDir|resultCachePath)\s*:'
+        # off the volume (every run cold) or, worse, into the checkout. The
+        # composer scripts are the only place that names the two config files.
         $composer = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'Docker/WebAPI/composer.json') -Raw | ConvertFrom-Json
-        $composer.scripts.stan | Should -Match '^phpstan analyse '
+        $files = @(Get-PhpStanConfigs | ForEach-Object {
+            $composer.scripts.($_.Script) | Should -Match '^phpstan analyse -c \S+ '
+            ($composer.scripts.($_.Script) -split ' ')[3]
+        })
+        $files | Should -Be @('phpstan.neon.dist', 'phpstan-tests.neon.dist')
+        foreach ($file in $files) {
+            $config = Get-Content -LiteralPath (Join-Path $script:RepoRoot ('Docker/WebAPI/' + $file)) -Raw
+            $config | Should -Not -Match '(?m)^\s*(tmpDir|resultCachePath)\s*:'
+        }
     }
 
     It 'runs the phpstan gate on the read-only copy with -vv and the lane-dependent cache' {
         $start = $script:FastSource.IndexOf("Add-Gate -Name 'phpstan'")
         $block = $script:FastSource.Substring($start, $script:FastSource.IndexOf('Add-Gate -Name', $start + 10) - $start)
-        $block | Should -Match ([regex]::Escape('$cache = Get-PhpStanCacheSetup -Lane $Lane'))
-        $block | Should -Match ([regex]::Escape("Invoke-AppComposer @('run', 'stan', '--', '-vv') -Mounts ((Get-FastSourceMountArgs `$source '/repo') + `$cache.Mounts) -Command `$cache.Command"))
+        $block | Should -Match ([regex]::Escape('foreach ($config in Get-PhpStanConfigs)'))
+        $block | Should -Match ([regex]::Escape('$cache = Get-PhpStanCacheSetup -Lane $Lane -Config $config.Name'))
+        $block | Should -Match ([regex]::Escape("Invoke-AppComposer @('run', `$config.Script, '--', '-vv') -Mounts ((Get-FastSourceMountArgs `$source '/repo') + `$cache.Mounts) -Command `$cache.Command"))
         $block | Should -Match 'Get-PhpStanCacheState -Output \$r\.Output -Mode \$cache\.Mode'
+        $block | Should -Match ([regex]::Escape('Merge-PhpStanRuns $runs'))
     }
 
     It 'keeps the default composer mounts and takes the caller''s mounts and command prefix when given' {

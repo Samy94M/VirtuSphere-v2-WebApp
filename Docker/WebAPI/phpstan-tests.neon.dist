@@ -1,0 +1,17 @@
+# PHPStan fuer tests (ADR-0015, Amendment 2026-11-30): Level 5, eigene Baseline,
+# eigener Ergebniscache. lib und portal prueft phpstan.neon.dist; hier werden sie
+# nur gelesen, damit ihre Funktionen bekannt sind. Die mysqli-Typen des strikten
+# Modus gelten hier nicht: Tests pruefen Rueckgaben bewusst selbst.
+includes:
+    - phpstan-tests-baseline.neon
+
+parameters:
+    level: 5
+    # Deckel wie in phpstan.neon.dist.
+    parallel:
+        maximumNumberOfProcesses: 4
+    paths:
+        - tests
+    scanDirectories:
+        - lib
+        - portal

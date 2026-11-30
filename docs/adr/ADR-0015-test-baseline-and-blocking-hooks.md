@@ -1,7 +1,7 @@
 # ADR-0015: Test Baseline and Blocking Hooks
 
 Date: 2026-07-06
-Status: Accepted; amended 2026-07-16 (lane split and skip policy, see below)
+Status: Accepted; amended 2026-07-16 (lane split and skip policy) and 2026-11-30 (two PHPStan levels), see below
 
 ## Context
 
@@ -40,3 +40,15 @@ ADR-0031 replaced the single "minimal CI check-set" of this ADR with the canonic
 The PHPStan ratchet targets of this ADR (baseline only shrinks, scope widens after E3) are unchanged by the amendment.
 
 Note (2026-11-29): E3 is decided (ADR-0035); `access.php` and `api/` no longer exist. `mecm-*.php`, `db_importMAC.php` and `function.php` stay outside the PHPStan scope as a frozen wire surface (`phpstan.neon.dist`).
+
+## Amendment 2026-11-30: Two PHPStan Levels
+
+Level 5 over everything left the analysis blind to a value that may be false, null or of the wrong shape in exactly one branch. The measurement of 2026-11-29 (register NF1) showed what each step costs; the user decided level 7 for `lib` and `portal`.
+
+**Decision.** `phpstan.neon.dist` runs level 7 over `lib` and `portal`; `phpstan-tests.neon.dist` runs level 5 over `tests`, with its own baseline. The gate `phpstan` always runs both and is red when either is. Each config has its own result cache per checkout, because PHPStan keeps one cache file per tmpDir; the Release lane runs both cold. The machine-API files stay out of scope as before, and levels 8 to 10 are not a target.
+
+**mysqli.** Most level 7 findings were method calls on `mysqli_stmt|false`. `lib/db.php` sets `MYSQLI_REPORT_STRICT` for every connection, so those calls throw and never return false. A small return-type extension in the repository (`tests/phpstan/`) says so; it is not a dependency and not a stub, because a stub cannot tell a `SELECT` from a write. `MysqliStrictModeContractTest` holds its preconditions: one connection owner, strict mode set before the connection, no unbuffered result. The extension applies to `lib` and `portal` only; tests check such returns on purpose.
+
+**One identifier ignored.** `missingType.iterableValue` (level 6) asks for an element type on every array. Required everywhere it produces `array<mixed>`, which says nothing; shapes stay where they carry a statement. Nothing else is ignored, and the baseline only shrank: the entries of `tests` moved to their own file unchanged.
+
+**One finding kept in place.** The released migration 0034 tests a query result that can no longer be false. Released migrations keep their flow, so the line carries `@phpstan-ignore if.alwaysTrue` with that reason.

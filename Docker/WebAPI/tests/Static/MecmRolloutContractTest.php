@@ -83,6 +83,28 @@ final class MecmRolloutContractTest extends TestCase
         self::assertSame($expected, $union, 'the docblock union drifted from VIRTUSPHERE_MECM_RESET_BLOCKERS');
     }
 
+    /** RepoMecmResetBlocked carries the same union twice, for its parameter and its reader (PS7). */
+    public function testTheRefusalExceptionCarriesTheSameUnion(): void
+    {
+        $source = file_get_contents(self::REPO_ROOT . '/lib/repo/vms_mecm_reset.php');
+        self::assertIsString($source);
+        $start = strpos($source, 'final class RepoMecmResetBlocked');
+        self::assertIsInt($start);
+        $end = strpos($source, "\n}\n", $start);
+        self::assertIsInt($end);
+        $class = substr($source, $start, $end - $start);
+
+        self::assertSame(1, preg_match('/@param ([^ ]+) \$reasonCode/', $class, $param));
+        self::assertSame(1, preg_match('/@return ([^ ]+) \*\//', $class, $return));
+        $expected = VIRTUSPHERE_MECM_RESET_BLOCKERS;
+        sort($expected);
+        foreach ([$param[1], $return[1]] as $declared) {
+            $union = array_map(static fn (string $part): string => trim($part, "'"), explode('|', $declared));
+            sort($union);
+            self::assertSame($expected, $union, 'the union of RepoMecmResetBlocked drifted from VIRTUSPHERE_MECM_RESET_BLOCKERS');
+        }
+    }
+
     /**
      * A pending delete tombstone is deliberately NOT a reset blocker (decision
      * of 2026-09-03): it is fail-closed in the device sync, where the hand-off

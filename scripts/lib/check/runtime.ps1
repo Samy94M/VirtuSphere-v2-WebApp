@@ -390,9 +390,11 @@ function Remove-FastGateSource {
 
 # --- PHPStan-Ergebniscache (C1, 08.11.2026) ------------------------------------
 # PHPStan haelt seinen Ergebniscache in tmpDir (Vorgabe sys_get_temp_dir() .
-# '/phpstan', phpstan.neon.dist setzt weder tmpDir noch resultCachePath).
-# Ausserhalb der Release-Lane liegt dort ein Volume je Checkout, sonst wuerde
-# jeder Lauf kalt beginnen. Ungueltig macht den Cache PHPStan selbst
+# '/phpstan', keine der beiden Configs setzt tmpDir oder resultCachePath).
+# Ausserhalb der Release-Lane liegt dort ein Volume je Checkout und Config,
+# sonst wuerde jeder Lauf kalt beginnen: PHPStan haelt genau eine Cachedatei je
+# tmpDir, zwei Configs auf einem Volume wuerden sich gegenseitig entwerten
+# (PS7, 30.11.2026). Ungueltig macht den Cache PHPStan selbst
 # (2.2.5, ResultCacheManager::getMeta und restore): Config samt Baseline,
 # composer.lock und installed.php, PHP- und PHPStan-Version, Erweiterungen,
 # Level, Stub- und Bootstrap-Dateien vergleicht es als Metadaten, jede
@@ -418,14 +420,43 @@ function Get-CheckoutCacheKey {
     return (([System.BitConverter]::ToString($digest) -replace '-', '').ToLowerInvariant()).Substring(0, 16)
 }
 
+# Die zwei PHPStan-Configs (ADR-0015, Amendment 30.11.2026): Name, Anzeige im
+# Gate-Detail, Composer-Skript und Zusatz am Cache-Volume.
+function Get-PhpStanConfigs {
+    return @(
+        @{ Name = 'app'; Label = 'lib/portal'; Script = 'stan'; CacheSuffix = '' }
+        @{ Name = 'tests'; Label = 'tests'; Script = 'stan:tests'; CacheSuffix = '-tests' }
+    )
+}
+
+# Ein Urteil aus beiden Laeufen: rot, sobald einer rot ist, und nicht gestartet,
+# sobald einer nicht gestartet ist. Das Detail nennt je Config Urteil und Cache.
+function Merge-PhpStanRuns {
+    param([array]$Runs)
+    $exitCode = 0
+    $output = @()
+    $details = @()
+    foreach ($run in @($Runs)) {
+        $r = $run.Result
+        if ($r.StartFailed) { return @{ Result = $r; Detail = $run.Config.Label } }
+        if ($exitCode -eq 0) { $exitCode = $r.ExitCode }
+        $verdict = if ($r.ExitCode -eq 0) { 'gruen' } else { 'rot' }
+        $details += ('{0} {1}, {2}' -f $run.Config.Label, $verdict, $run.State)
+        $output += @('--- PHPStan ' + $run.Config.Label) + @($r.Output)
+    }
+    return @{ Result = @{ ExitCode = $exitCode; Output = $output; StartFailed = $false }; Detail = ($details -join '; ') }
+}
+
 function Get-PhpStanCacheSetup {
-    param([string]$Lane)
+    param([string]$Lane, [string]$Config)
+    $suffix = @(Get-PhpStanConfigs | Where-Object { $_.Name -eq $Config } | ForEach-Object { $_.CacheSuffix })
+    if ($suffix.Count -ne 1) { throw ('unbekannte PHPStan-Config: ' + $Config) }
     if ($Lane -eq 'Release') {
         # Release-Nachweise stehen nie auf einem Cache: ohne Volume ist tmpDir
         # das leere /tmp des Wegwerfcontainers.
         return @{ Outcome = $null; Mounts = @(); Command = @('composer'); Mode = 'kalt' }
     }
-    $volume = 'virtusphere-phpstan-cache-' + (Get-CheckoutCacheKey $repoRoot)
+    $volume = 'virtusphere-phpstan-cache-' + (Get-CheckoutCacheKey $repoRoot) + $suffix[0]
     $created = Invoke-Tool 'docker' @('volume', 'create', '--label', 'virtusphere.check=phpstan-cache', $volume)
     if ($created.StartFailed -or ($created.ExitCode -ne 0)) {
         return @{ Outcome = (New-InfraResult ('PHPStan-Cache-Volume {0} nicht anlegbar' -f $volume) $created.Output) }

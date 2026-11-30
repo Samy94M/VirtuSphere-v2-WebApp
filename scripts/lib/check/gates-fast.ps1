@@ -145,12 +145,18 @@ function Register-FastCheckGates {
         # Ergebniscache je Checkout ausserhalb der Release-Lane, unter flock
         # (Get-PhpStanCacheSetup, runtime.ps1). Der Pruefstand ist
         # schreibgeschuetzt; PHPStan braucht weder .env noch var/ oder logs/.
-        $cache = Get-PhpStanCacheSetup -Lane $Lane
-        if ($cache.Outcome) { return $cache.Outcome }
-        $r = Invoke-AppComposer @('run', 'stan', '--', '-vv') -Mounts ((Get-FastSourceMountArgs $source '/repo') + $cache.Mounts) -Command $cache.Command
-        if ($null -eq $r) { return New-InfraResult ('weder Container {0} noch Image {1} verfuegbar' -f $phpContainer, $toolImages.php) }
-        $state = Get-PhpStanCacheState -Output $r.Output -Mode $cache.Mode
-        Add-FastSourceNote (Format-ToolResult $r ('PHPStan gruen (Baseline-Ratchet); ' + $state) ('PHPStan meldet neue Befunde; ' + $state)) $source
+        # Zwei Configs mit eigenem Level (ADR-0015, Amendment 30.11.2026); beide
+        # laufen immer, ein Rot der ersten verdeckt keins der zweiten.
+        $runs = @()
+        foreach ($config in Get-PhpStanConfigs) {
+            $cache = Get-PhpStanCacheSetup -Lane $Lane -Config $config.Name
+            if ($cache.Outcome) { return $cache.Outcome }
+            $r = Invoke-AppComposer @('run', $config.Script, '--', '-vv') -Mounts ((Get-FastSourceMountArgs $source '/repo') + $cache.Mounts) -Command $cache.Command
+            if ($null -eq $r) { return New-InfraResult ('weder Container {0} noch Image {1} verfuegbar' -f $phpContainer, $toolImages.php) }
+            $runs += @{ Config = $config; Result = $r; State = (Get-PhpStanCacheState -Output $r.Output -Mode $cache.Mode) }
+        }
+        $merged = Merge-PhpStanRuns $runs
+        Add-FastSourceNote (Format-ToolResult $merged.Result ('PHPStan gruen (Baseline-Ratchet); ' + $merged.Detail) ('PHPStan meldet neue Befunde; ' + $merged.Detail)) $source
     }
 
     Add-Gate -Name 'composer-validate' -Lanes $allLanes -Kind 'container' -Body {

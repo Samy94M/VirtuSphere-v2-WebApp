@@ -1,13 +1,22 @@
-# PHPStan-Baseline-Ratchet (ADR-0015). Level 5, Scope lib/portal/tests; die
-# Maschinen-API-Dateien im WebAPI-Root (mecm-*.php, db_importMAC.php,
-# function.php) bleiben draussen: eingefrorene Wire-Surface, deren dynamisches
-# mysqli nur Baseline-Ballast erzeugen wuerde. Neue Befunde in analysierten
-# Dateien: fixen statt re-baselinen.
+# PHPStan-Baseline-Ratchet (ADR-0015): Level 7 fuer lib und portal. tests laeuft
+# auf seinem eigenen Level ueber phpstan-tests.neon.dist; das Gate phpstan faehrt
+# beide Configs. Die Maschinen-API-Dateien im WebAPI-Root (mecm-*.php,
+# db_importMAC.php, function.php) bleiben draussen: eingefrorene Wire-Surface,
+# deren dynamisches mysqli nur Baseline-Ballast erzeugen wuerde. Neue Befunde in
+# analysierten Dateien: fixen statt re-baselinen; die Baseline wird nur kuerzer.
 includes:
     - phpstan-baseline.neon
+    # Rueckgabetypen von mysqli unter MYSQLI_REPORT_STRICT (lib/db.php).
+    # MysqliStrictModeContractTest haelt die Voraussetzungen fest.
+    - tests/phpstan/mysqli-strict.php
 
 parameters:
-    level: 5
+    level: 7
+    ignoreErrors:
+        # Level 6 verlangt fuer jedes array einen Elementtyp. Formen traegt das
+        # Projekt dort, wo sie eine Aussage haben; als Pflicht ueberall waere es
+        # array<mixed> ohne Inhalt (ADR-0015, Amendment 2026-11-30).
+        - identifier: missingType.iterableValue
     # Ohne Deckel startet PHPStan je CPU einen Worker (16 auf dem Dev-Host) und
     # die Docker-VM (8 GiB, geteilt mit den Stacks) killt Worker per OOM
     # (exit 137, "Result is incomplete because of severe errors"). Vier Prozesse
@@ -17,7 +26,6 @@ parameters:
     paths:
         - lib
         - portal
-        - tests
     excludePaths:
         - vendor
         # var und logs sind gitignorierte Laufzeitverzeichnisse: in einem
