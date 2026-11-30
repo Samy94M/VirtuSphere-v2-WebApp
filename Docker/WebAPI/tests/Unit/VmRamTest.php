@@ -46,6 +46,30 @@ final class VmRamTest extends TestCase
         }
     }
 
+    /** NF2: the limit in the message follows the display locale like every other RAM value (R5/G36). */
+    public function testTheRangeMessageWritesTheLimitWithTheSeparatorOfTheLocale(): void
+    {
+        $message = static function (string $raw, string $unit): string {
+            try {
+                vm_edit_ram_from_post(['vm_ram' => $raw, 'vm_ram_unit' => $unit]);
+            } catch (ValidationException $exception) {
+                return $exception->getMessage();
+            }
+            self::fail($raw . ' ' . $unit . ' was accepted');
+        };
+
+        self::assertSame('RAM muss zwischen 0,125 und 1024 GB liegen.', $message('0,1', 'gb'));
+        self::assertSame('RAM muss zwischen 0,125 und 1024 GB liegen.', $message('2000', 'gb'));
+        self::assertSame('RAM muss zwischen 128 und 1048576 MB liegen.', $message('1', 'mb'));
+        try {
+            Lang::load('en');
+            self::assertSame('RAM must be between 0.125 and 1024 GB.', $message('0.1', 'gb'));
+            self::assertSame('RAM must be between 128 and 1048576 MB.', $message('1', 'mb'));
+        } finally {
+            Lang::load(Lang::DEFAULT_LOCALE);
+        }
+    }
+
     public function testPresentInvalidUnitDoesNotBecomeLegacyMb(): void
     {
         $this->expectException(ValidationException::class);
