@@ -9,6 +9,13 @@
 # The mirror host in the trivy output is replaced by a synthetic name.
 
 BeforeAll {
+    # As check.ps1 runs the gates; a run of this file alone would be laxer than the lane.
+    Set-StrictMode -Version 1.0
+    $allLanes = @('Fast', 'Integration', 'Release')
+    $artifactDir = [string]$TestDrive
+    $phpContainer = 'qa-php'
+    $toolImages = @{ php = 'qa-php-image' }
+    $null = $allLanes, $artifactDir, $phpContainer, $toolImages
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $checkDir = Join-Path (Join-Path $script:RepoRoot 'scripts') 'lib/check'
     foreach ($module in @('runtime.ps1', 'advisory-results.ps1', 'gates-fast.ps1', 'gates-release.ps1')) {
