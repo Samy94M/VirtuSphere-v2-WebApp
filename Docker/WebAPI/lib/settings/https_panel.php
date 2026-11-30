@@ -75,8 +75,11 @@ require_once __DIR__ . '/../portal_controls.php';
             <?php if ($httpsMeta === null) { ?>
                 <p class="muted"><?php echo h(__t('settings.https_meta_none')); ?></p>
             <?php } else { ?>
-                <?php if ($httpsMeta['days_remaining'] <= VIRTUSPHERE_HTTPS_CERT_EXPIRY_WARN_DAYS) { ?>
-                    <p><?php echo portal_badge('warning', https_expires_soon_text($httpsMeta['days_remaining'])); ?></p>
+                <?php $httpsExpiry = https_expiry_facts($httpsMeta); ?>
+                <?php if ($httpsExpiry['expired']) { ?>
+                    <p><?php echo portal_badge('danger', __t('settings.https_meta_expired')); ?></p>
+                <?php } elseif ($httpsExpiry['expiring']) { ?>
+                    <p><?php echo portal_badge('warning', https_expires_soon_text($httpsExpiry['days'])); ?></p>
                 <?php } ?>
                 <div class="table-wrap" tabindex="0"><table>
                     <tbody>

@@ -39,7 +39,7 @@ function render_interface_row(array $interface, int|string $index, array $vlans,
     <?php
 }
 
-function render_disk_row(array $disk, int|string $index, bool $canWrite, bool $template = false): void
+function render_disk_row(array $disk, int|string $index, bool $canWrite, bool $template = false, string $sizeError = ''): void
 {
     $prefix = $template ? 'disks[__INDEX__]' : 'disks[' . h((string) $index) . ']';
     $scope = $template ? '__INDEX__' : $index;
@@ -66,7 +66,10 @@ function render_disk_row(array $disk, int|string $index, bool $canWrite, bool $t
               // der ersten. vm-disk-label.js liest dieselben Werte fuer den Hinweis
               // und erkennt mit dem Altwert (DN2) einen Vorgabenamen auf Zeile 1. ?>
         <label><?php echo h(__t('common.name')); ?><input name="<?php echo $prefix; ?>[disk_name]"<?php echo form_control_attrs('vm_edit', 'disk_name', $scope, $labelHint !== '' ? [$labelHintId] : false, ''); ?> value="<?php echo h($name); ?>"<?php echo $placeholder; ?> data-autoname-first="<?php echo h(vm_disk_default_name(1)); ?>" data-autoname-prefix="<?php echo h(VIRTUSPHERE_VM_DEFAULTS['disk_name_prefix']); ?>" data-autoname-legacy="<?php echo h(VIRTUSPHERE_VM_DEFAULTS['disk_name_legacy_default']); ?>" data-disk-label-input <?php echo $canWrite ? '' : 'readonly'; ?>><?php render_disk_label_hint($labelHintId, $labelHint); ?></label>
-        <label><?php echo h(__t('vm_edit.label_size_gb')); ?><input name="<?php echo $prefix; ?>[disk_size]"<?php echo form_control_attrs('vm_edit', 'disk_size', $scope, false, ''); ?> type="number" min="1" value="<?php echo h((string) ($disk['disk_size'] ?? VIRTUSPHERE_VM_DEFAULTS['disk_size_gb'])); ?>" <?php echo $canWrite ? '' : 'readonly'; ?>></label>
+        <?php // Text with a numeric keyboard, as in mission_details.php: with formnovalidate a
+              // number input sends an unreadable entry as empty, and the operator would
+              // not see again what was typed. ?>
+        <label><?php echo h(__t('vm_edit.label_size_gb')); ?><input name="<?php echo $prefix; ?>[disk_size]"<?php echo form_control_attrs('vm_edit', 'disk_size', $scope, false, $sizeError) . form_required_attr('vm_edit', 'disk_size'); ?> type="text" inputmode="numeric" maxlength="11" value="<?php echo h((string) ($disk['disk_size'] ?? VIRTUSPHERE_VM_DEFAULTS['disk_size_gb'])); ?>" <?php echo $canWrite ? '' : 'readonly'; ?>><?php echo form_error_html('vm_edit', 'disk_size', $scope, $sizeError); ?></label>
         <label><?php echo h(__t('vm_edit.label_type')); ?><select name="<?php echo $prefix; ?>[disk_type]"<?php echo form_control_attrs('vm_edit', 'disk_type', $scope, false, ''); ?> <?php echo $canWrite ? '' : 'disabled'; ?>>
             <?php foreach (VIRTUSPHERE_DISK_TYPES as $option) { ?>
                 <option value="<?php echo h($option); ?>" <?php echo $type === $option ? 'selected' : ''; ?>><?php echo h(disk_type_label($option)); ?></option>

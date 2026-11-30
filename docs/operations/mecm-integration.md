@@ -206,10 +206,10 @@ idempotent und darf nach Korrekturen erneut ausgeführt werden; ein vorhandener
 Token und ein vorhandener Provider-Wert bleiben bei einem erneuten Lauf ohne
 entsprechenden Parameter erhalten.
 Ein interaktiv neu eingegebener Token ersetzt den alten Wert; eine leere
-interaktive Eingabe behaelt ihn. Nur ein ausdrueckliches `-ReportToken ''`
+interaktive Eingabe behält ihn. Nur ein ausdrückliches `-ReportToken ''`
 löscht ihn. Für den Provider gilt dieselbe Herkunftsregel: ohne Parameter
-behalten, mit ausdruecklichem `-ProviderMachine ''` den Override entfernen und
-wieder die Laufzeiterkennung verwenden. Der Installer loest diese Werte vor
+behalten, mit ausdrücklichem `-ProviderMachine ''` den Override entfernen und
+wieder die Laufzeiterkennung verwenden. Der Installer löst diese Werte vor
 seiner ersten Konfigurationsschreiboperation genau einmal auf.
 
 ### 4a. Künftige Updates mit vorhandener Konfiguration
@@ -782,8 +782,8 @@ Was im Portal angelegt wird, muss später in MECM/Windows 1:1 funktionieren:
   Ziele (zwei Netzwerkkarten derselben VM mit demselben exakten Portgruppennamen) mit
   klarer Fehlermeldung ab. Portgruppennamen sind case-sensitive; die PXE-MAC
   stammt nur von der exakt passenden WDS-Portgruppe der Mission.
-  Eine fehlerhafte Netzwerkkarte verwirft alle MAC-Schreibplaene dieser VM, nicht aber
-  vollstaendig valide VMs desselben Callbacks. Die alten Diagnosefelder
+  Eine fehlerhafte Netzwerkkarte verwirft alle MAC-Schreibpläne dieser VM, nicht aber
+  vollständig valide VMs desselben Callbacks. Die alten Diagnosefelder
   `duplicate_macs`/`unmatched_interfaces` bleiben erhalten; Resultat V2 nennt
   pro erwarteter VM Outcome, Updatezahl, WDS-Belege, feste Fehlercodes und den
   semantischen Callback-Fingerabdruck.
@@ -1121,7 +1121,7 @@ Secrets und 30 Tagen Aufbewahrung. ANSI-/OSC-Terminalsequenzen werden vor der
 Redigierung normalisiert, damit sie bekannte Secret-Schlüssel nicht aufteilen.
 Die Redigierung deckt dokumentierte benannte Header-, Parameter- und
 Schlüsselformen ab; unbeschriftete Geheimnisse in beliebigem Freitext bleiben
-ausserhalb dieser Zusage. Logger halten den Success-Stream frei, damit ein
+außerhalb dieser Zusage. Logger halten den Success-Stream frei, damit ein
 Resolver oder anderer datengebender Helfer genau seinen Fachwert liefert. Die
 tägliche Bereinigung verwendet einen gemeinsamen Marker und einen exklusiven Lock, damit parallele Aufgaben nicht
 gegeneinander löschen. Die Korrelations-ID entsteht einmal pro Prozess und wird

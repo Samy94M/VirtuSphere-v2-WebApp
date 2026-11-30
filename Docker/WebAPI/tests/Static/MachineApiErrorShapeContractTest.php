@@ -18,25 +18,48 @@ use PHPUnit\Framework\TestCase;
  */
 final class MachineApiErrorShapeContractTest extends TestCase
 {
-    /** Entry scripts that answer machine clients in JSON. */
-    private const JSON_ENTRY_POINTS = [
-        'mecm-api.php',
-        'mecm_updateid.php',
-        'mecm_packages.php',
-        'db_importMAC.php',
-        'mecm_report.php',
-        'mecm_client_ack.php',
-    ];
-
-    /** @return array<string, array{0: string}> */
+    /**
+     * Entry scripts that answer machine clients in JSON: every script in the web
+     * root that loads the machine API building blocks. Derived, because the list
+     * this replaced had missed deploy_vm_touch.php.
+     *
+     * @return array<string, array{0: string}>
+     */
     public static function entryPointProvider(): array
     {
         $cases = [];
-        foreach (self::JSON_ENTRY_POINTS as $script) {
-            $cases[$script] = [$script];
+        foreach (glob(dirname(__DIR__, 2) . '/*.php') ?: [] as $path) {
+            if (str_contains((string) file_get_contents($path), "require_once __DIR__ . '/lib/machine_api.php'")) {
+                $cases[basename($path)] = [basename($path)];
+            }
         }
 
         return $cases;
+    }
+
+    public function testTheEntryPointsAreFound(): void
+    {
+        $found = array_keys(self::entryPointProvider());
+        foreach (['mecm-api.php', 'db_importMAC.php', 'deploy_vm_touch.php'] as $known) {
+            self::assertContains($known, $found, 'the discovery no longer recognizes the entry points');
+        }
+    }
+
+    /**
+     * Without the header PHP answers text/html. It stands before the first line
+     * that can answer, so a refusal carries it too.
+     */
+    #[PHPUnit\Framework\Attributes\DataProvider('entryPointProvider')]
+    public function testDeclaresTheJsonContentTypeBeforeItCanAnswer(string $script): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/' . $script);
+
+        $headerAt = strpos($source, "header('Content-Type: application/json; charset=utf-8');");
+        self::assertNotFalse($headerAt, $script . ' must declare the JSON content type');
+
+        $answers = preg_match('/^(?!\s*(?:\/\/|\*|\/\*|function\b)).*\bmachine_api_(?:json|forbidden)\(/m', $source, $match, PREG_OFFSET_CAPTURE);
+        self::assertSame(1, $answers, $script . ' answers through the machine API helpers');
+        self::assertLessThan($match[0][1], $headerAt, $script . ' can answer before it declares the JSON content type');
     }
 
     #[PHPUnit\Framework\Attributes\DataProvider('entryPointProvider')]

@@ -27,67 +27,16 @@ function catalog_normalize_status(string $status): string
     };
 }
 
-function repo_os_name_exists(mysqli $db, string $name, int $excludeId = 0): bool
+function repo_vlan_name_exists(mysqli $db, string $name): bool
 {
-    if ($excludeId > 0) {
-        $row = repo_fetch_one($db, 'SELECT id FROM deploy_os WHERE os_name = ? AND id <> ? LIMIT 1', 'si', [$name, $excludeId]);
-    } else {
-        $row = repo_fetch_one($db, 'SELECT id FROM deploy_os WHERE os_name = ? LIMIT 1', 's', [$name]);
-    }
-
-    return $row !== null;
+    return repo_fetch_one($db, 'SELECT id FROM deploy_vlan WHERE vlan_name = ? LIMIT 1', 's', [$name]) !== null;
 }
 
-function repo_vlan_name_exists(mysqli $db, string $name, int $excludeId = 0): bool
-{
-    if ($excludeId > 0) {
-        $row = repo_fetch_one($db, 'SELECT id FROM deploy_vlan WHERE vlan_name = ? AND id <> ? LIMIT 1', 'si', [$name, $excludeId]);
-    } else {
-        $row = repo_fetch_one($db, 'SELECT id FROM deploy_vlan WHERE vlan_name = ? LIMIT 1', 's', [$name]);
-    }
-
-    return $row !== null;
-}
-
-function repo_validate_os_values(mysqli $db, mixed $name, mixed $status, int $excludeId = 0): array
-{
-    $validator = new Validator();
-    $values = [
-        'os_name' => $validator->requireString('os_name', $name, validator_label('os_name', 'OS name'), 255),
-        'os_status' => $validator->requireString('os_status', $status, validator_label('os_status', 'OS status'), 255),
-    ];
-    $validator->throwIfInvalid();
-    $values['os_status'] = catalog_normalize_status($values['os_status']);
-
-    if (repo_os_name_exists($db, $values['os_name'], $excludeId)) {
-        $message = validator_text('validate.name_taken', ':field already exists.', ['field' => validator_label('os_name', 'OS name')]);
-        throw new ValidationException(['os_name' => $message], $message);
-    }
-
-    return $values;
-}
-
-function repo_validate_vlan_values(mysqli $db, mixed $name, int $excludeId = 0): array
-{
-    $validator = new Validator();
-    $values = [
-        'vlan_name' => $validator->requireString('vlan_name', $name, validator_label('vlan_name', 'VLAN name'), 255),
-    ];
-    $validator->throwIfInvalid();
-
-    if (repo_vlan_name_exists($db, $values['vlan_name'], $excludeId)) {
-        $message = validator_text('validate.name_taken', ':field already exists.', ['field' => validator_label('vlan_name', 'VLAN name')]);
-        throw new ValidationException(['vlan_name' => $message], $message);
-    }
-
-    return $values;
-}
-
-// No package validator here on purpose: the package catalog is MECM-owned and
-// read-only in the portal (ADR-0020), so the only writer is mecm_packages.php,
-// which stores VIRTUSPHERE_CATALOG_STATUS_DEFAULT rather than operator input.
-// A portal write path would need one, built like repo_validate_os_values()
-// above, including its catalog_normalize_status() call.
+// No catalog validator here on purpose: operating systems and packages are
+// MECM-owned (ADR-0020, only writer mecm_packages.php, which stores
+// VIRTUSPHERE_CATALOG_STATUS_DEFAULT rather than operator input) and port groups
+// are ESXi-owned (ADR-0023, only writer repo_esxi_vlan_sync()). A portal write
+// path would need one, plus a catalog_normalize_status() call.
 
 // Default excludes retired rows: before E3 those rows were hard-DELETEd, so
 // filtering matches the previous effective behavior of every caller
@@ -279,24 +228,6 @@ function deleteVLAN($vlanId, $connection)
     $stmt->bind_param('i', $id);
     $stmt->execute();
     if ($stmt->affected_rows === 0) {
-        throw new RuntimeException('VLAN entry not found.');
-    }
-
-    return true;
-}
-
-function updateVlan($vlanId, $vlanName, $connection)
-{
-    $id = repo_id($vlanId);
-    if ($id <= 0) {
-        throw new InvalidArgumentException('VLAN id is required.');
-    }
-
-    $values = repo_validate_vlan_values($connection, $vlanName, $id);
-    $stmt = $connection->prepare('UPDATE deploy_vlan SET vlan_name = ? WHERE id = ?');
-    $stmt->bind_param('si', $values['vlan_name'], $id);
-    $stmt->execute();
-    if ($stmt->affected_rows === 0 && repo_fetch_one($connection, 'SELECT id FROM deploy_vlan WHERE id = ? LIMIT 1', 'i', [$id]) === null) {
         throw new RuntimeException('VLAN entry not found.');
     }
 

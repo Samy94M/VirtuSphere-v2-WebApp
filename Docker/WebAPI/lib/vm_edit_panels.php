@@ -195,15 +195,16 @@ declare(strict_types=1);
                 // the mission default", which is what ESXi itself calls "use
                 // defaults"; the placeholder names the value that would apply.
                 //
-                // repo_vm_delay_value() is the same normalizer the save path uses,
-                // so a sticky re-render after a validation error cannot turn a blank
-                // (inherit) field into a 0 (start immediately).
+                // vm_edit_delay_input_value() reads through repo_vm_delay_value(), the
+                // normalizer of the save path, so a sticky re-render after a validation
+                // error cannot turn a blank (inherit) field into a 0 (start immediately);
+                // a value the save refused stays as typed.
                 $autostartOn = repo_vm_autostart_flag($vm, 'autostart_enabled') === 1;
                 $missionAutostartOn = (int) ($mission['autostart_enabled'] ?? 0) === 1;
                 $missionStartDelay = (int) ($mission['autostart_start_delay'] ?? VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT);
                 $missionStopDelay = (int) ($mission['autostart_stop_delay'] ?? VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT);
-                $vmStartDelay = repo_vm_delay_value($vm, 'autostart_start_delay');
-                $vmStopDelay = repo_vm_delay_value($vm, 'autostart_stop_delay');
+                $vmStartDelay = vm_edit_delay_input_value($vm, 'autostart_start_delay');
+                $vmStopDelay = vm_edit_delay_input_value($vm, 'autostart_stop_delay');
                 // A VM cannot opt into an autostart its mission has switched off:
                 // the mission switch is what turns the host's autostart manager on,
                 // so the control is inert and says so, rather than accepting a
@@ -237,10 +238,12 @@ declare(strict_types=1);
                         <p class="hint" id="<?php echo h($autostartHintId); ?>"><?php echo h(__t('vm_edit.autostart_hint')); ?> <a href="<?php echo h(help_url('deploy', 'help-autostart')); ?>"><?php echo h(__t('common.help')); ?></a></p>
                     <?php } ?>
                 </div>
-                <?php // readonly, not disabled: a readonly number input still posts, so a
-                      // blank field keeps meaning "inherit" and a set one keeps its value. ?>
-                <label><?php echo h(__t('vm_edit.autostart_start_delay')); ?><input type="number" name="autostart_start_delay"<?php echo form_control_attrs('vm_edit', 'autostart_start_delay', null, [$autostartHintId], (string) ($fieldErrors['autostart_start_delay'] ?? '')); ?> min="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MIN); ?>" max="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MAX); ?>" value="<?php echo $vmStartDelay >= 0 ? h((string) $vmStartDelay) : ''; ?>" placeholder="<?php echo h(__t('vm_edit.autostart_inherit_placeholder', ['seconds' => $missionStartDelay])); ?>" <?php echo $autostartLocked ? 'readonly' : ''; ?>><?php echo vm_field_error($fieldErrors, 'autostart_start_delay'); ?></label>
-                <label><?php echo h(__t('vm_edit.autostart_stop_delay')); ?><input type="number" name="autostart_stop_delay"<?php echo form_control_attrs('vm_edit', 'autostart_stop_delay', null, [$autostartHintId], (string) ($fieldErrors['autostart_stop_delay'] ?? '')); ?> min="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MIN); ?>" max="<?php echo h((string) VIRTUSPHERE_AUTOSTART_DELAY_MAX); ?>" value="<?php echo $vmStopDelay >= 0 ? h((string) $vmStopDelay) : ''; ?>" placeholder="<?php echo h(__t('vm_edit.autostart_inherit_placeholder', ['seconds' => $missionStopDelay])); ?>" <?php echo $autostartLocked ? 'readonly' : ''; ?>><?php echo vm_field_error($fieldErrors, 'autostart_stop_delay'); ?></label>
+                <?php // readonly, not disabled: a readonly input still posts, so a blank field
+                      // keeps meaning "inherit" and a set one keeps its value. Text with a
+                      // numeric keyboard: with formnovalidate a number input sends an
+                      // unreadable entry as empty, and empty means "inherit". ?>
+                <label><?php echo h(__t('vm_edit.autostart_start_delay')); ?><input type="text" inputmode="numeric" maxlength="11" name="autostart_start_delay"<?php echo form_control_attrs('vm_edit', 'autostart_start_delay', null, [$autostartHintId], (string) ($fieldErrors['autostart_start_delay'] ?? '')); ?> value="<?php echo h($vmStartDelay); ?>" placeholder="<?php echo h(__t('vm_edit.autostart_inherit_placeholder', ['seconds' => $missionStartDelay])); ?>" <?php echo $autostartLocked ? 'readonly' : ''; ?>><?php echo vm_field_error($fieldErrors, 'autostart_start_delay'); ?></label>
+                <label><?php echo h(__t('vm_edit.autostart_stop_delay')); ?><input type="text" inputmode="numeric" maxlength="11" name="autostart_stop_delay"<?php echo form_control_attrs('vm_edit', 'autostart_stop_delay', null, [$autostartHintId], (string) ($fieldErrors['autostart_stop_delay'] ?? '')); ?> value="<?php echo h($vmStopDelay); ?>" placeholder="<?php echo h(__t('vm_edit.autostart_inherit_placeholder', ['seconds' => $missionStopDelay])); ?>" <?php echo $autostartLocked ? 'readonly' : ''; ?>><?php echo vm_field_error($fieldErrors, 'autostart_stop_delay'); ?></label>
 
                 <?php $creatorValue = $hasRecord ? (string) ($vm['vm_creator'] ?? '') : (string) $user['name']; ?>
                 <label><?php echo h(__t('vm_edit.label_creator')); ?><input value="<?php echo h($creatorValue); ?>" placeholder="<?php echo h(__t('common.creator_unknown')); ?>" readonly></label>
@@ -265,7 +268,7 @@ declare(strict_types=1);
         <section class="panel stack" role="group"<?php echo form_control_attrs('vm_edit', 'disks', null, true, ''); ?>>
             <div class="actions"><h2><?php echo h(__t('vm_edit.heading_disks')); ?></h2><?php if ($canWrite) { ?><button class="button button-secondary" type="button" data-add-row="disks"><?php echo h(__t('vm_edit.add_disk')); ?></button><?php } ?></div>
             <div class="stack" data-repeat-target="disks">
-                <?php foreach (array_values($disks) as $index => $disk) { render_disk_row($disk, $index, $canWrite); } ?>
+                <?php foreach (array_values($disks) as $index => $disk) { render_disk_row($disk, $index, $canWrite, false, (string) ($fieldErrors['disks.' . $index . '.disk_size'] ?? '')); } ?>
             </div>
             <template data-template="disks"><?php render_disk_row(vm_default_disks()[0], '__INDEX__', true, true); ?></template>
             <?php render_disk_type_hint(); ?>

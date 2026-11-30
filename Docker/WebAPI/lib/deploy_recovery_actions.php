@@ -133,7 +133,8 @@ function deploy_handle_create_unit_release(mysqli $connection, array $user, int 
     $position = request_int($_POST, 'position');
     $actorId = (int) ($user['id'] ?? 0);
     if (request_string($_POST, 'recent_tasks_checked') !== '1') {
-        throw new ValidationException(['recent_tasks_checked' => __t('validate.required')]);
+        $message = __t('deploy.create_release_err_attest_required');
+        throw new ValidationException(['recent_tasks_checked' => $message], $message);
     }
 
     // LG-09 / HA-23: the release and the row that records it are one transaction. Before, a

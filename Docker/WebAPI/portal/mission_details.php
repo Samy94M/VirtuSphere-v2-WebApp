@@ -222,7 +222,7 @@ layout_header($pageTitle, $user, $isTemplate ? 'templates' : 'missions', 'missio
                 <label><?php echo h(__t('mission_details.label_wds_vlan')); ?><?php vlan_select_field('wds_vlan', $storedVlan, $vlans, [
                     'none' => __t('mission_details.vlan_none'),
                     'unknown_suffix' => __t('mission_details.vlan_not_in_inventory'),
-                ], !can('missions.write', $user), form_control_attrs('update', 'wds_vlan', null, [$wdsHintId], '')); ?>
+                ], !can('missions.write', $user), form_control_attrs('update', 'wds_vlan', null, [$wdsHintId])); ?>
                     <small class="hint" id="<?php echo h($wdsHintId); ?>"><?php echo h(__t('mission_details.wds_vlan_hint', ['modes' => deploy_mode_label_list(array_values(array_filter(virtusphere_user_deploy_modes(), 'deploy_mode_requires_wds_ready')))])); ?> <?php echo h(__t('mission_details.wds_vlan_existing_hint')); ?> <?php echo h(__t('mission_details.wds_vlan_impact', [
                         'total' => $wdsImpactTotal,
                         'ready' => $wdsImpactCounts[VIRTUSPHERE_WDS_READY],

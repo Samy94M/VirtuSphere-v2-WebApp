@@ -174,18 +174,29 @@ final class VmDiskLayoutTest extends TestCase
 
     public function testFormParserNeverDropsTheSystemDiskRow(): void
     {
-        // DN2 (audit L6): an empty first row is the normal case now; dropping
-        // it would move the data disk and its name up to the system disk.
+        // DN2 (audit L6): an empty first name is the normal case now; dropping
+        // the row would move the data disk and its name up to the system disk.
         require_once dirname(__DIR__, 2) . '/lib/vm_edit_values.php';
         $parsed = vm_parse_disks([
-            ['disk_name' => '', 'disk_size' => '', 'disk_type' => 'thin'],
+            ['disk_name' => '', 'disk_size' => '60', 'disk_type' => 'thin'],
             ['disk_name' => 'Daten', 'disk_size' => '20', 'disk_type' => 'thin'],
             ['disk_name' => '', 'disk_size' => '', 'disk_type' => 'thin'],
         ]);
         self::assertSame([
-            ['disk_name' => '', 'disk_size' => 1, 'disk_type' => 'thin'],
+            ['disk_name' => '', 'disk_size' => 60, 'disk_type' => 'thin'],
             ['disk_name' => 'Daten', 'disk_size' => 20, 'disk_type' => 'thin'],
         ], $parsed);
+        // NF1: without a size the first row is refused at its own position. It used to
+        // be kept with 1 GB, which stored a planned system disk of 1 GB without a word.
+        try {
+            vm_parse_disks([
+                ['disk_name' => '', 'disk_size' => '', 'disk_type' => 'thin'],
+                ['disk_name' => 'Daten', 'disk_size' => '20', 'disk_type' => 'thin'],
+            ]);
+            self::fail('a system disk without a size must be refused');
+        } catch (ValidationException $exception) {
+            self::assertSame(['disks.0.disk_size'], array_keys($exception->errors()));
+        }
 
         self::assertSame('', vm_parse_disks([['disk_name' => 'System', 'disk_size' => '60', 'disk_type' => 'thin']])[0]['disk_name']);
         self::assertSame('', vm_parse_disks([['disk_name' => 'Disk 2', 'disk_size' => '60', 'disk_type' => 'thin']])[0]['disk_name']);

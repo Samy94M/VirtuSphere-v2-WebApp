@@ -131,26 +131,6 @@ function system_status_backup_scrub_tone(?array $scrub): string
 }
 
 /**
- * Expiry facts of a live certificate.
- *
- * @param array<string,mixed> $https
- * @return array{days: int, valid_to: int, expired: bool, expiring: bool}
- */
-function system_status_backup_https_expiry(array $https): array
-{
-    $days = (int) ($https['days_remaining'] ?? 0);
-    $validTo = (int) ($https['valid_to'] ?? 0);
-    $expired = $validTo > 0 && $days < 0;
-
-    return [
-        'days' => $days,
-        'valid_to' => $validTo,
-        'expired' => $expired,
-        'expiring' => !$expired && $days <= VIRTUSPHERE_HTTPS_CERT_EXPIRY_WARN_DAYS,
-    ];
-}
-
-/**
  * Tone of the certificate row. Unreadable metadata is "unknown" (there is a
  * certificate, its date cannot be read), not "no data".
  *
@@ -158,7 +138,7 @@ function system_status_backup_https_expiry(array $https): array
  */
 function system_status_backup_https_tone(array $https): string
 {
-    $expiry = system_status_backup_https_expiry($https);
+    $expiry = https_expiry_facts($https);
 
     return match (true) {
         $expiry['valid_to'] <= 0 => 'unknown',
@@ -351,10 +331,10 @@ function system_status_backup_scrub_row(?array $scrub, string $tone): string
  */
 function system_status_backup_https_row(array $https, string $tone, array $user): string
 {
-    $expiry = system_status_backup_https_expiry($https);
+    $expiry = https_expiry_facts($https);
     $hint = match (true) {
-        $expiry['valid_to'] > 0 && $expiry['expired'] => h(__t('system_status_backup.https_expired_hint')),
-        $expiry['valid_to'] > 0 && $expiry['expiring'] => h(https_expires_soon_text($expiry['days'])),
+        $expiry['expired'] => h(__t('system_status_backup.https_expired_hint')),
+        $expiry['expiring'] => h(https_expires_soon_text($expiry['days'])),
         default => '',
     };
     if ($hint !== '' && can('system.config', $user)) {

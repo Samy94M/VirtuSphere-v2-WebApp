@@ -90,6 +90,11 @@ final class FormRequiredFieldsTest extends TestCase
         $issues = vm_network_issues_for_interfaces([['id' => 1, 'vlan' => '']], 1, 1, 'vm');
         self::assertSame([VIRTUSPHERE_VM_NETWORK_EMPTY], array_column($issues, 'code'));
         $refused[] = 'interface_vlan';
+        // The disk size is refused at its row; the registry names the control.
+        $disk = ['disk_name' => '', 'disk_size' => '', 'disk_type' => VIRTUSPHERE_VM_DEFAULTS['disk_type']];
+        foreach (self::refused(static fn () => vm_parse_disks([$disk])) as $field) {
+            $refused[] = str_replace('disks.0.', '', $field);
+        }
         sort($refused);
 
         self::assertSame(self::listed('vm_edit'), $refused);
@@ -99,6 +104,7 @@ final class FormRequiredFieldsTest extends TestCase
     {
         $adapter = array_fill_keys(['ip', 'subnet', 'gateway', 'dns1', 'dns2', 'vlan', 'mode', 'type', 'mac'], '');
         self::assertSame([], self::refused(static fn () => repo_validate_interfaces([$adapter])));
+        // The repository keeps its default for a caller that sends no size; the editor refuses first.
         self::assertSame([], self::refused(static fn () => repo_validate_disks([['disk_name' => '', 'disk_size' => '', 'disk_type' => '']])));
     }
 

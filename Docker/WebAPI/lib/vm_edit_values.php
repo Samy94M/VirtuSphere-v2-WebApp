@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/validate.php';
+
 /** VM-editor defaults, submitted repeat-row parsing and subnet conversion. */
 
 function vm_default_interfaces(array $mission): array
@@ -79,28 +81,50 @@ function vm_parse_interfaces(array $rows, array $mission): array
     return $interfaces;
 }
 
+/**
+ * The disk rows of a submitted VM form.
+ *
+ * An emptied or unreadable size is refused at its field (NF1). It used to become
+ * 1 GB without a word, so a cleared field shrank the planned disk and the save
+ * reported success.
+ *
+ * @param array<int|string, mixed> $rows
+ * @return list<array{disk_name: string, disk_size: int, disk_type: string}>
+ * @throws ValidationException when a size is missing, not a whole number or out of range
+ */
 function vm_parse_disks(array $rows): array
 {
     $allowed = VIRTUSPHERE_DISK_TYPES;
+    $validator = new Validator();
     $disks = [];
-    foreach ($rows as $row) {
+    foreach (array_values($rows) as $position => $row) {
         if (!is_array($row)) {
             continue;
         }
         $name = trim((string) ($row['disk_name'] ?? ''));
-        $size = (int) ($row['disk_size'] ?? 0);
+        $rawSize = is_scalar($row['disk_size'] ?? null) ? trim((string) $row['disk_size']) : '';
         $type = strtolower(trim((string) ($row['disk_type'] ?? VIRTUSPHERE_VM_DEFAULTS['disk_type'])));
         // An empty row is dropped, but never the first one: its name is empty
         // by design since DN2, and dropping it would move a data disk (and its
         // name) up to the system disk.
-        if ($name === '' && $size <= 0 && $disks !== []) {
+        if ($name === '' && $rawSize === '' && $disks !== []) {
             continue;
         }
         if (!in_array($type, $allowed, true)) {
             throw new RuntimeException(__t('vm_edit.err_invalid_disk_type'));
         }
-        $disks[] = ['disk_name' => vm_disk_stored_name($name, count($disks) + 1), 'disk_size' => max(1, $size), 'disk_type' => $type];
+        // The position counts like the rendered rows, so the error summary links this field.
+        $field = 'disks.' . $position . '.disk_size';
+        $label = validator_label('disk_size', 'Disk size');
+        $size = (int) VIRTUSPHERE_VM_LIMITS['disk_size_gb_min'];
+        if ($rawSize === '') {
+            $validator->add($field, validator_text('validate.required', ':field is required.', ['field' => $label]));
+        } else {
+            $size = $validator->intRange($field, $rawSize, $label, $size, (int) VIRTUSPHERE_VM_LIMITS['disk_size_gb_max']);
+        }
+        $disks[] = ['disk_name' => vm_disk_stored_name($name, count($disks) + 1), 'disk_size' => $size, 'disk_type' => $type];
     }
+    $validator->throwIfInvalid();
 
     return $disks !== [] ? $disks : vm_default_disks();
 }
@@ -138,6 +162,85 @@ function vm_edit_cpu_from_post(array $post): string
     return $raw;
 }
 
+/**
+ * Refuses an autostart delay that is neither empty (inherit) nor a whole number
+ * in range (NF1). repo_vm_delay_value() reads such a value as "inherit", 0 or the
+ * maximum, which is right for an import and a silent change for a typed one.
+ *
+ * @param array<string, mixed> $post
+ * @throws ValidationException naming every delay that cannot be read
+ */
+function vm_edit_refuse_unreadable_delays(array $post): void
+{
+    $validator = new Validator();
+    foreach (['autostart_start_delay' => 'Start delay', 'autostart_stop_delay' => 'Stop delay'] as $field => $fallback) {
+        $validator->optionalIntRange(
+            $field,
+            request_trimmed($post, $field),
+            validator_label($field, $fallback),
+            VIRTUSPHERE_AUTOSTART_DELAY_MIN,
+            VIRTUSPHERE_AUTOSTART_DELAY_MAX
+        );
+    }
+    $validator->throwIfInvalid();
+}
+
+/**
+ * Every number the editor cannot read, refused together: each of these rules
+ * stopped the save on its own, so the operator met them one save after another.
+ *
+ * @param array<string, mixed> $post
+ * @throws ValidationException
+ */
+function vm_edit_refuse_unreadable_numbers(array $post): void
+{
+    $errors = [];
+    try {
+        vm_edit_ram_from_post($post);
+    } catch (ValidationException $exception) {
+        $errors += $exception->errors();
+    }
+    try {
+        vm_edit_cpu_from_post($post);
+    } catch (ValidationException $exception) {
+        $errors += $exception->errors();
+    }
+    try {
+        vm_edit_refuse_unreadable_delays($post);
+    } catch (ValidationException $exception) {
+        $errors += $exception->errors();
+    }
+    try {
+        vm_parse_disks(is_array($post['disks'] ?? null) ? $post['disks'] : []);
+    } catch (ValidationException $exception) {
+        $errors += $exception->errors();
+    }
+    if ($errors !== []) {
+        throw new ValidationException($errors, count($errors) === 1 ? (string) reset($errors) : '');
+    }
+}
+
+/**
+ * What a delay field shows. A value the save refused stays as typed; read through
+ * repo_vm_delay_value() it would come back as 0 or the maximum and be saved next.
+ *
+ * @param array<string, mixed> $vm
+ */
+function vm_edit_delay_input_value(array $vm, string $field): string
+{
+    $raw = is_scalar($vm[$field] ?? null) ? trim((string) $vm[$field]) : '';
+    $readable = filter_var($raw, FILTER_VALIDATE_INT, ['options' => [
+        'min_range' => VIRTUSPHERE_AUTOSTART_DELAY_INHERIT,
+        'max_range' => VIRTUSPHERE_AUTOSTART_DELAY_MAX,
+    ]]);
+    if ($raw !== '' && $readable === false) {
+        return $raw;
+    }
+    $value = repo_vm_delay_value($vm, $field);
+
+    return $value >= VIRTUSPHERE_AUTOSTART_DELAY_MIN ? (string) $value : '';
+}
+
 function vm_cidr_to_netmask(int $prefix): string
 {
     $bits = str_repeat('1', $prefix) . str_repeat('0', 32 - $prefix);
@@ -173,8 +276,8 @@ function vm_subnet_picker_value(string $subnet): string
 /**
  * The scalar VM values one editor POST saves. The save path and the conflict
  * comparison (lib/vm_edit_conflict.php) read the same list. Strict mode is the
- * save path and throws on an unreadable RAM or an empty CPU field; the
- * comparison passes false and keeps such a value as typed.
+ * save path and throws on every number it cannot read (RAM, CPU, autostart
+ * delays, disk sizes); the comparison passes false and keeps such a value as typed.
  *
  * vm_creator is deliberately absent: repo_save_vm() stamps it from the acting
  * user on create and preserves it on update. A posted value is ignored, and the
@@ -186,6 +289,7 @@ function vm_subnet_picker_value(string $subnet): string
 function vm_edit_submitted_values(array $post, bool $strict = true): array
 {
     if ($strict) {
+        vm_edit_refuse_unreadable_numbers($post);
         $ram = (string) vm_edit_ram_from_post($post);
     } else {
         $parsed = vm_ram_parse_input($post['vm_ram'] ?? '', array_key_exists('vm_ram_unit', $post) ? $post['vm_ram_unit'] : 'mb');

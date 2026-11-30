@@ -145,7 +145,7 @@ def log_redacted_result(response, submitted_results):
                 counters.append((key, value))
 
     summary = ', '.join(f'{key}={value}' for key, value in counters)
-    print(f'MAC-Import abgeschlossen: outcome={outcome}, {summary}.')
+    print(f'MAC-Upload abgeschlossen: outcome={outcome}, {summary}.')
 
 
 def decode_response(raw_response):

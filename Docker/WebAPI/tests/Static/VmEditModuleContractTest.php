@@ -51,6 +51,10 @@ final class VmEditModuleContractTest extends TestCase
         'vm_edit_ram_from_post',
         'render_vm_ram_field',
         'vm_edit_cpu_from_post',
+        // NF1: numbers the editor cannot read are refused together and stay as typed.
+        'vm_edit_refuse_unreadable_delays',
+        'vm_edit_refuse_unreadable_numbers',
+        'vm_edit_delay_input_value',
         'vm_edit_submitted_values',
         'vm_edit_sticky_vm',
         // R5/G32: every field error of the summary links its control.

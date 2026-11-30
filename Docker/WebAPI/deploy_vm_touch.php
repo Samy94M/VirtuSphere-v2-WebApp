@@ -8,6 +8,8 @@ require_once __DIR__ . '/mysql.php';
 require_once __DIR__ . '/lib/machine_api.php';
 require_once __DIR__ . '/lib/repo/deploy_job_vm_states.php';
 
+header('Content-Type: application/json; charset=utf-8');
+
 $clientIp = machine_api_client_ip();
 if (!machine_api_ip_allowed($connection, $clientIp, 'vm_touch')) {
     machine_api_forbidden($clientIp, $connection);

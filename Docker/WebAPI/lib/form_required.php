@@ -22,7 +22,7 @@ require_once __DIR__ . '/lang.php';
  * it when it applies.
  */
 const VIRTUSPHERE_FORM_REQUIRED_FIELDS = [
-    'vm_edit' => ['vm_name', 'vm_os', 'vm_ram', 'vm_cpu', 'interface_vlan'],
+    'vm_edit' => ['vm_name', 'vm_os', 'vm_ram', 'vm_cpu', 'interface_vlan', 'disk_size'],
     'mission_create' => ['mission_name'],
     'mission_update' => ['mission_name', 'hypervisor_datastorage', 'domain'],
     'mission_update_template' => ['mission_name'],

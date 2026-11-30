@@ -15,6 +15,7 @@ require_once dirname(__DIR__, 2) . '/lib/password_policy.php';
 require_once dirname(__DIR__, 2) . '/lib/users_admin.php';
 require_once dirname(__DIR__, 2) . '/lib/auth.php';
 require_once dirname(__DIR__, 2) . '/lib/users_directory_admin.php';
+require_once dirname(__DIR__, 2) . '/lib/users_directory_panels.php';
 
 /**
  * R5/G32: the user forms mark exactly the fields the server refuses when they
@@ -94,9 +95,38 @@ final class FormRequiredUserFieldsTest extends TestCase
         return [];
     }
 
+    /** The AD tab as an administrator sees it. */
+    private function directoryTab(): string
+    {
+        // The tab carries POST forms, whose CSRF field needs a session.
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            $_SESSION = [];
+            session_start();
+        }
+        ob_start();
+        try {
+            users_render_directory($this->db, ['id' => 0, 'role' => VIRTUSPHERE_ROLE_ADMIN], []);
+        } finally {
+            $html = (string) ob_get_clean();
+        }
+
+        return $html;
+    }
+
     public function testTheSavedDirectoryFormsMarkExactlyWhatTheServerRefusesEmpty(): void
     {
         self::assertNull(repo_directory_config($this->db), 'the suite leaves no AD configuration behind');
+        // NF1: "leave empty to keep" has nothing to keep before the first save.
+        $before = $this->directoryTab();
+        foreach (['directory.password_keep', 'directory.ca_keep'] as $key) {
+            self::assertStringNotContainsString(h(__t($key)), $before, $key);
+        }
+        self::assertStringContainsString(h(__t('directory.ca_no_private_key')), $before);
+        preg_match_all('/aria-describedby="([^"]+)"/', $before, $described);
+        foreach (explode(' ', implode(' ', $described[1])) as $id) {
+            self::assertStringContainsString('id="' . $id . '"', $before, 'a description that is not rendered: ' . $id);
+        }
+
         $this->db->begin_transaction();
         try {
             $secret = crypto_encrypt_secret('placeholder');
@@ -104,6 +134,11 @@ final class FormRequiredUserFieldsTest extends TestCase
             $stmt = $this->db->prepare("INSERT INTO deploy_ad_config (id, enabled, revision, bind_upn, bind_secret_ciphertext, ca_certificate_pem) VALUES (1, 1, 1, 'svc@example.test', ?, ?)");
             $stmt->bind_param('ss', $secret, $pem);
             $stmt->execute();
+
+            $saved = $this->directoryTab();
+            foreach (['directory.password_keep', 'directory.ca_keep', 'directory.ca_no_private_key'] as $key) {
+                self::assertStringContainsString(h(__t($key)), $saved, $key);
+            }
 
             $_POST = array_fill_keys(['bind_upn', 'bind_password', 'ca_certificate_pem', 'user_search_base_dn', 'controller_id'], '') + ['expected_revision' => '1'];
             $expected = VIRTUSPHERE_FORM_REQUIRED_FIELDS['directory_config_update'];

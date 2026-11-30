@@ -9,7 +9,7 @@ VirtuSphere ist eine LAN-interne, server-gerenderte PHP-Web-App; die frühere De
 Für einen neuen Betreiber ist die Lesereihenfolge bewusst betrieblich, nicht nach Repository-Architektur sortiert:
 
 1. [Go-live](docs/operations/go-live.md): erste produktive Inbetriebnahme und Reihenfolge der Entscheidungen.
-2. [Störungsdiagnose](docs/operations/troubleshooting.md): vom Symptom zur Portal-Seite, Log-Kategorie und ersten Maßnahme.
+2. [Störungsdiagnose](docs/operations/troubleshooting.md): vom Symptom zur Portal-Seite, Protokollkategorie und ersten Maßnahme.
 3. [Bereitstellungskette](docs/operations/deploy-chain.md): Übergaben und Rückkanäle von Portal über Ansible/ESXi und MECM bis zum Client. Die [Ablauf-Landkarte](docs/operations/flows.md) verlinkt die Teilabläufe: [Bereitstellungsmodi und Playbooks](docs/operations/deploy-flows.md), [Systemstatus-Prüfungen](docs/operations/system-status-checks.md), [Verbindungen und Vertrauensanker](docs/operations/trust-flows.md), [Lebenszyklus einer VM](docs/operations/vm-lifecycle.md), [Machine-API](docs/operations/machine-api-flows.md), [Clientabläufe](docs/operations/client-flows.md) und [Wartungsdienst](docs/operations/maintenance-flows.md).
 4. [Glossar](docs/GLOSSARY.md): Statusstufen, Auftragszustände, MECM-Provenienz, VM-Identität und Korrelations-ID.
 
@@ -27,15 +27,15 @@ Das Portal ist server-gerendert (PHP, kein JS-Build, kein CDN) und zweisprachig:
 
 - Missions- und VM-Verwaltung: Infrastrukturvorlagen anlegen, kopieren, bearbeiten und löschen; Sammellöschung und MECM-ID-Reset auf der VM-Liste; CPU-/RAM-Hot-Add-Optionen.
 - Zwei Namen je VM, klar getrennt: der „VM-Name in ESXi" identifiziert die Maschine im Portal und auf dem Host, der „Windows-Hostname" wird der Gerätename in MECM. Für den laufenden Rollout ist er eingefroren; aktiviert wird ein neuer Name ausschließlich durch „MECM-ID zurücksetzen" (ADR-0043).
-- Deployment: geplante und gestaffelte Deploy-Läufe mit portalseitiger Zeitzone (ADR-0022), Deploy-Log und Statusverfolgung.
-- ESXi-Inventory: von ESXi geführter VLAN-Katalog, Inventory-Abgleich mit Abweichungsreport und geführter VLAN-Neuzuordnung (ADR-0023) sowie Autostart-Policy (ADR-0025).
-- Integrationen: MECM-, Ansible- und Maschinen-API-Anbindung mit Heartbeats, Meldekanal und Ampel-Statusanzeige auf der Seite „Systemstatus"; die Kataloge für OS und Pakete sind MECM-geführt und im Portal schreibgeschützt (ADR-0020).
-- Betrieb und Sicherheit: RBAC, Sessions und CSRF, zentrale CSP-/Security-Header, persistente Logs mit Kategorienfilter und Aufbewahrungsfenstern (ADR-0026), Backup/Restore (ADR-0017) sowie HTTPS komplett im Portal konfigurierbar: Zertifikats-Upload (PFX/PEM), Listener-, Redirect- und HSTS-Schalter (ADR-0027). Die Maschinenkette kann TLS mitgehen: MECM-Aufgaben und Installer verhandeln TLS 1.2, ein selbstsigniertes Zertifikat wird über einen hinterlegten Fingerabdruck vertraut statt durch abgeschaltete Prüfung, und der MAC-Rückruf des Ansible-Hosts prüft ebenso (`docs/operations/https.md`). HTTP bleibt der LAN-Standard.
+- Bereitstellung: geplante und gestaffelte Aufträge mit portalseitiger Zeitzone (ADR-0022), Auftragsprotokoll und Statusverfolgung.
+- ESXi-Inventar: von ESXi geführter Portgruppenkatalog, Inventarabruf mit Abweichungsbericht und geführter Neuzuordnung der Portgruppen (ADR-0023) sowie Autostart-Policy (ADR-0025).
+- Integrationen: MECM-, Ansible- und Machine-API-Anbindung mit Lebenszeichen, Meldekanal und Ampel-Statusanzeige auf der Seite „Systemstatus"; die Kataloge für OS und Pakete sind MECM-geführt und im Portal schreibgeschützt (ADR-0020).
+- Betrieb und Sicherheit: RBAC, Sitzungen und CSRF, zentrale CSP-/Security-Header, persistente Protokolle mit Kategorienfilter und Aufbewahrungsfenstern (ADR-0026), Backup/Restore (ADR-0017) sowie HTTPS komplett im Portal konfigurierbar: Zertifikats-Upload (PFX/PEM), Listener-, Redirect- und HSTS-Schalter (ADR-0027). Die Maschinenkette kann TLS mitgehen: MECM-Aufgaben und Installer verhandeln TLS 1.2, ein selbstsigniertes Zertifikat wird über einen hinterlegten Fingerabdruck vertraut statt durch abgeschaltete Prüfung, und der MAC-Rückruf des Ansible-Hosts prüft ebenso (`docs/operations/https.md`). HTTP bleibt der LAN-Standard.
 
 ## Status und offene Punkte
 
-- Der frühere Desktop-Client und seine Token-API sind physisch entfernt (E3 angenommen, ADR-0035); die entfernten Pfade antworten per Wire-Contract mit 404. Die Maschinen-API (`mecm-*`, `db_importMAC.php`) bleibt wire-kompatibel.
-- Offen: rein visuelles Frontend-Design-Handoff und ein frischer Clean-Checkout-Setup-Probelauf als Release-Nachweis.
+- Der frühere Desktop-Client und seine Token-API sind physisch entfernt (E3 angenommen, ADR-0035); die entfernten Pfade antworten per Wire-Contract mit 404. Die Machine-API (`mecm-*`, `db_importMAC.php`) bleibt wire-kompatibel.
+- Offen: rein visuelles Frontend-Design-Handoff und ein frischer Clean-Checkout-Setup-Probelauf als Beleg für das Release.
 - Abgeschlossene Arbeitsstände werden ausschließlich im Changelog geführt (bis zum Release als Datei je Paket unter `docs/changelog.d/`, danach in `docs/CHANGELOG.md`), nicht hier.
 
 ## Lizenz

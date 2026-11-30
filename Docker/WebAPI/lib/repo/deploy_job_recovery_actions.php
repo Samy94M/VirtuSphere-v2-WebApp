@@ -156,7 +156,8 @@ function repo_deploy_record_external_review(
     }
     $reason = trim($reason);
     if ($reason === '') {
-        throw new ValidationException(['reason' => __t('validate.required')]);
+        $message = __t('deploy.recovery_err_reason_required');
+        throw new ValidationException(['reason' => $message], $message);
     }
 
     return repo_transaction($db, static function () use ($db, $jobId, $executionId, $actorId, $resolutionCode, $reason, $reference): int {

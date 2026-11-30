@@ -52,7 +52,7 @@ Use `lib/db.php` for database access and keep application secrets behind EnvBoot
 
 ## R13 The free-text os_status/package_status columns are normalized on write: the repo validators run
 
-- The free-text `os_status`/`package_status` columns are normalized on write: the repo validators run `catalog_normalize_status()` (`lib/repo/catalog.php`), which folds known synonyms onto the canonical `Aktiv`/`Retired` and passes unknown text through. Any new write path for these columns routes through the validators, not a raw INSERT/UPDATE.
+- The free-text `os_status`/`package_status` columns have one writer, `mecm_packages.php`, which stores the canonical `Aktiv`/`Retired`. The portal writes neither catalog, so there is no validator. A new write path runs `catalog_normalize_status()` (`lib/repo/catalog.php`), which folds known synonyms onto the canonical values and passes unknown text through, before it stores; never a raw INSERT/UPDATE.
 
 ## R14 Detect a template by its name with mission_name_is_template() (lib/defaults.php), never an inli
 
