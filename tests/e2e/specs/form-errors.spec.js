@@ -130,6 +130,96 @@ test('mission details: every field error in one answer, the row is untouched', a
   expect(missionState(id).domain, 'the corrected form saves').toBe('corp.example.local');
 });
 
+/**
+ * FK1: the focus of a jump moves one animation frame late. Here the frames of the
+ * page wait until the test lets them run, so the order does not depend on the load.
+ * On a page opened with a fragment they wait from the start.
+ */
+async function holdFrames(page) {
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    const held = [];
+    const frames = {
+      hold: window.location.hash !== '',
+      count: () => held.length,
+      release: () => {
+        frames.hold = false;
+        held.splice(0).forEach((run) => run(window.performance.now()));
+      },
+    };
+    window.requestAnimationFrame = (run) => (frames.hold ? held.push(run) : real(run));
+    window.heldFrames = frames;
+  });
+}
+
+const hold = (page) => page.evaluate(() => { window.heldFrames.hold = true; });
+const release = (page) => page.evaluate(() => window.heldFrames.release());
+const expectPlanned = (page, way) => expect
+  .poll(() => page.evaluate(() => window.heldFrames.count()), { message: `${way}: the focus is planned` })
+  .toBeGreaterThan(0);
+
+test('a field chosen right after a jump keeps the focus (FK1)', async ({ page }) => {
+  await holdFrames(page);
+  const id = seedMission(`${PREFIX}jump`);
+  await page.goto(`mission_details.php?id=${id}`);
+  const update = form(page, 'update');
+  const name = update.locator('input[name="mission_name"]');
+  await update.locator('input[name="domain"]').fill('nodot');
+  await submitAndWaitForNavigation(page, update.locator('button[type="submit"]'), 'mission_details.php');
+
+  const link = page.locator('.alert-error a[href="#form-update-domain"]');
+  // The first click changes the hash (hashchange), the second one does not (click).
+  for (const way of ['hash change', 'same hash']) {
+    await hold(page);
+    await link.click();
+    await expectPlanned(page, way);
+    await name.focus();
+    await release(page);
+    await expect(name, `${way}: the chosen field keeps the focus`).toBeFocused();
+  }
+
+  // The same after a page opened with a fragment; this field is outside the target.
+  const copyName = form(page, 'save_as_template').locator('input[name="target_template_name"]');
+  await page.goto('missions.php?type=missions');
+  await page.goto(`mission_details.php?id=${id}#mission-settings-form`);
+  await expectPlanned(page, 'first render');
+  await copyName.focus();
+  await release(page);
+  await expect(copyName, 'first render: the chosen field keeps the focus').toBeFocused();
+});
+
+test('a jump moves the focus when nobody went on (FK1)', async ({ page }) => {
+  await holdFrames(page);
+  const id = seedMission(`${PREFIX}stay`);
+  await page.goto(`mission_details.php?id=${id}`);
+  const settings = page.locator('#mission-settings-form');
+  // The field that had the focus before the jump does not hold it back.
+  await form(page, 'update').locator('input[name="mission_name"]').focus();
+  await hold(page);
+  await page.evaluate(() => { window.location.hash = 'mission-settings-form'; });
+  await expectPlanned(page, 'hash change');
+  await release(page);
+  await expect(settings, 'the region takes the focus').toBeFocused();
+
+  // The engines move the focus themselves during a real jump. Here they do not,
+  // so only the script can tell that the field was in use before the jump.
+  await form(page, 'save_as_template').locator('input[name="target_template_name"]').focus();
+  await hold(page);
+  await page.evaluate(() => {
+    window.history.replaceState(null, '', '#mission-settings-form');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  await expectPlanned(page, 'jump without a native focus');
+  await release(page);
+  await expect(settings, 'jump without a native focus: the region takes it').toBeFocused();
+
+  await page.goto('missions.php?type=missions');
+  await page.goto(`mission_details.php?id=${id}#mission-settings-form`);
+  await expectPlanned(page, 'first render');
+  await release(page);
+  await expect(settings, 'first render: the region takes the focus').toBeFocused();
+});
+
 test('mission details: the copy form at the end of the page answers above', async ({ page }) => {
   const id = seedMission(`${PREFIX}copy`);
   await page.goto(`mission_details.php?id=${id}`);

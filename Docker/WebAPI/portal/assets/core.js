@@ -278,6 +278,23 @@
         target.focus({preventScroll: true});
     }
 
+    // The focus of a jump moves one frame late. Whoever went on to a field
+    // outside the target in that frame keeps it: the late move took the text
+    // typed there (FK1). The element that had the focus before the jump, or
+    // none at all, does not hold the jump back.
+    function focusHashTargetNextFrame() {
+        var before = document.activeElement;
+        window.requestAnimationFrame(function () {
+            var now = document.activeElement;
+            var target = document.getElementById(currentHashId());
+            var wentOn = now && now !== before && now !== document.body;
+            if (wentOn && !(target && target.contains(now))) {
+                return;
+            }
+            focusHashTarget();
+        });
+    }
+
     function initTabs() {
         var root = document.querySelector('[data-tabs]');
         if (!root) {
@@ -415,11 +432,9 @@
         // other pages use the same focus helper on first render as on a later
         // hash change.
         if (!document.querySelector('[data-tabs]') && currentHashId()) {
-            window.requestAnimationFrame(focusHashTarget);
+            focusHashTargetNextFrame();
         }
-        window.addEventListener('hashchange', function () {
-            window.requestAnimationFrame(focusHashTarget);
-        });
+        window.addEventListener('hashchange', focusHashTargetNextFrame);
         document.addEventListener('click', function (event) {
             var link = event.target.closest('a[href*="#"]');
             if (!link) {
@@ -431,7 +446,7 @@
                 && targetUrl.search === window.location.search
                 && targetUrl.hash === window.location.hash
             ) {
-                window.requestAnimationFrame(focusHashTarget);
+                focusHashTargetNextFrame();
             }
         });
     }
