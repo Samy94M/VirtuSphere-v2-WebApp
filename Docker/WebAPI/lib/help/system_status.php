@@ -8,6 +8,7 @@ require_once __DIR__ . '/../device_sync_cause_constants.php';
 // The restore-test threshold of the host card comes from its owner (PR-R3C, TS1 H3-5).
 require_once __DIR__ . '/../backup_evidence.php';
 require_once __DIR__ . '/../log_filter.php';
+require_once __DIR__ . '/../portal_status_display.php';
 require_once __DIR__ . '/../system_status.php';
 
 // Uses $user from the page scope: the cross reference to the deploy help is
@@ -208,14 +209,16 @@ require_once __DIR__ . '/../system_status.php';
 
         <section class="panel" id="help-status-client-phases">
             <h2><?php echo h(__t('help_system_status.clientphases_heading')); ?></h2>
-            <p><?php echo h(__t('help_system_status.clientphases_p1')); ?></p><p><?php echo h(__t('help_system_status.k13_client_failure')); ?></p>
+            <?php // The names are those of the page (vm_edit.phase_*), never written a second time.
+            $phaseNames = array_combine(VIRTUSPHERE_CLIENT_PHASES, array_map('client_phase_label', VIRTUSPHERE_CLIENT_PHASES)); ?>
+            <p><?php echo h(__t('help_system_status.clientphases_p1', $phaseNames)); ?></p><p><?php echo h(__t('help_system_status.k13_client_failure')); ?></p>
             <ul>
-                <li><?php echo h(__t('help_system_status.clientphases_step1')); ?></li>
-                <li><?php echo h(__t('help_system_status.clientphases_step2', ['max' => VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH])); ?></li>
-                <li><?php echo h(__t('help_system_status.clientphases_step3')); ?></li>
-                <li><?php echo h(__t('help_system_status.clientphases_step4')); ?></li>
+                <li><?php echo h(__t('help_system_status.clientphases_step1', $phaseNames)); ?></li>
+                <li><?php echo h(__t('help_system_status.clientphases_step2', ['max' => VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH, ...$phaseNames])); ?></li>
+                <li><?php echo h(__t('help_system_status.clientphases_step3', $phaseNames)); ?></li>
+                <li><?php echo h(__t('help_system_status.clientphases_step4', $phaseNames)); ?></li>
             </ul>
-            <p><?php echo h(__t('help_system_status.clientphases_p2', ['minutes' => intdiv(VIRTUSPHERE_CLIENT_PHASE_UNCONFIRMED_AFTER_SECONDS, 60)])); ?></p>
+            <p><?php echo h(__t('help_system_status.clientphases_p2', ['minutes' => intdiv(VIRTUSPHERE_CLIENT_PHASE_UNCONFIRMED_AFTER_SECONDS, 60), ...$phaseNames])); ?></p>
             <p><?php echo h(__t('help_system_status.clientphases_p3')); ?></p>
             <?php $clientLogParams = [
                 'message_bytes' => VIRTUSPHERE_POWERSHELL_LOG_MESSAGE_MAX_BYTES,
