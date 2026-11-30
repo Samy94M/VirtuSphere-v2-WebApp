@@ -11,15 +11,21 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/deploy_create_history_review.php';
 
 $options = getopt('', ['job-id:', 'before:']);
-$jobId = isset($options['job-id']) ? filter_var($options['job-id'], FILTER_VALIDATE_INT) : null;
-if (isset($options['job-id']) && ($jobId === false || $jobId <= 0)) {
-    fwrite(STDERR, "--job-id must be a positive integer.\n");
-    exit(2);
+$jobId = null;
+if (isset($options['job-id'])) {
+    $jobId = filter_var($options['job-id'], FILTER_VALIDATE_INT);
+    if ($jobId === false || $jobId <= 0) {
+        fwrite(STDERR, "--job-id must be a positive integer.\n");
+        exit(2);
+    }
 }
 
 $beforeUtc = null;
 if (isset($options['before'])) {
-    $before = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z', (string) $options['before'], new DateTimeZone('UTC'));
+    // getopt() answers a list for an option given twice.
+    $before = is_string($options['before'])
+        ? DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z', $options['before'], new DateTimeZone('UTC'))
+        : false;
     $errors = DateTimeImmutable::getLastErrors();
     if ($before === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
         fwrite(STDERR, "--before must use UTC format YYYY-MM-DDTHH:MM:SSZ.\n");

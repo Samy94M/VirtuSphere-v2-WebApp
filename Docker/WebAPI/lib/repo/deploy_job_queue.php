@@ -224,6 +224,10 @@ function repo_enqueue_deploy_group(mysqli $db, int $missionId, int $userId, int 
     if ($staggerMinutes < VIRTUSPHERE_DEPLOY_STAGGER_MIN || $staggerMinutes > VIRTUSPHERE_DEPLOY_STAGGER_MAX) {
         throw new InvalidArgumentException('Stagger interval out of range.');
     }
+    $startEpoch = $baseUtc === null ? null : strtotime($baseUtc . ' UTC');
+    if ($startEpoch === false) {
+        throw new InvalidArgumentException('The group start is not a readable UTC time.');
+    }
 
     $groupMode = deploy_job_normalize_mission_mode((string) ($payloadData['mode'] ?? VIRTUSPHERE_DEPLOY_MODE_FULL));
     // Staggering spreads a power operation over time. A config write has nothing
@@ -235,7 +239,7 @@ function repo_enqueue_deploy_group(mysqli $db, int $missionId, int $userId, int 
     }
     $basePayload = deploy_job_payload($payloadData);
 
-    return repo_transaction($db, static function () use ($db, $missionId, $userId, $esxiCredentialId, $ansibleCredentialId, $basePayload, $baseUtc, $staggerMinutes): array {
+    return repo_transaction($db, static function () use ($db, $missionId, $userId, $esxiCredentialId, $ansibleCredentialId, $basePayload, $startEpoch, $staggerMinutes): array {
         repo_deploy_assert_user_exists($db, $userId);
 
         $stmt = $db->prepare('SELECT id, mission_name, wds_vlan, hypervisor_datastorage, hypervisor_datacenter FROM deploy_missions WHERE id = ? LIMIT 1 FOR UPDATE');
@@ -278,7 +282,7 @@ function repo_enqueue_deploy_group(mysqli $db, int $missionId, int $userId, int 
         }
 
         // Horizon guard for the LAST staggered slot (base + (n-1)*stagger).
-        $baseEpoch = $baseUtc !== null ? strtotime($baseUtc . ' UTC') : time();
+        $baseEpoch = $startEpoch ?? time();
         $lastEpoch = $baseEpoch + (max(1, count($vms)) - 1) * $staggerMinutes * 60;
         if ($lastEpoch > time() + VIRTUSPHERE_DEPLOY_SCHEDULE_HORIZON_DAYS * 86400) {
             throw new ValidationException(
