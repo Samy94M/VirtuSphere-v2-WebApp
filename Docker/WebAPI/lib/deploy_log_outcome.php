@@ -31,7 +31,7 @@ require_once __DIR__ . '/layout_response.php';
 function deploy_log_outcome_html(mysqli $db, array $job, ?array $retryEvaluation, ?array $existingVmIds, array $user): string
 {
     $view = deploy_create_progress_view($db, $job);
-    $findings = $view === null ? [] : (array) $view['findings'];
+    $findings = $view === null ? [] : $view['findings'];
     $terminal = deploy_create_progress_job_is_terminal($job);
     $retryAllowed = is_array($retryEvaluation) && !empty($retryEvaluation['allowed']);
 

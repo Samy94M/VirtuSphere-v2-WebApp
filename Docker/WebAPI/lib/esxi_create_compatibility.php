@@ -194,7 +194,11 @@ function esxi_create_guest_finding_text(array $guest, string $release): string
     ]);
 }
 
-/** The operator sentence for a refused verdict; empty for `ok`. */
+/**
+ * The operator sentence for a refused verdict; empty for `ok`.
+ *
+ * @param array{verdict:string, reason:?string, hardware_version:?int, release:?string, known:bool, unsupported_guests:list<array{vm_id:int, vm_name:string, guest_id:string, min_release:string}>} $verdict
+ */
 function esxi_create_compatibility_message(array $verdict): string
 {
     if ($verdict['verdict'] !== 'block') {

@@ -16,7 +16,7 @@ require_once __DIR__ . '/portal_time.php';
 require_once __DIR__ . '/layout_response.php';
 require_once __DIR__ . '/settings_page.php';
 
-/** @return array{result:?array,reason:?array,cancel:?array,last_error:?string} */
+/** @return array{result:?array<string,mixed>,reason:?array<string,mixed>,cancel:?array<string,mixed>,last_error:?string} */
 function deploy_terminal_presenter(array $job, ?array $existingVmIds = null): array
 {
     $status = (string) ($job['status'] ?? '');
@@ -160,15 +160,15 @@ function deploy_terminal_blocks_html(array $job, ?array $retryEvaluation = null,
                     . deploy_terminal_h(__t('status.mode_create')) . '</a></p>';
             }
         }
-        if ($name === 'result' && (array) ($block['vm_rows'] ?? []) !== []) {
-            $html .= deploy_terminal_vm_results_html((array) $block['vm_rows']);
+        if ($name === 'result' && ($block['vm_rows'] ?? []) !== []) {
+            $html .= deploy_terminal_vm_results_html($block['vm_rows']);
         }
         if ($name === 'result' && !empty($block['allowlist_denied']) && $canConfigure) {
             $html .= '<p><a href="' . deploy_terminal_h(settings_url(VIRTUSPHERE_SETTINGS_TAB_MACHINE_API)) . '">'
                 . deploy_terminal_h(__t('deploy.allowlist_open_settings')) . '</a></p>';
         }
-        if ($name === 'result' && (array) ($block['network_rows'] ?? []) !== []) {
-            $html .= deploy_terminal_network_results_html((array) $block['network_rows']);
+        if ($name === 'result' && ($block['network_rows'] ?? []) !== []) {
+            $html .= deploy_terminal_network_results_html($block['network_rows']);
             if ((int) ($block['network_omitted'] ?? 0) > 0) {
                 $html .= '<p class="muted">' . deploy_terminal_h(
                     __t('deploy.blocker_omitted', ['count' => (int) $block['network_omitted']])
@@ -177,7 +177,7 @@ function deploy_terminal_blocks_html(array $job, ?array $retryEvaluation = null,
         }
         if ($name === 'result' && is_array($retryEvaluation) && !empty($retryEvaluation['network_ready']) && !empty($block['network_history'])) {
             $html .= '<p>' . deploy_terminal_h(__t('deploy.retry_network_ready_now')) . '</p>';
-        } elseif ($name === 'result' && is_array($retryEvaluation) && deploy_terminal_retry_has_network_blocker((array) ($retryEvaluation['findings'] ?? []))) {
+        } elseif ($name === 'result' && is_array($retryEvaluation) && deploy_terminal_retry_has_network_blocker($retryEvaluation['findings'] ?? [])) {
             $html .= '<p>' . deploy_terminal_h(__t('deploy.retry_network_still_blocked')) . '</p>';
         }
         if ($name === 'reason' && is_string($block['log_needle'] ?? null)) {

@@ -16,9 +16,10 @@ declare(strict_types=1);
  * Resolves the active sort column/direction from GET against $comparators and
  * sorts $rows in place. Returns [column, direction] for header rendering.
  *
- * @param array<int,array<string,mixed>>          $rows        sorted in place
+ * @param list<array<string,mixed>>               $rows        sorted in place
  * @param array<string,callable(array,array):int> $comparators column key => comparator
  * @param string                                  $default     fallback column key
+ * @param-out list<array<string,mixed>>           $rows
  * @return array{0:string,1:string}
  */
 function portal_sort_apply(array &$rows, array $comparators, string $default): array

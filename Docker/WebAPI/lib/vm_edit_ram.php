@@ -22,7 +22,7 @@ function vm_edit_ram_from_post(array $post): int
     }, ['field' => __t('vm_edit.label_ram')]);
     if ($parsed['error'] === 'range') {
         $factor = VIRTUSPHERE_RAM_INPUT_FACTORS_MB[$unit];
-        $message = __t('validate.range_unit', ['field' => __t('vm_edit.label_ram'), 'min' => VIRTUSPHERE_VM_LIMITS['ram_mb_min'] / $factor, 'max' => VIRTUSPHERE_VM_LIMITS['ram_mb_max'] / $factor, 'unit' => strtoupper($unit)]);
+        $message = __t('validate.range_unit', ['field' => __t('vm_edit.label_ram'), 'min' => (string) (VIRTUSPHERE_VM_LIMITS['ram_mb_min'] / $factor), 'max' => (string) (VIRTUSPHERE_VM_LIMITS['ram_mb_max'] / $factor), 'unit' => strtoupper($unit)]);
     }
     throw new ValidationException(['vm_ram' => $message], $message);
 }

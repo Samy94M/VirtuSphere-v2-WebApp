@@ -183,7 +183,7 @@ function system_status_kind_freshness_line(array $kindFreshness, string $kind, a
 }
 
 /**
- * @param array<string,array<int,array<string,mixed>>> $detail
+ * @param array<string,list<array<string,mixed>>> $detail
  */
 function system_status_render_inventory_detail(array $detail, ?array $state = null): void
 {

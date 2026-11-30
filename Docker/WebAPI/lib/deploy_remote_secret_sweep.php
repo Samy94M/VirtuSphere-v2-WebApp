@@ -21,7 +21,7 @@ require_once __DIR__ . '/deploy_remote_secret.php';
  * protect it and is included; a row under a running lease is not.
  *
  * @param array{target_host: string, target_port: int, target_fingerprint: ?string} $target
- * @return list<array{id: int|string, job_id: int|string, remote_dir: string}>
+ * @return list<array<string, mixed>> rows with id, job_id, remote_dir
  */
 function deploy_remote_secret_sweep_candidates(mysqli $db, int $credentialId, int $currentJobId, array $target): array
 {

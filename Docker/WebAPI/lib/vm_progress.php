@@ -206,7 +206,7 @@ function virtusphere_vm_job_completed_start_step(?array $job): bool
  */
 function virtusphere_vm_power_evidence(array $vm, array $evidence): ?string
 {
-    $fence = is_array($evidence['fence'] ?? null) ? $evidence['fence'] : ['fenced' => true, 'since' => ''];
+    $fence = $evidence['fence'] ?? ['fenced' => true, 'since' => ''];
     $job = is_array($evidence['start_job'] ?? null) ? $evidence['start_job'] : null;
     $inventory = is_array($evidence['inventory'] ?? null) ? $evidence['inventory'] : null;
 

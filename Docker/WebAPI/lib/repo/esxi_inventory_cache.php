@@ -123,7 +123,7 @@ function repo_esxi_inventory_replace_kind(mysqli $db, int $credentialId, string 
  * playbook) answers nothing.
  *
  * @param array<string, array{state?:string}> $queries
- * @return array<int, string>
+ * @return list<string>
  */
 function repo_esxi_inventory_answered_kinds(array $queries, array $nameFailures = []): array
 {
@@ -200,7 +200,7 @@ function repo_esxi_inventory_apply(mysqli $db, int $credentialId, array $parsed,
  * whose query failed this time keeps its older stamp, which is exactly the
  * age the frozen rows have.
  *
- * @param array<int, string> $kinds
+ * @param list<string> $kinds
  */
 function repo_esxi_inventory_touch_kind_freshness(mysqli $db, int $credentialId, array $kinds): void
 {
@@ -311,7 +311,7 @@ function repo_esxi_inventory_mixed_items(array $entries): array
 /**
  * Reads the cached inventory rows for a credential grouped by kind.
  *
- * @return array<string, array<int, array<string, mixed>>>
+ * @return array<string, list<array<string, mixed>>>
  */
 function repo_esxi_inventory_for_credential(mysqli $db, int $credentialId): array
 {

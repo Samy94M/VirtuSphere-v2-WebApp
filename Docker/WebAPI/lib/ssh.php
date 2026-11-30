@@ -62,6 +62,7 @@ function credential_test_result(bool $ok, string $code, string $detail = '', arr
     return ['ok' => $ok, 'code' => $code, 'detail' => $detail, 'context' => $context];
 }
 
+/** @return array{ok: bool, code: string, detail: string, context: array<string, string|int>} */
 function credential_test_connection(array $credential, string $secret, string $apiBaseUrl = ''): array
 {
     $type = (string) ($credential['type'] ?? '');
@@ -77,6 +78,8 @@ function credential_test_connection(array $credential, string $secret, string $a
  * resolved before SSH login; only then follow login, the tooling/portal
  * preflight over SSH exec and a real SFTP write into /tmp. A missing local pin
  * must not be reported as a fault of a host we never needed to contact.
+ *
+ * @return array{ok: bool, code: string, detail: string, context: array<string, string|int>}
  */
 function credential_test_ansible(array $credential, string $secret, string $apiBaseUrl = ''): array
 {
@@ -139,6 +142,7 @@ function credential_test_ansible(array $credential, string $secret, string $apiB
     return credential_test_result(true, VIRTUSPHERE_CREDENTIAL_TEST_OK, '', ['secret_cleanup' => $secretCleanup]);
 }
 
+/** @return array{ok: bool, code: string, detail: string, context: array<string, string|int>} */
 function credential_test_ssh(array $credential, string $secret): array
 {
     if (!class_exists(SSH2::class)) {
@@ -179,6 +183,7 @@ function credential_test_ssh(array $credential, string $secret): array
  * it, so this path cannot drift from the worker's answer to the same type.
  *
  * @param array<string, string|int> $context
+ * @return array{ok: bool, code: string, detail: string, context: array<string, string|int>}
  */
 function credential_test_ssh_failure(Throwable $exception, string $secret, array $context = []): array
 {
@@ -200,6 +205,8 @@ function credential_test_ssh_failure(Throwable $exception, string $secret, array
  * this path owns. The probe's own SFTP failure and an untyped surprise from
  * inside the probe stay `sftp`; every other transport type is mapped by the
  * shared classifier, so no category is named twice.
+ *
+ * @return array{ok: bool, code: string, detail: string, context: array<string, string|int>}
  */
 function credential_test_sftp_failure(Throwable $exception, string $secret): array
 {

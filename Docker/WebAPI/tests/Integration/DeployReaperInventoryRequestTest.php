@@ -220,7 +220,7 @@ final class DeployReaperInventoryRequestTest extends TestCase
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
 
-        return array_values(repo_fetch_all($stmt->get_result()));
+        return repo_fetch_all($stmt->get_result());
     }
 
     private function restoreSetting(string $key, ?array $old): void

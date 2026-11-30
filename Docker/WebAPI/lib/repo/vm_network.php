@@ -33,7 +33,7 @@ final class VmNetworkScopeActiveException extends RuntimeException
  * widens silently.
  *
  * @param list<int> $vmIds
- * @return list<array<string,mixed>>
+ * @return list<array{id:mixed,mission_id:mixed,vm_name:mixed,interfaces:list<array<string,mixed>>}>
  */
 function repo_vm_network_scope(mysqli $db, int $missionId, array $vmIds = [], bool $lock = false): array
 {
@@ -65,12 +65,17 @@ function repo_vm_network_scope(mysqli $db, int $missionId, array $vmIds = [], bo
         $interfaces[(int) $interface['vm_id']][] = $interface;
     }
 
-    foreach ($vms as &$vm) {
-        $vm['interfaces'] = $interfaces[(int) $vm['id']] ?? [];
+    $scope = [];
+    foreach ($vms as $vm) {
+        $scope[] = [
+            'id' => $vm['id'],
+            'mission_id' => $vm['mission_id'],
+            'vm_name' => $vm['vm_name'],
+            'interfaces' => $interfaces[(int) $vm['id']] ?? [],
+        ];
     }
-    unset($vm);
 
-    return $vms;
+    return $scope;
 }
 
 /**
@@ -82,7 +87,7 @@ function repo_vm_network_issues_for_scope(mysqli $db, int $missionId, array $vmI
     $issues = [];
     foreach (repo_vm_network_scope($db, $missionId, $vmIds, $lock) as $vm) {
         array_push($issues, ...vm_network_issues_for_interfaces(
-            (array) $vm['interfaces'],
+            $vm['interfaces'],
             $missionId,
             (int) $vm['id'],
             (string) $vm['vm_name']
@@ -95,7 +100,7 @@ function repo_vm_network_issues_for_scope(mysqli $db, int $missionId, array $vmI
 
 /**
  * @param list<int> $vmIds
- * @return array{vms:list<array<string,mixed>>,network_issues:list<array<string,mixed>>,wds:list<array<string,mixed>>}
+ * @return array{vms:list<array{id:mixed,mission_id:mixed,vm_name:mixed,interfaces:list<array<string,mixed>>}>,network_issues:list<array<string,mixed>>,wds:list<array<string,mixed>>}
  */
 function repo_vm_network_preflight(mysqli $db, int $missionId, array $vmIds, string $missionWdsVlan, bool $lock = false): array
 {
@@ -103,7 +108,7 @@ function repo_vm_network_preflight(mysqli $db, int $missionId, array $vmIds, str
     $networkIssues = [];
     $wds = [];
     foreach ($vms as $vm) {
-        $interfaces = (array) $vm['interfaces'];
+        $interfaces = $vm['interfaces'];
         array_push($networkIssues, ...vm_network_issues_for_interfaces($interfaces, $missionId, (int) $vm['id'], (string) $vm['vm_name']));
         $wds[] = vm_network_wds_verdict($interfaces, $missionWdsVlan, $missionId, (int) $vm['id'], (string) $vm['vm_name']);
     }
@@ -118,7 +123,8 @@ function repo_vm_network_preflight(mysqli $db, int $missionId, array $vmIds, str
  * anybody chose; the bounded render, the JSON island and the stored result
  * would then also disagree about which findings survived.
  *
- * @param array{network_issues:list<array>,wds:list<array>} $preflight
+ * @param array{network_issues:list<array<string,mixed>>,wds:list<array<string,mixed>>} $preflight
+ * @return list<array<string,mixed>>
  */
 function repo_vm_network_preflight_blockers(array $preflight, string $mode): array
 {
@@ -138,7 +144,10 @@ function repo_vm_network_preflight_blockers(array $preflight, string $mode): arr
     return $blockers;
 }
 
-/** @param array{network_issues:list<array>,wds:list<array>} $preflight */
+/**
+ * @param array{network_issues:list<array<string,mixed>>,wds:list<array<string,mixed>>} $preflight
+ * @return list<array<string,mixed>>
+ */
 function repo_vm_network_preflight_warnings(array $preflight, string $mode): array
 {
     $warnings = [];

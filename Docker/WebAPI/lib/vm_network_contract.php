@@ -142,6 +142,7 @@ function vm_network_issues_for_interfaces(array $interfaces, int $missionId, int
  * worker result would each keep a different subset.
  *
  * @param list<array<string,mixed>> $issues
+ * @param-out list<array<string,mixed>> $issues
  */
 function vm_network_sort_issues(array &$issues): void
 {

@@ -287,13 +287,12 @@ function vm_timeline_event_html(array $entry, int $missionId, int $vmId, array $
  * chronicle also holds sources the timeline does not show. The caller owns the
  * visibility guard like the panel above.
  *
- * @param array{entries:list<array<string,mixed>>,truncated:bool} $timeline from virtusphere_vm_timeline()
+ * @param array{entries:list<array{at:string,source:string,kind:string,row:array<string,mixed>}>,truncated:bool} $timeline from virtusphere_vm_timeline()
  * @param array<string, mixed> $workContext
  */
 function render_vm_status_history(array $timeline, int $missionId, int $vmId, array $workContext, ?bool $canOpenJobLog = null): void
 {
     $canOpenJobLog ??= can('deploy.run');
-    $event = static fn (array $entry): string => vm_timeline_event_html($entry, $missionId, $vmId, $workContext, $canOpenJobLog);
     ?>
         <section class="panel" aria-labelledby="vm-timeline-heading">
             <h2 id="vm-timeline-heading"><?php echo h(__t('vm_timeline.heading')); ?></h2>
@@ -317,7 +316,7 @@ function render_vm_status_history(array $timeline, int $missionId, int $vmId, ar
                         <tr>
                             <td class="nowrap"><?php echo $at === '' ? portal_empty_value() : h(portal_format_timestamp($at)); ?></td>
                             <td><?php echo h(__t('vm_timeline.source_' . $entry['source'])); ?></td>
-                            <td><?php echo $event($entry); ?></td>
+                            <td><?php echo vm_timeline_event_html($entry, $missionId, $vmId, $workContext, $canOpenJobLog); ?></td>
                             <td><?php echo $actor !== '' ? h($actor) : portal_empty_value(); ?></td>
                         </tr>
                     <?php } ?>

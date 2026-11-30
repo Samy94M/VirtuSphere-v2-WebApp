@@ -86,6 +86,7 @@ function repo_client_event_count_recent(mysqli $db, int $vmId, int $seconds): in
     return (int) repo_scalar($db, 'SELECT COUNT(*) FROM deploy_client_events WHERE vm_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)', 'ii', [$vmId, $seconds]);
 }
 
+/** @return list<array<string, mixed>> */
 function repo_client_events_for_vm(mysqli $db, int $vmId, int $limit = 20): array
 {
     $limit = max(1, min(100, $limit));

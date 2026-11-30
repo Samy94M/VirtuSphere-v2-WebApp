@@ -149,7 +149,7 @@ function repo_open_system_job_condition(): array
     ];
 }
 
-/** @return array{logs:array<int,array>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool} */
+/** @return array{logs:list<array<string,mixed>>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool} */
 function repo_deploy_job_log_initial_tail(mysqli $db, int $jobId, int $limit = VIRTUSPHERE_DEPLOY_LOG_INITIAL_TAIL_LIMIT): array
 {
     $limit = deploy_job_log_read_limit($limit);
@@ -167,7 +167,7 @@ function repo_deploy_job_log_initial_tail(mysqli $db, int $jobId, int $limit = V
     });
 }
 
-/** @return array{logs:array<int,array>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool} */
+/** @return array{logs:list<array<string,mixed>>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool} */
 function repo_deploy_job_log_forward(mysqli $db, int $jobId, int $afterSeq, int $limit = VIRTUSPHERE_DEPLOY_LOG_FORWARD_LIMIT): array
 {
     $limit = deploy_job_log_read_limit($limit);
@@ -195,7 +195,7 @@ function repo_deploy_job_log_forward(mysqli $db, int $jobId, int $afterSeq, int 
     });
 }
 
-/** @return array{logs:array<int,array>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool} */
+/** @return array{logs:list<array<string,mixed>>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool} */
 function repo_deploy_job_log_older(mysqli $db, int $jobId, int $beforeSeq, int $limit = VIRTUSPHERE_DEPLOY_LOG_OLDER_LIMIT): array
 {
     $limit = deploy_job_log_read_limit($limit);
@@ -287,7 +287,10 @@ function deploy_job_log_bounds(mysqli $db, int $jobId): array
     ];
 }
 
-/** @param array<int,array> $logs */
+/**
+ * @param list<array<string,mixed>> $logs
+ * @return array{logs:list<array<string,mixed>>,oldest_seq:?int,newest_seq:?int,has_older:bool,has_more:bool,caught_up:bool}
+ */
 function deploy_job_log_page(array $logs, bool $hasOlder, bool $hasMore, bool $caughtUp): array
 {
     return [

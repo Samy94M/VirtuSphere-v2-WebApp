@@ -33,7 +33,7 @@ function deploy_worker_network_preflight(DeployWorkerDbChannel $channel, array $
             $db = $channel->connection();
             repo_deploy_lock_mission($db, $missionId);
             repo_fetch_one($db, 'SELECT id FROM deploy_jobs WHERE id = ? FOR UPDATE', 'i', [$jobId]);
-            repo_deploy_assert_create_history_resolved($db, $missionId, (int) $job['credential_esxi_id'], (array) $payload['vm_ids'], $jobId);
+            repo_deploy_assert_create_history_resolved($db, $missionId, (int) $job['credential_esxi_id'], $payload['vm_ids'], $jobId);
         });
     } catch (DeployCreateHistoryBlocked $exception) {
         throw new DeployWorkerConfigurationBlocked($exception->getMessage(), null, $exception);
@@ -42,7 +42,7 @@ function deploy_worker_network_preflight(DeployWorkerDbChannel $channel, array $
     if ($mission === null) {
         throw new DeployWorkerConfigurationBlocked('Mission no longer exists.');
     }
-    $requestedVmIds = (array) ($payload['vm_ids'] ?? []);
+    $requestedVmIds = $payload['vm_ids'] ?? [];
     $preflight = repo_vm_network_preflight(
         $channel->connection(),
         $missionId,

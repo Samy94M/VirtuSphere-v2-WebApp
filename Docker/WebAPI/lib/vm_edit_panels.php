@@ -19,15 +19,15 @@ declare(strict_types=1);
 /** @var array{mode:string, version:string, rows:list<array{label:string, submitted:string, current:string, rows:bool}>}|null $editConflict */
 /** @var list<array{key:string,sig:string,html:string}>|null $liveRegions */
 /** @var string|null $liveUrl */
-/** @var array{entries:list<array<string,mixed>>,truncated:bool} $timeline */
-/** @var array<int, array<string, mixed>> $packageRuns */
+/** @var array{entries:list<array{at:string,source:string,kind:string,row:array<string,mixed>}>,truncated:bool} $timeline */
+/** @var list<array<string, mixed>> $packageRuns */
 /** @var array<int, array<string, mixed>> $oses */
 /** @var array<int, array<string, mixed>> $vlans */
-/** @var array<int, array<string, mixed>> $packages */
+/** @var list<array<string, mixed>> $packages */
 /** @var array<string, string> $packageUpgradeHints */
 /** @var list<int> $selectedPackages */
-/** @var array{credential_count:int, eligible_count:int, exact:bool, buckets:array<int,array<string,mixed>>, groups:array<int,array<string,mixed>>, names:array<int,string>, name_set:array<string,true>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>} $vmDatacenterOptions */
-/** @var array{credential_count:int, eligible_count:int, exact:bool, buckets:array<int,array<string,mixed>>, groups:array<int,array<string,mixed>>, names:array<int,string>, name_set:array<string,true>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>} $vmDatastoreOptions */
+/** @var array{credential_count:int, eligible_count:int, exact:bool, buckets:list<array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}>, groups:array<int,array<string,mixed>>, names:array<int,string>, name_set:array<string,true>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>} $vmDatacenterOptions */
+/** @var array{credential_count:int, eligible_count:int, exact:bool, buckets:list<array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}>, groups:array<int,array<string,mixed>>, names:array<int,string>, name_set:array<string,true>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>} $vmDatastoreOptions */
 /** @var string $vmDatacenterValue */
 /** @var string $vmDatastoreValue */
 /** @var string $missionDatastore */

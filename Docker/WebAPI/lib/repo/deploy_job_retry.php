@@ -296,7 +296,7 @@ function deploy_retry_has_blocking_kind(array $findings, array $kinds): bool
     return false;
 }
 
-/** @return array<string,mixed> */
+/** @return array{retryable:bool,allowed:bool,effective_mode:string,scope_vm_ids:list<int>,findings:list<array<string,mixed>>,blocking_findings:list<array<string,mixed>>,external_confirmation:bool,network_ready:bool,repair_vm_id:?int,plan:?array,source_create_rows:list<array<string,mixed>>,host_moves:list<array<string,mixed>>} */
 function deploy_retry_evaluation_unavailable(string $code): array
 {
     $finding = deploy_retry_finding('identity', $code, true);
@@ -336,6 +336,7 @@ function deploy_retry_evaluation_unavailable(string $code): array
  * of a partial job) is not asked the third question: it materializes no create
  * units and claims nothing about them.
  *
+ * @param list<array<string,mixed>> $rows
  * @return list<array<string,mixed>>
  */
 function deploy_create_retry_findings(mysqli $db, int $missionId, string $mode, array $rows): array

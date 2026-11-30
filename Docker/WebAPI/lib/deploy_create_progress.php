@@ -49,7 +49,7 @@ const VIRTUSPHERE_CREATE_PROGRESS_COUNTERS = [
  * would teach readers that the card means nothing.
  *
  * @param array<string,mixed> $job
- * @return array<string,mixed>|null
+ * @return array{total:int,processed:int,concluded:int,counters:array<string,int>,current:array<string,mixed>|null,unresolved:array{position:int,vm_name:string,error_code:string}|null,findings:list<array<string,mixed>>,replacements:list<array{position:int,vm_name:string,vm_id:int}>}|null
  */
 function deploy_create_progress_view(mysqli $db, array $job): ?array
 {
@@ -71,7 +71,7 @@ function deploy_create_progress_view(mysqli $db, array $job): ?array
  * one function, so a card and its live update cannot become two opinions.
  *
  * @param list<array<string,mixed>> $rows
- * @return array<string,mixed>|null
+ * @return array{total:int,processed:int,concluded:int,counters:array<string,int>,current:array<string,mixed>|null,unresolved:array{position:int,vm_name:string,error_code:string}|null,findings:list<array<string,mixed>>,replacements:list<array{position:int,vm_name:string,vm_id:int}>}|null
  */
 function deploy_create_progress_from_rows(array $rows): ?array
 {
@@ -196,7 +196,7 @@ function deploy_create_progress_position_label(array $view, bool $terminal): str
 /**
  * The wire shape of a view model that is already in hand.
  *
- * @param array<string,mixed>|null $view
+ * @param array{total:int,processed:int,concluded:int,counters:array<string,int>,current:array<string,mixed>|null,unresolved:array{position:int,vm_name:string,error_code:string}|null,findings:list<array<string,mixed>>,replacements:list<array{position:int,vm_name:string,vm_id:int}>}|null $view
  * @return array<string,mixed>|null
  */
 function deploy_create_progress_payload_from_view(?array $view, int $missionId = 0, ?array $user = null, bool $terminal = false): ?array

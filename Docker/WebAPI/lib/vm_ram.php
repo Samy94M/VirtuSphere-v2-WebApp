@@ -6,7 +6,7 @@ require_once __DIR__ . '/defaults.php';
 // virtusphere_decimal_separator() for the display text (R5/G36).
 require_once __DIR__ . '/format.php';
 
-/** @return array{ok:bool,mb?:int,error?:string,rounded?:bool} */
+/** @return array{ok:true,mb:int,rounded:bool}|array{ok:false,error:'unit'|'number'|'required'|'integer'|'range'} */
 function vm_ram_parse_input(mixed $raw, mixed $unit): array
 {
     if (!is_string($unit) || !isset(VIRTUSPHERE_RAM_INPUT_FACTORS_MB[$unit])) {

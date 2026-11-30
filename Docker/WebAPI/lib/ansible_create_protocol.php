@@ -157,6 +157,7 @@ function ansible_create_marker_validate(array $payload): array
         throw new CreateMarkerProtocolException('Missing create marker field(s): ' . implode(', ', $missing));
     }
 
+    /** @var array<string, mixed> $result */
     $result = ['event' => $event];
     foreach ($fields as $field) {
         $result[$field] = ansible_create_marker_field($field, $payload[$field]);

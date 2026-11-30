@@ -34,7 +34,7 @@ function esxi_inventory_ampel(?array $state, int $intervalHours, ?int $now = nul
  * caller a parallel "ampel" to render, and the two would eventually disagree on
  * the same page.
  *
- * @return array<int,array{credential:array<string,mixed>,state:?array<string,mixed>,counts:array<string,int>,pending_job:?array<string,mixed>}>
+ * @return list<array{credential:array<string,mixed>,state:?array<string,mixed>,counts:array<string,int>,pending_job:?array<string,mixed>}>
  */
 function esxi_inventory_summaries(mysqli $db): array
 {
@@ -56,7 +56,7 @@ function esxi_inventory_summaries(mysqli $db): array
 }
 
 /**
- * @return array<string,array<int,array<string,mixed>>>|null
+ * @return array<string,list<array<string,mixed>>>|null
  */
 function esxi_inventory_detail(mysqli $db, int $credentialId): ?array
 {

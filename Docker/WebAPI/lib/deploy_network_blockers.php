@@ -55,10 +55,10 @@ function deploy_queue_warnings(mysqli $db, array $input): array
         $warnings[] = ['kind' => 'vm_host_move', 'code' => 'vm_host_move', 'message' => deploy_host_move_message($hostMoves)];
     }
     $preflight = repo_vm_network_preflight($db, $state['mission_id'], $eligibleIds, (string) ($mission['wds_vlan'] ?? ''));
-    return array_merge($warnings, array_map(
+    return [...$warnings, ...array_map(
         static fn (array $finding): array => deploy_network_finding_item($finding, false),
         repo_vm_network_preflight_warnings($preflight, $state['mode'])
-    ));
+    )];
 }
 
 /**

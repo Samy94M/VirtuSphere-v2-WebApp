@@ -321,7 +321,7 @@ function mission_transfer_document_packages(array $vmSrc): array
             continue;
         }
 
-        $row = [];
+        $row = array_fill_keys(array_keys(VIRTUSPHERE_MISSION_TRANSFER_PACKAGE_FIELDS), '');
         $nameBroken = false;
         foreach (array_keys(VIRTUSPHERE_MISSION_TRANSFER_PACKAGE_FIELDS) as $name) {
             $value = $entry[$name] ?? null;

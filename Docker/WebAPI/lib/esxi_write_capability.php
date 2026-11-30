@@ -64,7 +64,7 @@ function repo_deploy_create_guest_rows(mysqli $db, int $missionId, array $vmIds)
  * worker, so all three refuse the same jobs.
  *
  * @param list<int> $vmIds
- * @return array<string,mixed> esxi_create_compatibility()
+ * @return array{verdict:string, reason:?string, hardware_version:?int, release:?string, known:bool, unsupported_guests:list<array{vm_id:int, vm_name:string, guest_id:string, min_release:string}>} esxi_create_compatibility()
  */
 function deploy_esxi_create_compatibility(mysqli $db, int $credentialId, string $mode, int $missionId, array $vmIds): array
 {

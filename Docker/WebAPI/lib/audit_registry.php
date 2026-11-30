@@ -33,7 +33,7 @@ const VIRTUSPHERE_AUDIT_RESULTS = [
     VIRTUSPHERE_AUDIT_RESULT_RECOVERED,
 ];
 
-/** @return array<string,array{type:string,max?:int,length?:int,item_max?:int,count_max?:int}> */
+/** @return array{items:array{type:string,count_max:int,item_max:int}, ...<string,array{type:string,max?:int,length?:int,item_max?:int,count_max?:int}>} */
 function audit_context_field_registry(): array
 {
     $int = ['type' => 'int'];

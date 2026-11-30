@@ -223,7 +223,7 @@ function usage_evidence_group_heading(string $object, string $key): string
  * The sentence for an object with no known use. It names the limit of the claim
  * where the schema cannot prove absence (a credential without a binding proof).
  *
- * @param list<string> $notes
+ * @param array<string> $notes
  */
 function usage_evidence_empty_text(string $object, array $notes): string
 {

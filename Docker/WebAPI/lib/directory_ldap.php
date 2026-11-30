@@ -90,7 +90,7 @@ function directory_ldap_connect(string $host, int $port, string $caFile, ?float 
 function directory_ldap_bind_code(mixed $connection): string
 {
     $diagnostic = null;
-    if (!is_object($connection) || !@ldap_get_option($connection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $diagnostic)) {
+    if (!$connection instanceof LDAP\Connection || !@ldap_get_option($connection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $diagnostic)) {
         return '';
     }
 
@@ -102,7 +102,7 @@ function directory_ldap_failure(
     string $credentialRejection = VIRTUSPHERE_DIRECTORY_OUTCOME_SERVICE_BIND_REJECTED
 ): DirectoryLdapException
 {
-    $number = is_object($connection) ? ldap_errno($connection) : 0;
+    $number = $connection instanceof LDAP\Connection ? ldap_errno($connection) : 0;
     if ($number === 49) {
         $bindCode = directory_ldap_bind_code($connection);
         if ($credentialRejection === VIRTUSPHERE_DIRECTORY_OUTCOME_USER_BIND_REJECTED) {
@@ -327,7 +327,8 @@ function directory_ldap_search_users(mixed $connection, string $baseDn, string $
         VIRTUSPHERE_DIRECTORY_SEARCH_RESULT_LIMIT + 1,
         directory_deadline_remaining_seconds($deadline, VIRTUSPHERE_DIRECTORY_OPERATION_TIMEOUT_SECONDS)
     );
-    if ($result === false) {
+    // An array is the answer to a parallel search over several connections; this is one.
+    if (!$result instanceof LDAP\Result) {
         throw directory_ldap_failure($connection);
     }
     $entries = ldap_get_entries($connection, $result);

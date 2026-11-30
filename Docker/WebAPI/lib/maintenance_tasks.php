@@ -75,11 +75,13 @@ function maintenance_worker_run_once(mysqli $db, array &$state, bool $force = fa
     try {
         maintenance_worker_run_jobs($db, $state, $force, $failures);
     } finally {
+        /** @var array<string, int> $lastRun job => time, written by maintenance_worker_due() */
+        $lastRun = $state['last_run'] ?? [];
         $remembered = maintenance_worker_remembered_failures(
             $state['failed_jobs'] ?? [],
             $failures,
             $state['ran'],
-            array_keys($state['last_run'] ?? [])
+            array_keys($lastRun)
         );
         $state['failed_jobs'] = $remembered;
         // `reported` is what the row says now. It is taken over only after the

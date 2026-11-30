@@ -41,6 +41,7 @@ function repo_vlan_name_exists(mysqli $db, string $name): bool
 // Default excludes retired rows: before E3 those rows were hard-DELETEd, so
 // filtering matches the previous effective behavior of every caller
 // (including the legacy token API).
+/** @return list<array<string, mixed>> */
 function getPackages($connection, string $statusFilter = 'active')
 {
     $sql = match ($statusFilter) {
@@ -70,6 +71,7 @@ function repo_package_count(mysqli $db): int
     return (int) ((repo_fetch_all($stmt->get_result())[0] ?? ['total' => 0])['total']);
 }
 
+/** @return list<array<string, mixed>> */
 function getOS($connection, bool $includeRetired = false)
 {
     $sql = $includeRetired
@@ -95,6 +97,7 @@ function repo_package_split_name(string $name): array
 
 // Picker source for vm_edit: active packages plus retired ones the VM is
 // already linked to (so existing links stay visible/editable).
+/** @return list<array<string, mixed>> */
 function repo_packages_for_picker(mysqli $db, array $linkedIds): array
 {
     $packages = getPackages($db, 'active');
@@ -194,6 +197,7 @@ function deleteOS($osId, $connection)
     return true;
 }
 
+/** @return list<array<string, mixed>> */
 function getVLAN($connection)
 {
     $stmt = $connection->prepare('SELECT * FROM deploy_vlan ORDER BY vlan_name');
@@ -207,7 +211,7 @@ function getVLAN($connection)
  * source for every VLAN select and the reassign target list. getVLAN stays for
  * the catalog page, which lists retired rows too.
  *
- * @return array<int, array<string, mixed>>
+ * @return list<array<string, mixed>>
  */
 function repo_active_vlans(mysqli $db): array
 {

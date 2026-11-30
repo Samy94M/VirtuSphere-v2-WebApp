@@ -23,6 +23,10 @@ require_once __DIR__ . '/worker_heartbeat.php';
 require_once __DIR__ . '/worker_database_connect.php';
 require_once __DIR__ . '/worker_stop_signal.php';
 
+/**
+ * @param list<string> $argv
+ * @return array{loop:bool,once:bool,sleep:int}
+ */
 function maintenance_worker_options(array $argv): array
 {
     $options = [
@@ -44,6 +48,7 @@ function maintenance_worker_options(array $argv): array
     return $options;
 }
 
+/** @param list<string> $argv */
 function maintenance_worker_main(array $argv): int
 {
     $options = maintenance_worker_options($argv);
@@ -97,6 +102,7 @@ function maintenance_worker_main(array $argv): int
     } while (true);
 }
 
+/** @param array{loop:bool,once:bool,sleep:int} $options */
 function maintenance_worker_connect_db(array $options): ?mysqli
 {
     return worker_database_connect(

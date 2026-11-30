@@ -226,7 +226,7 @@ function repo_purge_login_attempts(mysqli $db, int $retentionDays = VIRTUSPHERE_
  * that owns what the column may contain.
  *
  * @param array<string,mixed> $filter
- * @return array{sql: string, types: string, params: array<int, string>}
+ * @return array{sql: string, types: string, params: list<int|string>}
  */
 function repo_log_filter(array $filter): array
 {

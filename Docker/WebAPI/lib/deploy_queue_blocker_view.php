@@ -55,6 +55,10 @@ function deploy_render_remedy_form(array $action, string $code, array $formValue
     <?php
 }
 
+/**
+ * @param list<array<string,mixed>> $blockers
+ * @param list<array<string,mixed>> $warnings
+ */
 function deploy_render_blockers(array $blockers, array $user, array $warnings = [], array $presentation = [], array $formValues = []): void
 {
     $count = count($blockers);

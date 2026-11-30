@@ -189,7 +189,7 @@ function directory_read_with_failover(mysqli $db, callable $operation, bool $fai
                 throw $exception;
             }
         } finally {
-            if (is_object($connection)) {
+            if ($connection instanceof LDAP\Connection) {
                 @ldap_unbind($connection);
             }
         }
@@ -252,7 +252,7 @@ function directory_find_user_by_upn(mysqli $db, string $upn): array
     );
 }
 
-/** @return array<string,mixed> */
+/** @return array{guid_bytes:string,upn:string,sam:string,display_name:string,email:string,dn:string,enabled:bool,locked:bool,pwd_last_set:string} */
 function directory_find_user_by_guid(mysqli $db, string $guidBytes): array
 {
     return directory_read_with_failover(

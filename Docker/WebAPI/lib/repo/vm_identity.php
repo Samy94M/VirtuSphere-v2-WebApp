@@ -30,7 +30,7 @@ final class VmIdentityConflictException extends RuntimeException
  * authority before a mutation.
  *
  * @param array<int, int> $vmIds empty means the whole mission
- * @return array<int, array<string, mixed>>
+ * @return list<array<string, mixed>>
  */
 function repo_vm_identity_conflicts(mysqli $db, int $missionId, int $credentialId, array $vmIds = []): array
 {

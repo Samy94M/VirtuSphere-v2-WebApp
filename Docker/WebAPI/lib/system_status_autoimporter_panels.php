@@ -86,7 +86,12 @@ function system_status_autoimporter_causes(string $detail): array
     usort($causes, static fn (array $a, array $b): int => [$a['rank'], $a['order']] <=> [$b['rank'], $b['order']]);
 
     return [
-        'causes' => array_map(static fn (array $cause): array => array_diff_key($cause, ['rank' => true, 'order' => true]), $causes),
+        'causes' => array_map(static fn (array $cause): array => [
+            'code' => $cause['code'],
+            'known' => $cause['known'],
+            'distribution' => $cause['distribution'],
+            'entries' => $cause['entries'],
+        ], $causes),
         'more' => $more,
     ];
 }

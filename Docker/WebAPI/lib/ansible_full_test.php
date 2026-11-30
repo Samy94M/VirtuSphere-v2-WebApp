@@ -79,7 +79,8 @@ function ansible_full_test_sweep_deadline(float $testStartedAt, float $now, int 
  *   time_limit: seconds the sweep budget must leave room for; the scheduled worker
  *               passes its alarm, the default is the manual request's limit
  *
- * @param array{test?: callable, execute?: callable, clock?: callable(): float, time_limit?: int} $seams
+ * @param array{test?: callable(array<string, mixed>, string, string): array{ok: bool, code: string, detail: string, context: array<string, string|int>}, execute?: callable, clock?: callable(): float, time_limit?: int} $seams
+ * @return array{ok: bool, code: string, detail: string, context: array<string, string|int>, secret_sweep?: array{closed: int, aborted: bool}}
  */
 function ansible_full_test_execute(mysqli $db, array $credential, array $seams = []): array
 {
@@ -119,7 +120,11 @@ function ansible_full_test_execute(mysqli $db, array $credential, array $seams =
     return $result;
 }
 
-/** Atomic evidence and audit owner for manual and scheduled full tests. */
+/**
+ * Atomic evidence and audit owner for manual and scheduled full tests.
+ *
+ * @param array{ok: bool, code: string, detail: string, context: array<string, string|int>, secret_sweep?: array{closed: int, aborted: bool}} $result
+ */
 function ansible_full_test_store_result(
     mysqli $connection,
     int $credentialId,

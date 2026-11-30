@@ -151,7 +151,7 @@ function ansible_playbooks_for_mode(string $mode, bool $autostartEnabled = false
  * ansible_playbooks_for_mode() rather than listed, so the deploy form's wait-time
  * lock cannot drift from the real sequence. Today: 'full' and 'powercycle'.
  *
- * @return string[]
+ * @return list<string>
  */
 function ansible_modes_using_powercycle(): array
 {
@@ -167,7 +167,7 @@ function ansible_modes_using_powercycle(): array
  * form's lock follows the sequence instead of a second hand-kept copy of it.
  * Today: 'full' and 'start'.
  *
- * @return string[]
+ * @return list<string>
  */
 function ansible_modes_using_start(): array
 {
@@ -198,7 +198,7 @@ function ansible_mode_expects_mac_result(string $mode): bool
  * ansible_mode_expects_mac_result(), the predicate the worker's host preflight
  * applies, never listed (i18n R9).
  *
- * @return string[]
+ * @return list<string>
  */
 function ansible_modes_expecting_mac_result(): array
 {

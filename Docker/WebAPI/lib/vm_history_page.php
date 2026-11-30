@@ -88,7 +88,7 @@ function vm_history_event_html(array $entry, int $missionId, int $vmId, array $w
 }
 
 /**
- * @param array{entries:list<array<string,mixed>>, more:bool, next:?string, failed:list<string>} $page
+ * @param array{entries:list<array{at:string,source:string,kind:string,id:int,row:array<string,mixed>}>, more:bool, next:?string, failed:list<string>} $page
  * @param array<string,mixed> $workContext
  * @param array{sources:list<string>, from:string, to:string} $linkFilter the filter as the links carry it
  */

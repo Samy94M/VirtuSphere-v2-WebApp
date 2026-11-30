@@ -353,7 +353,11 @@ function integration_deploy_worker_alive_now(mysqli $db, ?int $now = null): bool
     ]);
 }
 
-/** The worker row and its derived state, evaluated on the caller's clock. */
+/**
+ * The worker row and its derived state, evaluated on the caller's clock.
+ *
+ * @return array{source:string,row:array|null,state:string,report_overdue?:bool}|null
+ */
 function integration_deploy_worker_status_now(mysqli $db, ?int $now = null): ?array
 {
     $bySource = [];

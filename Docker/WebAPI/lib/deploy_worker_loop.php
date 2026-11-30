@@ -22,6 +22,10 @@ require_once __DIR__ . '/ansible_test_config.php';
  * processors change without touching the loop's failure handling, which is the
  * part that decides whether a database outage costs a running playbook.
  */
+/**
+ * @param list<string> $argv
+ * @return array{loop:bool,once:bool,sleep:int,cleanup:bool}
+ */
 function deploy_worker_options(array $argv): array
 {
     $options = [
@@ -44,6 +48,7 @@ function deploy_worker_options(array $argv): array
     return $options;
 }
 
+/** @param list<string> $argv */
 function deploy_worker_main(array $argv): int
 {
     $options = deploy_worker_options($argv);
@@ -120,6 +125,7 @@ function deploy_worker_main(array $argv): int
     } while (true);
 }
 
+/** @param array{loop:bool,once:bool,sleep:int,cleanup:bool} $options */
 function deploy_worker_connect_db(array $options): ?mysqli
 {
     return worker_database_connect(

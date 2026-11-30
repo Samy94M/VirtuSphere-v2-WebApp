@@ -33,11 +33,13 @@ require_once __DIR__ . '/log.php';
  */
 final class RepoMecmResetBlocked extends RuntimeException
 {
+    /** @param 'template'|'active_job'|'no_mac'|'invalid_hostname'|'already_pending'|'error' $reasonCode */
     public function __construct(private readonly string $reasonCode)
     {
         parent::__construct('MECM ID reset blocked: ' . $reasonCode);
     }
 
+    /** @return 'template'|'active_job'|'no_mac'|'invalid_hostname'|'already_pending'|'error' */
     public function reasonCode(): string
     {
         return $this->reasonCode;

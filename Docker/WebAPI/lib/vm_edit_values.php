@@ -22,6 +22,7 @@ function vm_default_interfaces(array $mission): array
     ]];
 }
 
+/** @return list<array{disk_name: string, disk_size: int, disk_type: string}> */
 function vm_default_disks(): array
 {
     return [[
@@ -43,6 +44,10 @@ function vm_default_disks(): array
  *
  * vm_default_interfaces() stays the RENDER default (a new VM, the sticky
  * re-render): offering a prefilled row is not the same as writing one.
+ *
+ * @param array<int|string, mixed> $rows
+ * @param array<string, mixed> $mission
+ * @return list<array<string, mixed>>
  */
 function vm_parse_interfaces(array $rows, array $mission): array
 {
@@ -129,6 +134,7 @@ function vm_parse_disks(array $rows): array
     return $disks !== [] ? $disks : vm_default_disks();
 }
 
+/** @return list<array{id: int}> */
 function vm_parse_packages(array $packageIds): array
 {
     $packages = [];

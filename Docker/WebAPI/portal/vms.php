@@ -216,7 +216,7 @@ foreach ($rows as $index => $vmRow) {
 $networkIssuesByVm = [];
 foreach ($rows as $networkVm) {
     $networkIssuesByVm[(int) $networkVm['id']] = vm_network_issues_for_interfaces(
-        (array) ($networkVm['interfaces'] ?? []),
+        $networkVm['interfaces'] ?? [],
         $missionId,
         (int) $networkVm['id'],
         (string) ($networkVm['vm_name'] ?? '')

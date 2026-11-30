@@ -176,6 +176,7 @@ function repo_validate_mission_values(mysqli $db, array $missionData, int $exclu
     return $values;
 }
 
+/** @return list<array<string, mixed>> */
 function getMissions($connection)
 {
     $stmt = $connection->prepare('SELECT m.*, (SELECT COUNT(*) FROM deploy_vms v WHERE v.mission_id = m.id) AS vm_count FROM deploy_missions m ORDER BY m.mission_name');
@@ -430,6 +431,7 @@ function repo_clone_mission_vms(mysqli $db, int $sourceMissionId, int $targetMis
             continue;
         }
 
+        /** @var array<string, int|string|null> $values */
         $values = [];
         foreach (REPO_VM_COLUMNS as $column) {
             $values[$column] = (string) ($sourceVm[$column] ?? '');
@@ -449,17 +451,18 @@ function repo_clone_mission_vms(mysqli $db, int $sourceMissionId, int $targetMis
         // need is a FRESH start, and only when it becomes a real mission: a
         // template target keeps all three NULL, a real one starts at revision 1
         // from its own desired hostname.
-        $values += repo_vm_rollout_values_for_edit(
+        $rollout = repo_vm_rollout_values_for_edit(
             ['mecm_id' => null, 'mecm_rollout_hostname' => null, 'mecm_rollout_revision' => null, 'is_template' => $targetIsTemplate],
             (string) $values['vm_hostname']
         );
+        $values += $rollout;
 
         $newVmId = repo_insert_from_values($db, 'deploy_vms', $values);
         // The clone claims its hostname here, inside the cloning transaction, so
         // two operators instantiating the same template concurrently cannot both
         // win. A collision aborts the whole clone rather than producing a
         // half-instantiated mission.
-        repo_vm_hostname_claims_sync($db, $newVmId, $targetIsTemplate, (string) $values['vm_hostname'], $values['mecm_rollout_hostname'] ?? null);
+        repo_vm_hostname_claims_sync($db, $newVmId, $targetIsTemplate, (string) $values['vm_hostname'], $rollout['mecm_rollout_hostname']);
         $interfaces = repo_fetch_related($db, 'SELECT ip, subnet, gateway, dns1, dns2, vlan, mode, type FROM deploy_interfaces WHERE vm_id = ? ORDER BY id', (int) $sourceVm['id']);
         foreach ($interfaces as &$interface) {
             $interface['mac'] = '';

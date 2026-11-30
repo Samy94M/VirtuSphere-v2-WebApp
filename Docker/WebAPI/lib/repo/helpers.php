@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../log_redaction.php';
 require_once __DIR__ . '/edit_version.php';
 
+/** @return list<array<string, mixed>> */
 function repo_fetch_all(mysqli_result $result): array
 {
     return $result->fetch_all(MYSQLI_ASSOC);
@@ -18,6 +19,7 @@ function repo_fetch_all(mysqli_result $result): array
  */
 function repo_transaction_depth(mysqli $db, int $delta = 0): int
 {
+    /** @var array<int, int<1, max>> $depths */
     static $depths = [];
 
     $key = spl_object_id($db);

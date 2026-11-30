@@ -178,6 +178,7 @@ function repo_credentials(mysqli $db): array
     return repo_fetch_all($stmt->get_result());
 }
 
+/** @return list<array<string, mixed>> */
 function repo_credentials_by_type(mysqli $db, string $type): array
 {
     $type = credential_normalize_type($type);

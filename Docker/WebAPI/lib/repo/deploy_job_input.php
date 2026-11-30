@@ -74,6 +74,7 @@ function deploy_job_bool(mixed $value): bool
     return in_array(strtolower((string) $value), ['1', 'true', 'yes', 'on'], true);
 }
 
+/** @return list<int> */
 function deploy_job_normalize_vm_ids(mixed $value): array
 {
     if (!is_array($value)) {
@@ -257,7 +258,7 @@ function deploy_job_resume_plan(string $status, ?array $result, array $payload, 
     if (!$fromFull && !$fromResumedStart) {
         return null;
     }
-    $vmIds = array_values(deploy_job_normalize_vm_ids($payload['vm_ids'] ?? []));
+    $vmIds = deploy_job_normalize_vm_ids($payload['vm_ids'] ?? []);
 
     return $failedStep === 'start'
         ? ['mode' => 'start', 'vm_ids' => $vmIds, 'scope' => 'resume_start', 'then_autostart' => $missionAutostart]

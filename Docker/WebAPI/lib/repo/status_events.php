@@ -91,7 +91,7 @@ function repo_set_vm_state_forward(mysqli $db, int $vmId, string $lifecycleState
  * LEFT JOIN keeps system-written events (created_by NULL) and events whose
  * user was deleted; both render without an actor rather than vanishing.
  *
- * @return array<int, array<string, mixed>>
+ * @return list<array<string, mixed>>
  */
 function repo_vm_status_events(mysqli $db, int $vmId, int $limit = VIRTUSPHERE_STATUS_EVENT_HISTORY_LIMIT): array
 {

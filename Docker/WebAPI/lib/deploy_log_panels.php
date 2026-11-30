@@ -11,7 +11,11 @@ require_once __DIR__ . '/defaults.php';
 // portal_filter_buttons() / portal_back_link() (R5).
 require_once __DIR__ . '/layout_presenters.php';
 
-/** Share the phase rendering between the initial page and its live updates. */
+/**
+ * Share the phase rendering between the initial page and its live updates.
+ *
+ * @param array{phases:list<array{playbook:string,begin_seq:int,end_seq:?int,complete:bool,started_at:?string,finished_at:?string}>,current:?string} $timeline
+ */
 function deploy_log_phases_html(array $timeline, bool $jobTerminal = false): string
 {
     ob_start();

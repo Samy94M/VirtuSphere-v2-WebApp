@@ -29,7 +29,7 @@ require_once __DIR__ . '/format.php';
  * a producer dropping or renaming a key breaks the build at the call sites
  * instead of quietly taking the maintenance suffix off the flat picker.
  *
- * @param array{buckets?:array<int,array<string,mixed>>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>} $options
+ * @param array{buckets?:list<array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>} $options
  * @param array{
  *     name:string, value:string, empty_label:string, unknown_suffix:string,
  *     required?:bool, disabled?:bool, input_placeholder?:string, attributes?:string
@@ -70,9 +70,9 @@ function inventory_select_field(array $options, array $config): void
             <option value="<?php echo h($value); ?>" selected><?php echo h($value); ?> (<?php echo h($config['unknown_suffix']); ?>)</option>
         <?php } ?>
         <?php if (esxi_inventory_options_are_bucketed($options)) { ?>
-            <?php foreach ($options['buckets'] as $bucket) { ?>
+            <?php foreach ($options['buckets'] ?? [] as $bucket) { ?>
                 <optgroup label="<?php echo h(inventory_bucket_label($bucket)); ?>">
-                    <?php foreach ($bucket['names'] as $optionName) { inventory_select_option($optionName, $value, $bucket['free_by_key'] ?? [], $bucket['unusable_by_key'] ?? []); } ?>
+                    <?php foreach ($bucket['names'] as $optionName) { inventory_select_option($optionName, $value, $bucket['free_by_key'], $bucket['unusable_by_key']); } ?>
                 </optgroup>
             <?php } ?>
         <?php } else { ?>

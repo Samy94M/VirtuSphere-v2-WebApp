@@ -40,7 +40,7 @@ require_once __DIR__ . '/repo/esxi_inventory.php';
  * `free_by_key` decorates the datastore options with the free space of the last
  * pull. It is a label, never a value: the option still submits the plain name.
  *
- * @return array{credential_count:int, eligible_count:int, exact:bool, buckets:array<int,array<string,mixed>>, groups:array<int,array<string,mixed>>, names:array<int,string>, name_set:array<string,true>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}
+ * @return array{credential_count:int, eligible_count:int, exact:bool, buckets:list<array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}>, groups:array<int,array<string,mixed>>, names:array<int,string>, name_set:array<string,true>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}
  */
 function esxi_inventory_options(mysqli $db, string $kind): array
 {
@@ -129,7 +129,7 @@ function esxi_inventory_name_union(array $groups): array
  * Pure, so every 0/1/many case is testable without a database.
  *
  * @param array<int, array{credential_id?:int, credential_name?:string, credential_host?:string, names:array<int,string>, free_by_key?:array<string,?int>, unusable_keys?:array<string,bool>}> $groups
- * @return array<int, array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}>
+ * @return list<array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}>
  */
 function esxi_inventory_presence_buckets(array $groups, int $eligibleCount): array
 {
@@ -253,8 +253,9 @@ function esxi_inventory_any_unusable(array $groups, array $indexes, string $key)
  * then the single-host entries; within a scope by the credential labels, so the
  * list is stable across renders.
  *
- * @param array<string, array<string, mixed>> $buckets
- * @return array<int, array<string, mixed>>
+ * @template T of array{scope:'all'|'some'|'only', credentials:array<int,array{id:int,name:string,host:string}>, names:array<int,string>, free_by_key:array<string,?int>, unusable_by_key:array<string,bool>}
+ * @param array<string, T> $buckets
+ * @return list<T>
  */
 function esxi_inventory_sort_buckets(array $buckets): array
 {

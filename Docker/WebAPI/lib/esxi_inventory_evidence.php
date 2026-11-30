@@ -7,7 +7,10 @@ require_once __DIR__ . '/status_evidence.php';
 require_once __DIR__ . '/esxi_datacenter_presenter.php';
 require_once __DIR__ . '/esxi_object_names.php';
 
-/** @return array<string,mixed> */
+/**
+ * @param list<array<string,mixed>> $rows
+ * @return array<string,mixed>
+ */
 function esxi_inventory_kind_evidence(?array $state, string $kind, array $rows, int $now): array
 {
     $freshness = json_decode((string) ($state['kind_freshness_json'] ?? ''), true);

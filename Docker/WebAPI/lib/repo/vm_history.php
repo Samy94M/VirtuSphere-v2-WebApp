@@ -66,6 +66,7 @@ function repo_vm_history_window(string $kind, string $timeColumn, string $idColu
  * Runs one stream query: $select ends in its WHERE, the window and the order follow.
  *
  * @param list<int|string> $params
+ * @param array{cursor:?array{at:string,rank:int,id:int}, from:?string, to:?string, mark:int} $window
  * @return list<array<string,mixed>>
  */
 function repo_vm_history_fetch(mysqli $db, string $kind, string $select, string $types, array $params, string $timeColumn, string $idColumn, array $window, int $limit): array
@@ -102,22 +103,18 @@ function repo_vm_history_audit_events(): array
 }
 
 /**
- * The stream readers, kind => callable(mysqli, vmId, window, limit). A test may
- * replace one to prove that a failing source leaves the others readable.
+ * One reader of the job stream: the run as it started or as it ended.
  *
- * @return array<string, callable(mysqli,int,array,int):list<array<string,mixed>>>
+ * @param list<string> $extraParams
+ * @return Closure(mysqli,int,array{cursor:?array{at:string,rank:int,id:int}, from:?string, to:?string, mark:int},int):list<array<string,mixed>>
  */
-function repo_vm_history_streams(): array
+function repo_vm_history_job_stream(string $kind, string $time, string $extra, array $extraParams): Closure
 {
-    $jobSelect = 'SELECT j.id AS sort_id, %s AS sort_at, j.id, j.status, j.payload_json, j.created_at, j.started_at, j.updated_at
+    $select = 'SELECT j.id AS sort_id, %s AS sort_at, j.id, j.status, j.payload_json, j.created_at, j.started_at, j.updated_at
         FROM deploy_job_vm_states s INNER JOIN deploy_jobs j ON j.id = s.job_id WHERE s.vm_id = ?';
-    $packageSelect = 'SELECT r.id AS sort_id, %s AS sort_at, r.id, LOWER(BIN_TO_UUID(r.run_id)) AS run_id,
-            r.project_name, r.package_version, r.first_received_at, r.completed_received_at, r.wrapper_result,
-            (SELECT COUNT(*) FROM deploy_package_step_results x WHERE x.package_run_id = r.id AND x.result = \'fail\') AS reported_failures
-        FROM deploy_package_runs r JOIN deploy_package_run_markers m ON m.run_id = r.run_id
-        WHERE r.vm_id = ? AND m.expires_at > UTC_TIMESTAMP(6)';
-    $job = static fn (string $kind, string $time, string $extra, array $extraParams) => static function (mysqli $db, int $vmId, array $window, int $limit) use ($kind, $time, $extra, $extraParams, $jobSelect): array {
-        $rows = repo_vm_history_fetch($db, $kind, sprintf($jobSelect, repo_vm_history_sort_at($time)) . $extra, 'i' . str_repeat('s', count($extraParams)), [$vmId, ...$extraParams], $time, 'j.id', $window, $limit);
+
+    return static function (mysqli $db, int $vmId, $window, int $limit) use ($kind, $time, $extra, $extraParams, $select): array {
+        $rows = repo_vm_history_fetch($db, $kind, sprintf($select, repo_vm_history_sort_at($time)) . $extra, 'i' . str_repeat('s', count($extraParams)), [$vmId, ...$extraParams], $time, 'j.id', $window, $limit);
 
         return array_map(static function (array $row): array {
             $row['mode'] = deploy_job_stored_mode(json_decode((string) ($row['payload_json'] ?? ''), true));
@@ -126,12 +123,29 @@ function repo_vm_history_streams(): array
             return $row;
         }, $rows);
     };
-    $package = static fn (string $kind, string $time) => static fn (mysqli $db, int $vmId, array $window, int $limit): array
+}
+
+/**
+ * The stream readers, kind => callable(mysqli, vmId, window, limit). A test may
+ * replace one to prove that a failing source leaves the others readable. The
+ * readers take their window untyped: PHPStan reads no shape on a closure, the
+ * declared callable carries it, and repo_vm_history_fetch() is the typed owner.
+ *
+ * @return array<string, callable(mysqli,int,array{cursor:?array{at:string,rank:int,id:int}, from:?string, to:?string, mark:int},int):list<array<string,mixed>>>
+ */
+function repo_vm_history_streams(): array
+{
+    $packageSelect = 'SELECT r.id AS sort_id, %s AS sort_at, r.id, LOWER(BIN_TO_UUID(r.run_id)) AS run_id,
+            r.project_name, r.package_version, r.first_received_at, r.completed_received_at, r.wrapper_result,
+            (SELECT COUNT(*) FROM deploy_package_step_results x WHERE x.package_run_id = r.id AND x.result = \'fail\') AS reported_failures
+        FROM deploy_package_runs r JOIN deploy_package_run_markers m ON m.run_id = r.run_id
+        WHERE r.vm_id = ? AND m.expires_at > UTC_TIMESTAMP(6)';
+    $package = static fn (string $kind, string $time) => static fn (mysqli $db, int $vmId, $window, int $limit): array
         => repo_vm_history_fetch($db, $kind, sprintf($packageSelect, repo_vm_history_sort_at($time)), 'i', [$vmId], $time, 'r.id', $window, $limit);
     $terminal = VIRTUSPHERE_DEPLOY_JOB_TERMINAL_STATUSES;
 
     return [
-        VIRTUSPHERE_VM_TIMELINE_STATUS => static fn (mysqli $db, int $vmId, array $window, int $limit): array => repo_vm_history_fetch(
+        VIRTUSPHERE_VM_TIMELINE_STATUS => static fn (mysqli $db, int $vmId, $window, int $limit): array => repo_vm_history_fetch(
             $db,
             VIRTUSPHERE_VM_TIMELINE_STATUS,
             'SELECT e.id AS sort_id, ' . repo_vm_history_sort_at('e.created_at') . ' AS sort_at, e.id, e.lifecycle_state, e.mecm_sync_state,
@@ -144,16 +158,16 @@ function repo_vm_history_streams(): array
             $window,
             $limit
         ),
-        VIRTUSPHERE_VM_TIMELINE_JOB_FINISHED => $job(
+        VIRTUSPHERE_VM_TIMELINE_JOB_FINISHED => repo_vm_history_job_stream(
             VIRTUSPHERE_VM_TIMELINE_JOB_FINISHED,
             'j.updated_at',
             ' AND j.status IN (' . implode(', ', array_fill(0, count($terminal), '?')) . ')',
             $terminal
         ),
-        VIRTUSPHERE_VM_TIMELINE_JOB_STARTED => $job(VIRTUSPHERE_VM_TIMELINE_JOB_STARTED, 'COALESCE(j.started_at, j.created_at)', '', []),
+        VIRTUSPHERE_VM_TIMELINE_JOB_STARTED => repo_vm_history_job_stream(VIRTUSPHERE_VM_TIMELINE_JOB_STARTED, 'COALESCE(j.started_at, j.created_at)', '', []),
         VIRTUSPHERE_VM_TIMELINE_PACKAGE_COMPLETED => $package(VIRTUSPHERE_VM_TIMELINE_PACKAGE_COMPLETED, 'r.completed_received_at'),
         VIRTUSPHERE_VM_TIMELINE_PACKAGE_RECEIVED => $package(VIRTUSPHERE_VM_TIMELINE_PACKAGE_RECEIVED, 'r.first_received_at'),
-        VIRTUSPHERE_VM_TIMELINE_CLIENT => static fn (mysqli $db, int $vmId, array $window, int $limit): array => repo_vm_history_fetch(
+        VIRTUSPHERE_VM_TIMELINE_CLIENT => static fn (mysqli $db, int $vmId, $window, int $limit): array => repo_vm_history_fetch(
             $db,
             VIRTUSPHERE_VM_TIMELINE_CLIENT,
             'SELECT c.id AS sort_id, ' . repo_vm_history_sort_at('c.created_at') . ' AS sort_at, c.id, c.phase, c.event, c.detail, c.created_at
@@ -174,6 +188,7 @@ function repo_vm_history_streams(): array
  * `vm_ids` (bulk change, convergence sweep; index of migration 0069). UNION, so a
  * row reached both ways counts once. Never a security category.
  *
+ * @param array{cursor:?array{at:string,rank:int,id:int}, from:?string, to:?string, mark:int} $window
  * @return list<array<string,mixed>>
  */
 function repo_vm_history_audit(mysqli $db, int $vmId, array $window, int $limit): array
@@ -232,7 +247,7 @@ function repo_vm_history_marks(mysqli $db, int $vmId, array $sources): array
  * @param list<string> $sources
  * @param array{position:array{at:string,rank:int,id:int}, marks:array<string,?int>}|null $cursor
  * @param array<string, callable>|null $streams test seam, default repo_vm_history_streams()
- * @return array{entries:list<array<string,mixed>>, more:bool, next:?string, failed:list<string>}
+ * @return array{entries:list<array{at:string,source:string,kind:string,id:int,row:array<string,mixed>}>, more:bool, next:?string, failed:list<string>}
  */
 function repo_vm_history_page(mysqli $db, int $vmId, array $sources, ?string $fromUtc, ?string $toUtc, ?array $cursor, int $pageSize = VIRTUSPHERE_VM_HISTORY_PAGE_SIZE, ?array $streams = null): array
 {
