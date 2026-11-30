@@ -25,6 +25,7 @@ require_once __DIR__ . '/lib/repo/vm_sync_causes.php';
 require_once __DIR__ . '/lib/mecm_unowned_report.php';
 require_once __DIR__ . '/lib/repo/mecm_unowned_rules.php';
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 $clientIp = machine_api_client_ip();
@@ -99,12 +100,12 @@ try {
         }
         $report = $validated['report'];
         $resolved = repo_package_report_resolve_vm($connection, $report['mac_candidates']);
-        if (($resolved['status'] ?? 500) !== 200) {
-            machine_api_json(['error' => $resolved['error'] ?? 'device_lookup_failed'], (int) ($resolved['status'] ?? 500));
+        if ($resolved['status'] !== 200) {
+            machine_api_json(['error' => $resolved['error'] ?? 'device_lookup_failed'], $resolved['status']);
         }
         $result = repo_package_report_record($connection, (int) $resolved['vm_id'], $report);
-        if (($result['status'] ?? 500) !== 200) {
-            machine_api_json(['error' => $result['error'] ?? 'report_rejected'], (int) ($result['status'] ?? 500));
+        if ($result['status'] !== 200) {
+            machine_api_json(['error' => $result['error'] ?? 'report_rejected'], $result['status']);
         }
 
         machine_api_json([

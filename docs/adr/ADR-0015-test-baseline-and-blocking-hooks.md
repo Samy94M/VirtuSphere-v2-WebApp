@@ -1,7 +1,7 @@
 # ADR-0015: Test Baseline and Blocking Hooks
 
 Date: 2026-07-06
-Status: Accepted; amended 2026-07-16 (lane split and skip policy) and 2026-11-30 (two PHPStan levels), see below
+Status: Accepted; amended 2026-07-16 (lane split and skip policy) and 2026-11-30 (two PHPStan levels; machine API files analysed), see below
 
 ## Context
 
@@ -54,3 +54,11 @@ Level 5 over everything left the analysis blind to a value that may be false, nu
 **One identifier ignored.** `missingType.iterableValue` (level 6) asks for an element type on every array. Required everywhere it produces `array<mixed>`, which says nothing; shapes stay where they carry a statement. Nothing else is ignored, and the baseline did not grow: the entries of `tests` moved to their own file unchanged.
 
 **One finding kept in place.** The released migration 0034 tests a query result that can no longer be false. Released migrations keep their flow, so the level 7 config names that one finding (`if.alwaysTrue`, `lib/migrate.php`, count 1) with its reason. A comment on the line would be unmatched in the config without the mysqli types.
+
+## Amendment 2026-11-30 (NF2): The Machine API Files Are Analysed
+
+The PHP files in the WebAPI root were outside the analysis because their mysqli use was expected to fill the baseline. Measured (register NF1), they had 102 findings on the level of `tests`: 97 times `$connection`, which `mysql.php` sets and PHPStan cannot see behind the `require`, and five null fallbacks on array offsets that every return sets. The user decided to bring them in.
+
+**Decision.** Every `*.php` in the WebAPI root stands in `paths` of `phpstan-tests.neon.dist`; there is no third config and no third cache. Seven files carry `/** @var mysqli $connection Provided by mysql.php. */`, the annotation the portal pages already use, and the five fallbacks are gone. Wire contracts, status codes and include order are unchanged, and no baseline entry was added. The same annotation removed the four `$connection` entries of portal pages from `phpstan-baseline.neon`. This replaces the sentence of the amendment above and the note of 2026-11-29 that these files stay out of scope.
+
+**Guard.** `MysqliStrictModeContractTest` derives the root files from the directory: a new one must be in `paths`, the strict mode contract covers them, and an annotated file must load `mysql.php`, which takes the connection from its one owner. The level 7 config and the mysqli types stay limited to `lib` and `portal`.

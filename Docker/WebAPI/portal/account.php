@@ -6,6 +6,7 @@ require_once __DIR__ . '/../lib/bootstrap.php';
 require_once __DIR__ . '/../lib/layout.php';
 require_once __DIR__ . '/../lib/password_policy.php';
 
+/** @var mysqli $connection Provided by bootstrap.php. */
 $user = portal_require_user($connection, true);
 $passwordMinLength = password_policy_min_length($connection);
 

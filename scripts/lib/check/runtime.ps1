@@ -429,7 +429,7 @@ function Get-CheckoutCacheKey {
 function Get-PhpStanConfigs {
     return @(
         @{ Name = 'app'; Label = 'lib/portal'; Script = 'stan'; CacheSuffix = '' }
-        @{ Name = 'tests'; Label = 'tests'; Script = 'stan:tests'; CacheSuffix = '-tests' }
+        @{ Name = 'tests'; Label = 'tests/Machine-API'; Script = 'stan:tests'; CacheSuffix = '-tests' }
     )
 }
 

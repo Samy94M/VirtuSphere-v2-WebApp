@@ -24,6 +24,7 @@ require_once __DIR__ . '/../lib/password_policy.php';
 require_once __DIR__ . '/../lib/mission_transfer.php';
 require_once __DIR__ . '/../lib/help_page.php';
 
+/** @var mysqli $connection Provided by bootstrap.php. */
 $user = portal_require_user($connection);
 
 $helpTabs = help_tabs_for_user($user);

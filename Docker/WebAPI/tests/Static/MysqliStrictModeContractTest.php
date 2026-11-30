@@ -57,7 +57,8 @@ final class MysqliStrictModeContractTest extends TestCase
     }
 
     /**
-     * Both configs analyse lib and portal, the second one tests as well. Neither
+     * Both configs analyse lib and portal, the second one tests and the files of the
+     * WebAPI root as well. Neither
      * scans: a scanned file is part of the cache key as a whole, so one change in
      * lib would throw the tests cache away. The extension is analysed by the config
      * that loads it, because only then does a change to it invalidate that cache.
@@ -68,7 +69,8 @@ final class MysqliStrictModeContractTest extends TestCase
         $tests = $this->read('phpstan-tests.neon.dist');
 
         self::assertSame(['lib', 'portal', 'tests/phpstan'], $this->listUnder('paths', $app));
-        self::assertSame(['lib', 'portal', 'tests'], $this->listUnder('paths', $tests));
+        // Every PHP file in the WebAPI root (the machine API) is analysed, derived and not listed (NF2).
+        self::assertSame(['lib', 'portal', 'tests', ...self::rootFiles()], $this->listUnder('paths', $tests));
         foreach ([$app, $tests] as $config) {
             self::assertDoesNotMatchRegularExpression('/^\s*scan(?:Directories|Files):/m', $config);
         }
@@ -84,21 +86,64 @@ final class MysqliStrictModeContractTest extends TestCase
         self::assertStringNotContainsString('path: tests/', $this->read('phpstan-baseline.neon'));
     }
 
+    /**
+     * The annotation that gives a root file its connection is true: mysql.php is
+     * loaded, and it takes the connection from the one owner.
+     */
+    public function testARootFileTakesItsConnectionFromTheOwner(): void
+    {
+        $sources = $this->productSources();
+        self::assertMatchesRegularExpression('/\$connection\s*=\s*db\(\);/', $sources['mysql.php']);
+        $users = [];
+        foreach (self::rootFiles() as $file) {
+            if ($file === 'mysql.php' || preg_match('/\$connection\b/', $sources[$file]) !== 1) {
+                continue;
+            }
+            $users[] = $file;
+            $load = strpos($sources[$file], "require_once __DIR__ . '/mysql.php';");
+            self::assertIsInt($load, $file . ' uses $connection without mysql.php');
+            self::assertLessThan(strpos($sources[$file], '$connection'), $load, $file);
+            self::assertDoesNotMatchRegularExpression('/\$connection\s*=[^=]/', $sources[$file], $file . ' replaces the connection');
+            self::assertSame(1, substr_count($this->read($file), '/** @var mysqli $connection Provided by mysql.php. */'), $file);
+        }
+        self::assertGreaterThan(5, count($users), 'zero-match');
+    }
+
+    /** @return list<string> */
+    private static function rootFiles(): array
+    {
+        $files = array_map('basename', glob(self::ROOT . '/*.php') ?: []);
+        sort($files);
+        self::assertContains('mysql.php', $files);
+        self::assertContains('mecm-api.php', $files);
+
+        return $files;
+    }
+
+    private static function withoutComments(string $file): string
+    {
+        $code = '';
+        foreach (token_get_all((string) file_get_contents($file)) as $token) {
+            $code .= is_array($token) ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true) ? ' ' : $token[1]) : $token;
+        }
+
+        return $code;
+    }
+
     /** @return array<string, string> path relative to the WebAPI root => source without comments */
     private function productSources(): array
     {
         $sources = [];
+        foreach (self::rootFiles() as $file) {
+            $sources[$file] = self::withoutComments(self::ROOT . '/' . $file);
+        }
         foreach (['lib', 'portal'] as $directory) {
             $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(self::ROOT . '/' . $directory, FilesystemIterator::SKIP_DOTS));
             foreach ($files as $file) {
                 if (!$file instanceof SplFileInfo || $file->getExtension() !== 'php') {
                     continue;
                 }
-                $code = '';
-                foreach (token_get_all((string) file_get_contents($file->getPathname())) as $token) {
-                    $code .= is_array($token) ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true) ? ' ' : $token[1]) : $token;
-                }
-                $sources[strtr(substr($file->getPathname(), strlen(self::ROOT) + 1), DIRECTORY_SEPARATOR, '/')] = $code;
+                $sources[strtr(substr($file->getPathname(), strlen(self::ROOT) + 1), DIRECTORY_SEPARATOR, '/')] = self::withoutComments($file->getPathname());
             }
         }
         self::assertArrayHasKey('lib/db.php', $sources);

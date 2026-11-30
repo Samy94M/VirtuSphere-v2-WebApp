@@ -1,9 +1,8 @@
 # PHPStan-Baseline-Ratchet (ADR-0015): Level 7 fuer lib und portal. tests laeuft
 # auf seinem eigenen Level ueber phpstan-tests.neon.dist; das Gate phpstan faehrt
-# beide Configs. Die Maschinen-API-Dateien im WebAPI-Root (mecm-*.php,
-# db_importMAC.php, function.php) bleiben draussen: eingefrorene Wire-Surface,
-# deren dynamisches mysqli nur Baseline-Ballast erzeugen wuerde. Neue Befunde in
-# analysierten Dateien: fixen statt re-baselinen; die Baseline wird nur kuerzer.
+# beide Configs. Die Machine-API-Dateien im WebAPI-Root laufen dort auf Level 5 mit
+# (NF2). Neue Befunde in analysierten Dateien: fixen statt re-baselinen; die
+# Baseline wird nur kuerzer.
 includes:
     - phpstan-baseline.neon
     # Rueckgabetypen von mysqli unter MYSQLI_REPORT_STRICT (lib/db.php).

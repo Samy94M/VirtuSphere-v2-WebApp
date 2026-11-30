@@ -41,27 +41,3 @@ parameters:
 			identifier: nullCoalesce.offset
 			count: 1
 			path: lib/repo/deploy_job_queue.php
-
-		-
-			message: '#^Variable \$connection might not be defined\.$#'
-			identifier: variable.undefined
-			count: 6
-			path: portal/account.php
-
-		-
-			message: '#^Variable \$connection might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: portal/help.php
-
-		-
-			message: '#^Variable \$connection might not be defined\.$#'
-			identifier: variable.undefined
-			count: 2
-			path: portal/logout.php
-
-		-
-			message: '#^Variable \$connection might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: portal/session_ping.php

@@ -826,13 +826,13 @@ Describe 'PHPStan result cache (C1)' {
         $missing = @{ ExitCode = 127; Output = @('docker nicht gefunden'); StartFailed = $true }
         $both = Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $green; State = 'a' }, @{ Config = $configs[1]; Result = $green; State = 'b' })
         $both.Result.ExitCode | Should -Be 0
-        $both.Detail | Should -Be 'lib/portal gruen, a; tests gruen, b'
+        $both.Detail | Should -Be 'lib/portal gruen, a; tests/Machine-API gruen, b'
         $first = Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $red; State = 'a' }, @{ Config = $configs[1]; Result = $green; State = 'b' })
         $first.Result.ExitCode | Should -Be 1
-        $first.Detail | Should -Be 'lib/portal rot, a; tests gruen, b'
+        $first.Detail | Should -Be 'lib/portal rot, a; tests/Machine-API gruen, b'
         $second = Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $green; State = 'a' }, @{ Config = $configs[1]; Result = $red; State = 'b' })
         $second.Result.ExitCode | Should -Be 1
-        $second.Detail | Should -Be 'lib/portal gruen, a; tests rot, b'
+        $second.Detail | Should -Be 'lib/portal gruen, a; tests/Machine-API rot, b'
         $second.Result.Output | Should -Contain 'Found 1 error'
         (Merge-PhpStanRuns @(@{ Config = $configs[0]; Result = $green; State = 'a' }, @{ Config = $configs[1]; Result = $missing; State = 'b' })).Result.StartFailed | Should -BeTrue
     }

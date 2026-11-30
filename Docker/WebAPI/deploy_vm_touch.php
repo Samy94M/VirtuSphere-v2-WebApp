@@ -8,6 +8,7 @@ require_once __DIR__ . '/mysql.php';
 require_once __DIR__ . '/lib/machine_api.php';
 require_once __DIR__ . '/lib/repo/deploy_job_vm_states.php';
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 $clientIp = machine_api_client_ip();

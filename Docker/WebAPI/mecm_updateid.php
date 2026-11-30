@@ -18,6 +18,7 @@ require_once __DIR__ . '/lib/repo/vms.php';
 // mecm_id is VARCHAR(255) (struktur.sql): a longer ResourceID cannot be stored (MA-03).
 const VIRTUSPHERE_MECM_RESOURCE_ID_MAX_CHARS = 255;
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 $clientIp = machine_api_client_ip();

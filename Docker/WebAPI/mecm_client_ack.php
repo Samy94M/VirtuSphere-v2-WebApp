@@ -15,6 +15,7 @@ require_once __DIR__ . '/lib/machine_api.php';
 require_once __DIR__ . '/lib/repo/status_events.php';
 require_once __DIR__ . '/lib/mecm_rollout_fence.php';
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

@@ -15,6 +15,7 @@ require_once __DIR__ . '/lib/status.php';
 require_once __DIR__ . '/lib/repo/mecm_provenance.php';
 require_once __DIR__ . '/lib/vm_disk_layout.php';
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 function machine_vm_packages(mysqli $db, int $vmId): array

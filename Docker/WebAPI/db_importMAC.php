@@ -13,6 +13,7 @@ require_once __DIR__ . '/lib/deploy_constants.php';
 require_once __DIR__ . '/lib/mac_import.php';
 require_once __DIR__ . '/lib/mac_import_binding.php';
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 class MacImportConflictException extends RuntimeException
@@ -207,7 +208,7 @@ try {
     if ($existingResult !== '') {
         $decodedExisting = mac_import_decode_result($existingResult);
         if ($decodedExisting === null
-            || (int) ($decodedExisting['version'] ?? 0) !== VIRTUSPHERE_MAC_IMPORT_RESULT_VERSION
+            || $decodedExisting['version'] !== VIRTUSPHERE_MAC_IMPORT_RESULT_VERSION
             || !hash_equals((string) $decodedExisting['callback_fingerprint'], $callbackFingerprint)) {
             throw new MacImportConflictException('callback_result_conflict');
         }

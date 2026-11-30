@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/bootstrap.php';
 
+/** @var mysqli $connection Provided by bootstrap.php. */
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(400);
     exit(__t('portal.invalid_request'));

@@ -15,6 +15,7 @@ require_once __DIR__ . '/lib/repo/log.php';
 require_once __DIR__ . '/lib/repo/catalog.php';
 require_once __DIR__ . '/lib/repo/package_sync.php';
 
+/** @var mysqli $connection Provided by mysql.php. */
 header('Content-Type: application/json; charset=utf-8');
 
 // E3 hardening: catalog entries missing from a payload are RETIRED instead of
