@@ -1,0 +1,9 @@
+
+In AuditCommand.php line 120:
+                                                                               
+  Valid composer.json and composer.lock files are required to run this comman  
+  d with --locked                                                              
+                                                                               
+
+audit [--no-dev] [-f|--format FORMAT] [--locked] [--abandoned ABANDONED] [--ignore-severity IGNORE-SEVERITY] [--ignore-unreachable]
+

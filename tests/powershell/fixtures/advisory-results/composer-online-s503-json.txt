@@ -1,0 +1,10 @@
+Warning: Accessing 127.0.0.1 over http which is an insecure protocol.
+
+In CurlDownloader.php line 686:
+                                                                               
+  The "http://127.0.0.1:8091/packages.json" file could not be downloaded (HTT  
+  P/1.1 503 Service Unavailable)                                               
+                                                                               
+
+audit [--no-dev] [-f|--format FORMAT] [--locked] [--abandoned ABANDONED] [--ignore-severity IGNORE-SEVERITY] [--ignore-unreachable]
+

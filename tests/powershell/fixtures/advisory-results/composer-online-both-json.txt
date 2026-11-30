@@ -1,0 +1,11 @@
+The following exception probably indicates you have misconfigured DNS resolver(s)
+If you intend to run Composer without connecting to the internet, run the command again prefixed with COMPOSER_DISABLE_NETWORK=1 to make Composer run in offline mode.
+
+In CurlDownloader.php line 407:
+                                                                               
+  curl error 6 while downloading https://repo.invalid/packages.json: Could no  
+  t resolve host: repo.invalid                                                 
+                                                                               
+
+audit [--no-dev] [-f|--format FORMAT] [--locked] [--abandoned ABANDONED] [--ignore-severity IGNORE-SEVERITY] [--ignore-unreachable]
+

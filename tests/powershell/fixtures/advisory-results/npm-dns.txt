@@ -1,0 +1,9 @@
+{
+  "message": "request to https://registry.invalid/-/npm/v1/security/advisories/bulk failed, reason: getaddrinfo ENOTFOUND registry.invalid",
+  "error": {
+    "summary": "",
+    "detail": ""
+  }
+}
+npm warn audit request to https://registry.invalid/-/npm/v1/security/advisories/bulk failed, reason: getaddrinfo ENOTFOUND registry.invalid
+npm error audit endpoint returned an error

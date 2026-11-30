@@ -152,6 +152,8 @@ function Register-ReleaseCheckGates {
             $safe = ($img -replace '[^A-Za-z0-9._-]', '_')
             $r = Invoke-Trivy @('image', '--format', 'spdx-json',
                 '--output', ('/out/sbom-' + $safe + '.spdx.json'), $img)
+            # 125 meldet docker selbst, etwa wenn es das Tool-Image nicht laden kann.
+            if ($r.ExitCode -eq 125) { return New-InfraResult ('trivy fuer ' + $img + ' nicht ausfuehrbar (docker, exit 125)') $r.Output }
             if ($r.ExitCode -ne 0) { return New-FailResult ('SBOM-Erzeugung fuer ' + $img + ' fehlgeschlagen (exit ' + $r.ExitCode + ')') $r.Output }
             $written += ('sbom-' + $safe + '.spdx.json')
         }
@@ -171,7 +173,9 @@ function Register-ReleaseCheckGates {
         }
         if ($found.Images.Count -eq 0) { return New-InfraResult 'keine Runtime-Images gefunden (Zero-Match)' }
         $bad = @()
+        $unscanned = @()
         $reportLines = @()
+        $infraLines = @()
         foreach ($img in $found.Images) {
             $safe = ($img -replace '[^A-Za-z0-9._-]', '_')
             # Zwei Sichten (dokumentierte Politik, .trivyignore.yaml): der volle
@@ -182,20 +186,28 @@ function Register-ReleaseCheckGates {
                 '--ignorefile', '/repo/.trivyignore.yaml',
                 '--output', ('/out/cve-' + $safe + '.txt'), $img)
             if ($full.ExitCode -ne 0) {
-                return New-InfraResult ('trivy-Bericht fuer ' + $img + ' nicht erzeugbar (exit ' + $full.ExitCode + ')') $full.Output
+                $unscanned += ('{0} (Bericht, exit {1})' -f $img, $full.ExitCode)
+                $infraLines += @($full.Output | Select-Object -Last 25)
+                continue
             }
             $r = Invoke-Trivy @('image', '--quiet', '--scanners', 'vuln', '--severity', 'CRITICAL,HIGH',
-                '--ignore-unfixed', '--ignorefile', '/repo/.trivyignore.yaml', '--exit-code', '1', $img)
-            if ($r.ExitCode -eq 1) {
+                '--ignore-unfixed', '--ignorefile', '/repo/.trivyignore.yaml', '--exit-code', [string](Get-TrivyFindingExitCode), $img)
+            if ($r.ExitCode -eq (Get-TrivyFindingExitCode)) {
                 $bad += $img
                 $reportLines += ('--- ' + $img + ' (voller Bericht: cve-' + $safe + '.txt) ---')
                 $reportLines += @($r.Output | Select-Object -Last 25)
             } elseif ($r.ExitCode -ne 0) {
-                return New-InfraResult ('trivy-Scan fuer ' + $img + ' nicht ausfuehrbar (exit ' + $r.ExitCode + ')') $r.Output
+                $unscanned += ('{0} (Scan, exit {1})' -f $img, $r.ExitCode)
+                $infraLines += @($r.Output | Select-Object -Last 25)
             }
         }
+        # Ein Fund bleibt rot, auch wenn ein anderes Image nicht pruefbar war.
         if ($bad.Count -gt 0) {
-            return New-FailResult ('fixbare Critical/High-CVEs offen in: ' + ($bad -join ', ') + ' (Berichte unter ' + $artifactDir + '; Ausnahmen nur befristet via .trivyignore.yaml)') $reportLines
+            $rest = if ($unscanned.Count -gt 0) { '; nicht geprueft: ' + ($unscanned -join ', ') } else { '' }
+            return New-FailResult ('fixbare Critical/High-CVEs offen in: ' + ($bad -join ', ') + $rest + ' (Berichte unter ' + $artifactDir + '; Ausnahmen nur befristet via .trivyignore.yaml)') ($reportLines + $infraLines)
+        }
+        if ($unscanned.Count -gt 0) {
+            return New-InfraResult ('trivy ohne Ergebnis fuer: ' + ($unscanned -join ', ') + ' (Netz, CVE-Datenbank oder Docker)') $infraLines
         }
         New-PassResult ('{0} Image(s) ohne fixbare Critical/High-CVEs (volle Berichte unter {1})' -f $found.Images.Count, $artifactDir)
     }
@@ -222,11 +234,12 @@ function Register-ReleaseCheckGates {
         if (-not (Test-Path (Join-Path $e2eDir 'package-lock.json'))) {
             return New-InfraResult 'tests/e2e/package-lock.json fehlt (Zero-Match)'
         }
-        $r = Invoke-Tool 'npm' @('--prefix', $e2eDir, 'audit', '--audit-level=high', '--json')
+        # --offline=false: eine npm-Konfiguration offline=true fragt die Registry
+        # nicht und endet gruen (gemessen).
+        $r = Invoke-Tool 'npm' @('--prefix', $e2eDir, 'audit', '--audit-level=high', '--json', '--offline=false')
         $reportPath = Join-Path $artifactDir 'npm-audit.json'
         [System.IO.File]::WriteAllLines($reportPath, [string[]]@($r.Output))
-        if ($r.ExitCode -eq 0) { return New-PassResult ('keine high/critical-Advisories; Bericht: ' + $reportPath) }
-        New-FailResult ('npm audit meldet Advisories ab high (Bericht: ' + $reportPath + ')') @($r.Output | Select-Object -First 40)
+        Get-NpmAuditOutcome $r $reportPath
     }
 
     Add-Gate -Name 'dependency-osv' -Lanes @('Release') -Kind 'native' -Network $true -Advisory $true -Body {

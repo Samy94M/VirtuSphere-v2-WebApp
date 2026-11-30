@@ -1,0 +1,9 @@
+{
+    "advisories": [],
+    "unreachable-repositories": [
+        "curl error 6 while downloading https://repo.packagist.org/packages.json: Could not resolve host: repo.packagist.org",
+        "curl error 6 while downloading https://repo.packagist.org/packages.json: Could not resolve host: repo.packagist.org"
+    ],
+    "abandoned": [],
+    "filter": []
+}

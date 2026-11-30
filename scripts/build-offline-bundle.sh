@@ -304,6 +304,7 @@ fi
 # --- 4) SBOM + CVE-Bericht je gespeichertem Image ------------------------------
 echo "==> SBOM und CVE-Scan (trivy)"
 CVE_FAILED=0
+CVE_UNSCANNED=0
 while IFS="$(printf '\t')" read -r ref _tag _id _digest _file; do
     safe=$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '_')
     dkr run --rm \
@@ -319,19 +320,34 @@ while IFS="$(printf '\t')" read -r ref _tag _id _digest _file; do
         -v "$ROOT_M/.trivyignore.yaml:/repo/.trivyignore.yaml:ro" \
         "$TRIVY_REF" image --quiet --scanners vuln --severity CRITICAL,HIGH \
         --ignorefile /repo/.trivyignore.yaml "$ref" > "$STAGE/reports/cve-$safe.txt"
-    if ! dkr run --rm \
+    # Eigener Exitcode fuer Funde (wie das image-cve-Gate): trivy endet auch bei
+    # Netz- und Datenbankfehlern mit 1, das ist kein Fund.
+    cve_rc=0
+    dkr run --rm \
         -v //var/run/docker.sock:/var/run/docker.sock \
         -v virtusphere-trivy-cache://root/.cache \
         -v "$ROOT_M/.trivyignore.yaml:/repo/.trivyignore.yaml:ro" \
         "$TRIVY_REF" image --quiet --scanners vuln --severity CRITICAL,HIGH \
-        --ignore-unfixed --ignorefile /repo/.trivyignore.yaml --exit-code 1 "$ref" >/dev/null; then
-        echo "offline-bundle: fixbare Critical/High-CVEs in $ref (reports/cve-$safe.txt)"
-        CVE_FAILED=1
-    fi
+        --ignore-unfixed --ignorefile /repo/.trivyignore.yaml --exit-code 10 "$ref" >/dev/null || cve_rc=$?
+    case "$cve_rc" in
+        0) ;;
+        10)
+            echo "offline-bundle: fixbare Critical/High-CVEs in $ref (reports/cve-$safe.txt)"
+            CVE_FAILED=1
+            ;;
+        *)
+            echo "offline-bundle: [bundle.cve-scan] trivy ohne Ergebnis fuer $ref (exit $cve_rc)"
+            CVE_UNSCANNED=1
+            ;;
+    esac
 done < "$STAGE/.all-images"
 if [ "$CVE_FAILED" -ne 0 ]; then
     echo "offline-bundle: ABBRUCH: ein Release-Artefakt mit fixbaren Critical/High-CVEs entsteht nicht (Ausnahmen nur befristet via .trivyignore.yaml)."
     exit 1
+fi
+if [ "$CVE_UNSCANNED" -ne 0 ]; then
+    echo "offline-bundle: ABBRUCH: CVE-Pruefung unvollstaendig (Netz, CVE-Datenbank oder Docker)."
+    exit 2
 fi
 
 # --- 5) Quellcode-Snapshot ------------------------------------------------------

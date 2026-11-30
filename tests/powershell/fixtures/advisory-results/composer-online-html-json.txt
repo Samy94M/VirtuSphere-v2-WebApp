@@ -1,0 +1,9 @@
+Warning: Accessing 127.0.0.1 over http which is an insecure protocol.
+
+In Response.php line 98:
+                                                                     
+  "http://127.0.0.1:8092/packages.json" does not contain valid JSON  
+                                                                     
+
+audit [--no-dev] [-f|--format FORMAT] [--locked] [--abandoned ABANDONED] [--ignore-severity IGNORE-SEVERITY] [--ignore-unreachable]
+

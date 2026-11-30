@@ -168,9 +168,18 @@ function Register-FastCheckGates {
     }
 
     Add-Gate -Name 'composer-audit' -Lanes $allLanes -Kind 'container' -Network $true -Advisory $true -Body {
-        $r = Invoke-AppComposer @('audit', '--locked')
+        # Das Urteil kommt aus dem JSON-Bericht, nie aus dem Exitcode allein
+        # (Get-ComposerAuditOutcome, advisory-results.ps1).
+        $auditArguments = @('audit', '--locked', '--format=json')
+        $r = Invoke-AppComposer $auditArguments -Utf8
         if ($null -eq $r) { return New-InfraResult ('weder Container {0} noch Image {1} verfuegbar' -f $phpContainer, $toolImages.php) }
-        Format-ToolResult $r 'keine bekannten Advisories' 'composer audit meldet Advisories'
+        # Faellt eine Quelle aus, bricht Composer ab, bevor es Funde der uebrigen
+        # zeigt. Der zweite Lauf ueberspringt sie und kann nur aus
+        # infrastructure_error ein fail machen, nie ein pass: allein waere er
+        # ohne Netz gruen (gemessen, Exit 0).
+        $partial = $null
+        if (Test-ComposerTransportFailure $r) { $partial = Invoke-AppComposer ($auditArguments + @('--ignore-unreachable')) -Utf8 }
+        Get-ComposerAuditOutcome $r $partial
     }
 
     Add-Gate -Name 'lang-parity' -Lanes $allLanes -Kind 'native' -Body {

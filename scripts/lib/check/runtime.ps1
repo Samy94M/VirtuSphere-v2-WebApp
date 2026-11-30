@@ -928,7 +928,7 @@ function Invoke-CheckPhp {
 # phpstan; -Command setzt einen Befehl vor composer (flock). Ohne beide bleibt
 # alles wie bisher (composer-validate, composer-audit).
 function Invoke-AppComposer {
-    param([string[]]$Arguments, [string[]]$Mounts = $null, [string[]]$Command = @('composer'))
+    param([string[]]$Arguments, [string[]]$Mounts = $null, [string[]]$Command = @('composer'), [switch]$Utf8)
     if (Test-DockerImage $toolImages.php) {
         if ($null -eq $Mounts) {
             $qaAppEnvFile = Get-QaAppEnvFile
@@ -944,7 +944,7 @@ function Invoke-AppComposer {
             # 2026-07-16). Env-Config statt --global, das Image bleibt sauber.
             '-e', 'GIT_CONFIG_COUNT=1',
             '-e', 'GIT_CONFIG_KEY_0=safe.directory', '-e', 'GIT_CONFIG_VALUE_0=*',
-            $toolImages.php) + $Command + $Arguments)
+            $toolImages.php) + $Command + $Arguments) -Utf8:$Utf8
     }
     return $null
 }

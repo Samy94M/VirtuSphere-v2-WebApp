@@ -1,0 +1,30 @@
+{
+  "message": "503 Service Unavailable - POST http://127.0.0.1:8095/-/npm/v1/security/advisories/bulk",
+  "method": "POST",
+  "uri": "http://127.0.0.1:8095/-/npm/v1/security/advisories/bulk",
+  "headers": {
+    "date": [
+      "Mon, 30 Nov 2026 10:43:55 GMT"
+    ],
+    "connection": [
+      "keep-alive"
+    ],
+    "keep-alive": [
+      "timeout=5"
+    ],
+    "content-length": [
+      "4"
+    ],
+    "x-fetch-attempts": [
+      "1"
+    ]
+  },
+  "statusCode": 503,
+  "body": "busy",
+  "error": {
+    "summary": "",
+    "detail": ""
+  }
+}
+npm warn audit 503 Service Unavailable - POST http://127.0.0.1:8095/-/npm/v1/security/advisories/bulk
+npm error audit endpoint returned an error

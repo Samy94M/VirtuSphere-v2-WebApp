@@ -1,0 +1,9 @@
+{
+  "message": "invalid json response body at http://127.0.0.1:8096/-/npm/v1/security/advisories/bulk reason: Unexpected token '<', \"<html>Anme\"... is not valid JSON",
+  "error": {
+    "summary": "",
+    "detail": ""
+  }
+}
+npm warn audit invalid json response body at http://127.0.0.1:8096/-/npm/v1/security/advisories/bulk reason: Unexpected token '<', "<html>Anme"... is not valid JSON
+npm error audit endpoint returned an error

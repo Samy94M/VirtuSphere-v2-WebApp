@@ -1,0 +1,5 @@
+2026-11-30T10:44:38Z	FATAL	Fatal error	run error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from mirror.example.test/aquasec/trivy-db:2: OCI repository error: 1 error occurred:
+	* Get "https://mirror.example.test/v2/": dial tcp: lookup mirror.example.test : connect: network is unreachable
+
+
+
