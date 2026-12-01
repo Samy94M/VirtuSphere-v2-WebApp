@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__, 2) . '/lib/constants.php';
-require_once dirname(__DIR__, 2) . '/lib/i18n.php';
+require_once dirname(__DIR__, 2) . '/lib/lang.php';
 require_once dirname(__DIR__, 2) . '/lib/auth_rate_limit.php';
 require_once dirname(__DIR__, 2) . '/lib/directory_constants.php';
 
