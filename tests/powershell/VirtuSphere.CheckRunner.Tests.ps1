@@ -53,7 +53,9 @@ Describe 'check.ps1 golden surface' {
     }
 
     It 'refuses -NoNetwork in the Release lane with exit 3, whatever else is selected (AU9, W-04)' {
-        foreach ($arguments in @(@('-Lane', 'Release'), @('-Lane', 'release', '-Advisory'), @('-Lane', 'Release', '-Gate', 'npm-audit'), @('-Lane', 'Release', '-List'))) {
+        # Every call stays cheap when the refusal is missing: a bare Release lane
+        # would start all its gates from inside this test.
+        foreach ($arguments in @(@('-Lane', 'Release', '-List'), @('-Lane', 'release', '-Advisory', '-List'), @('-Lane', 'Release', '-Gate', 'npm-audit'))) {
             $result = Invoke-CheckRunnerCase ($arguments + @('-NoNetwork'))
             $result.ExitCode | Should -Be 3
             ($result.Output -join "`n") | Should -Be $script:Golden.invalidReleaseNoNetwork

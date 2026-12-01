@@ -349,10 +349,12 @@ function New-PhpUnitFixture {
 }
 
 function Invoke-PhpUnitGate {
-    param([string]$TestSource = '')
+    param([string]$TestSource = '', [switch]$EmptySuiteAllowed)
     if (-not $phpImageAvailable) { return $null }
     if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'Docker/WebAPI/vendor/bin/phpunit'))) { return $null }
-    return Invoke-RunnerGate (New-PhpUnitFixture $TestSource) 'phpunit-unit'
+    $fx = New-PhpUnitFixture $TestSource
+    if ($EmptySuiteAllowed) { Edit-Fixture $fx 'Docker/WebAPI/phpunit.xml.dist' 'failOnWarning="true"' 'failOnWarning="true" failOnEmptyTestSuite="false"' }
+    return Invoke-RunnerGate $fx 'phpunit-unit'
 }
 
 # --- Bewertung ------------------------------------------------------------------
@@ -886,6 +888,11 @@ $cases = @(
     } }
     @{ Name = 'phpunit-unit.zero-tests'; Body = {
         Assert-Guard (Invoke-PhpUnitGate) @(1) 'fail phpunit-unit '
+    } }
+    # PHPUnit macht mit --testsuite auch ohne den Schalter null Tests rot, es sei
+    # denn, die Konfiguration erlaubt sie. Nur hier haelt der Schalter allein.
+    @{ Name = 'phpunit-unit.zero-tests-allowed-by-config'; Body = {
+        Assert-Guard (Invoke-PhpUnitGate -EmptySuiteAllowed) @(1) 'fail phpunit-unit .*0 Tests im Bericht'
     } }
 
     @{ Name = 'lang-audit.green'; Body = {

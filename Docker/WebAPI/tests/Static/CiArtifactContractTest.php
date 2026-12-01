@@ -87,8 +87,8 @@ final class CiArtifactContractTest extends TestCase
             }
         }
         self::assertSame([
-            'group' => "ci-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || 'latest' }}",
-            'cancel-in-progress' => "${{ github.event_name != 'push' }}",
+            'group' => "ci-\${{ github.ref }}-\${{ github.event_name }}-\${{ github.event_name == 'push' && github.sha || 'latest' }}",
+            'cancel-in-progress' => "\${{ github.event_name != 'push' }}",
         ], $settings);
         self::assertSame(1, substr_count($this->workflow, 'concurrency:'));
     }
@@ -101,7 +101,7 @@ final class CiArtifactContractTest extends TestCase
             self::assertStringContainsString(
                 "\n      - name: " . $lane . "-Lane (kanonischer Runner)\n        shell: pwsh\n        env:\n"
                 . "          # name-denylist prueft bei Push diese Spanne (AU9); dieselben Werte\n          # wie in lane-selection.\n"
-                . "          CI_EVENT_NAME: ${{ github.event_name }}\n          CI_BEFORE: ${{ github.event.before }}\n          CI_AFTER: ${{ github.sha }}\n"
+                . "          CI_EVENT_NAME: \${{ github.event_name }}\n          CI_BEFORE: \${{ github.event.before }}\n          CI_AFTER: \${{ github.sha }}\n"
                 . "        run: ./scripts/check.ps1 -Lane " . $lane . ' -Json ',
                 $this->job($job),
                 $job
