@@ -338,6 +338,25 @@ final class HelpAccuracyContractTest extends TestCase
         }
     }
 
+    /** Cut on the user's decision: no catalog key and no partial brings a removed block back. */
+    public function testRemovedBlocksStayRemoved(): void
+    {
+        foreach ([
+            'overview' => ['unsaved_p2', 'unsaved_p3'],
+            'missions' => ['work_context_p2', 'work_context_p3'],
+            'stack' => ['stack_q14', 'stack_a14_p1', 'stack_a14_p2', 'glossary_async_job', 'glossary_start_intent', 'glossary_best_effort', 'glossary_name_semantics'],
+        ] as $module => $keys) {
+            $partial = (string) file_get_contents(self::ROOT . '/lib/help/' . $module . '.php');
+            foreach ($keys as $key) {
+                self::assertStringNotContainsString('help_' . $module . '.' . $key . "'", $partial);
+                foreach (Lang::LOCALES as $locale) {
+                    $catalog = require self::ROOT . '/lang/' . $locale . '/help_' . $module . '.php';
+                    self::assertArrayNotHasKey($key, $catalog, $locale);
+                }
+            }
+        }
+    }
+
     public function testEveryRunResultCategoryIsExplained(): void
     {
         $partial = (string) file_get_contents(self::ROOT . '/lib/help/system_status.php');

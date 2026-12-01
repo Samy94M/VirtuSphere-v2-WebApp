@@ -5,9 +5,6 @@ declare(strict_types=1);
 return [
     'stack_heading' => 'Der ganze Stack in Fragen und Antworten',
     'stack_p1' => 'Wie MECM, Datenbank, Portal, PowerShell, Ansible, ESXi und die Machine-API zusammenspielen: von der Weboberfläche bis zur fertigen Windows-VM. Zum Aufklappen auf eine Frage klicken.',
-    'stack_q14' => 'Wie helfen Formulare bei Hinweisen und Eingabefehlern?',
-    'stack_a14_p1' => 'Ein Hinweis gehört technisch zu genau dem Feld oder der Feldgruppe, die er erklärt. Ein Bildschirmleser gibt ihn deshalb zusammen mit dem Namen des Bedienelements aus. Hinweise, die nur in einem bestimmten Bereitstellungsmodus gelten, werden auch nur in diesem Zustand Teil der Beschreibung.',
-    'stack_a14_p2' => 'Nach einem fehlgeschlagenen Speichern bleibt die Meldung direkt am betroffenen Feld. Das Feld wird als ungültig gemeldet und verweist zusätzlich auf seinen Fehlertext, sodass Farbe nie die einzige Kennzeichnung ist.',
     'stack_q1' => 'Aus welchen Teilen besteht das System?',
     'stack_a1_p1' => 'VirtuSphere ist kein einzelnes Programm, sondern ein Zusammenspiel mehrerer Bausteine. Jeder hat eine klar abgegrenzte Aufgabe, und keiner kennt die Interna der anderen; ausgetauscht wird nur über wenige, feste Schnittstellen:',
     'stack_a1_li1' => 'Das Portal: diese Weboberfläche, eine PHP-Anwendung. Hier wird geplant, beobachtet und verwaltet; schwere, lang laufende Arbeit führt es bewusst nicht selbst aus.',
@@ -136,9 +133,5 @@ return [
     'glossary_heading' => 'Begriffe aus dem Innenleben',
     'glossary_intro' => 'Diese Begriffe beschreiben, wie Portal, Dienste und Clients intern zusammenarbeiten. Die Erklärungen der übrigen Reiter kommen ohne sie aus.',
     'glossary_moid' => 'MOID: die interne Verweisnummer eines ESXi-Objekts (Managed Object ID). Sie kann sich beim erneuten Registrieren des Hosts ändern und entscheidet deshalb allein nichts.',
-    'glossary_async_job' => 'Async-Auftrag: ein Vorgang, den ESXi im Hintergrund ausführt. Der Auftrag merkt sich dessen Job-ID und fragt das Ergebnis später ab; bis dahin bleibt der Ausgang offen.',
-    'glossary_start_intent' => 'Startabsicht: der vor einem Aufruf an ESXi gespeicherte Vermerk, dass dieser Schritt beginnen soll. Ohne Vermerk gilt der Schritt als nicht begonnen; mit ihm bleibt der Ausgang offen, bis ein Ergebnis feststeht.',
     'glossary_client_ready_ack' => 'Client-Ready-ACK: die Rückmeldung des Windows-Clients, dass seine Geräteinfos vollständig geschrieben sind. Das Portal akzeptiert sie nur für die Revision, zu der sie gehört.',
-    'glossary_best_effort' => 'Best-effort-Telemetrie: Phasenmeldungen des Clients, die ankommen können, aber nicht müssen. Eine fehlende Meldung ist deshalb nur ein Hinweis, kein Beleg.',
-    'glossary_name_semantics' => 'Namenssemantik v2: die aktuelle Regel, nach der das Inventar Namen vergleicht. Nur Belege dieser Regel gelten als aktuell; ältere zeigt der Systemstatus nur als Diagnose.',
 ];

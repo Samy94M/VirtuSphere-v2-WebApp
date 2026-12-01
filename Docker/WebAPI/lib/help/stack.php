@@ -107,11 +107,7 @@ require_once __DIR__ . '/../copy_control.php';
             <p><?php echo h(__t('help_stack.glossary_intro')); ?></p>
             <ul>
                 <li><?php echo h(__t('help_stack.glossary_moid')); ?></li>
-                <li><?php echo h(__t('help_stack.glossary_async_job')); ?></li>
-                <li><?php echo h(__t('help_stack.glossary_start_intent')); ?></li>
                 <li><?php echo h(__t('help_stack.glossary_client_ready_ack')); ?></li>
-                <li><?php echo h(__t('help_stack.glossary_best_effort')); ?></li>
-                <li><?php echo h(__t('help_stack.glossary_name_semantics')); ?></li>
             </ul>
         </section>
     </div>

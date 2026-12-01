@@ -5,9 +5,6 @@ declare(strict_types=1);
 return [
     'stack_heading' => 'The whole stack in questions and answers',
     'stack_p1' => 'How MECM, database, portal, PowerShell, Ansible, ESXi and the machine API work together: from the web interface to the finished Windows VM. Click a question to expand it.',
-    'stack_q14' => 'How do forms present hints and input errors?',
-    'stack_a14_p1' => 'A hint is technically associated with exactly the field or field group it explains. A screen reader therefore announces it together with the control name. Hints that only apply to a particular deploy mode become part of the description only in that state.',
-    'stack_a14_p2' => 'After an unsuccessful save, the message stays next to the affected field. The field is announced as invalid and also references its error text, so color is never the only indicator.',
     'stack_q1' => 'What are the parts of the system?',
     'stack_a1_p1' => 'VirtuSphere is not a single program but an interplay of several building blocks. Each one has a clearly bounded job, and none knows the internals of the others; they only exchange data over a few fixed interfaces:',
     'stack_a1_li1' => 'The portal: this web interface, a PHP application. Planning, monitoring and administration happen here; heavy, long-running work is deliberately not executed by it.',
@@ -136,9 +133,5 @@ return [
     'glossary_heading' => 'Internal terms',
     'glossary_intro' => 'These terms describe how the portal, its services and the clients work together internally. The explanations on the other tabs do without them.',
     'glossary_moid' => 'MOID: the internal reference number of an ESXi object (managed object ID). It can change when the host is registered again and therefore decides nothing on its own.',
-    'glossary_async_job' => 'Async job: an operation that ESXi runs in the background. The job stores its job ID and polls for the result later; until then the outcome stays open.',
-    'glossary_start_intent' => 'Start intent: the note stored before a call to ESXi that this step is about to begin. Without the note the step counts as not started; with it the outcome stays open until a result is known.',
     'glossary_client_ready_ack' => 'Client-ready ACK: the reply from the Windows client that its device information has been written completely. The portal accepts it only for the revision it belongs to.',
-    'glossary_best_effort' => 'Best-effort telemetry: phase reports from the client that may arrive but need not. A missing report is therefore only a hint, not proof.',
-    'glossary_name_semantics' => 'Name semantics v2: the current rule by which the inventory compares names. Only findings under this rule count as current; older ones appear in System status as diagnostics only.',
 ];

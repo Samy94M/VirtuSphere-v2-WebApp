@@ -168,7 +168,7 @@ return [
     'create_progress_p7_hw' => 'from ESXi :release version :vmx',
     'create_progress_p7_guest' => ':guest from ESXi :release',
     'action_outcomes_heading' => 'What an action message proves',
-    'action_outcomes_p1' => '"Queued" or "scheduled" proves only that VirtuSphere stored a job. It does not say that the deploy service has claimed it, run a playbook, or changed a target system. The linked job log comes next: it shows the affected VMs, the time and the substantiated partial steps.',
-    'action_outcomes_p2' => 'A requested cancellation waits for the next safe step boundary while a step is running. Even a confirmed cancellation does not roll back changes that already occurred on ESXi. A retry is a new job; the old job and its log remain as their own evidence.',
-    'action_outcomes_p3' => 'For bulk actions, the message names processed and selected VMs and closed reasons for any skips. A single skipped VM makes the outcome a warning. Deleting a VM row deletes nothing on the hypervisor. The "Reset MECM ID" action prepares the next rollout but does not delete an old MECM device or confirm a device-sync.',
+    'action_outcomes_p1' => '"Queued" or "scheduled" proves only that VirtuSphere stored a job, not that it started or changed anything. The linked job log shows the progress.',
+    'action_outcomes_p2' => 'Even a confirmed cancellation does not roll back changes on ESXi. A retry is a new job; the old one and its log are kept.',
+    'action_outcomes_p3' => 'For bulk actions the message names the reasons for skipped VMs; a single one makes the outcome a warning. Deleting a VM row deletes nothing on the hypervisor, "Reset MECM ID" does not delete an old MECM device.',
 ];

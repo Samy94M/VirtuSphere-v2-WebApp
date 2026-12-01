@@ -168,7 +168,7 @@ return [
     'create_progress_p7_hw' => 'ab ESXi :release Version :vmx',
     'create_progress_p7_guest' => ':guest ab ESXi :release',
     'action_outcomes_heading' => 'Was eine Aktionsmeldung belegt',
-    'action_outcomes_p1' => '„Eingereiht“ oder „eingeplant“ belegt nur, dass VirtuSphere einen Auftrag gespeichert hat. Es sagt nicht, dass der Bereitstellungsdienst ihn bereits übernommen, ein Playbook ausgeführt oder ein Zielsystem geändert hat. Das verlinkte Auftragsprotokoll zeigt als Nächstes die betroffenen VMs, die Zeit und die belegten Teilschritte.',
-    'action_outcomes_p2' => 'Ein angeforderter Abbruch wartet bei einem laufenden Schritt auf die nächste sichere Schrittgrenze. Auch ein bestätigter Abbruch rollt Änderungen, die vorher bereits auf ESXi eingetreten sind, nicht zurück. Eine Wiederholung ist ein neuer Auftrag; der alte Auftrag und sein Protokoll bleiben als eigener Beleg erhalten.',
-    'action_outcomes_p3' => 'Bei Sammelaktionen nennt die Meldung bearbeitete und ausgewählte VMs sowie geschlossene Gründe für Überspringen. Schon eine übersprungene VM macht das Ergebnis zu einer Warnung. Das Löschen einer VM-Zeile löscht nichts auf dem Hypervisor. Die Aktion „MECM-ID zurücksetzen“ bereitet den nächsten Rollout vor, löscht aber kein altes MECM-Gerät und bestätigt noch keinen Device-Sync.',
+    'action_outcomes_p1' => '„Eingereiht“ oder „eingeplant“ belegt nur, dass VirtuSphere einen Auftrag gespeichert hat, nicht dass er begonnen oder etwas geändert hat. Den Fortschritt zeigt das verlinkte Auftragsprotokoll.',
+    'action_outcomes_p2' => 'Auch ein bestätigter Abbruch rollt Änderungen auf ESXi nicht zurück. Eine Wiederholung ist ein neuer Auftrag; der alte und sein Protokoll bleiben erhalten.',
+    'action_outcomes_p3' => 'Bei Sammelaktionen nennt die Meldung die Gründe für übersprungene VMs; schon eine macht das Ergebnis zu einer Warnung. Das Löschen einer VM-Zeile löscht nichts auf dem Hypervisor, „MECM-ID zurücksetzen“ löscht kein altes MECM-Gerät.',
 ];

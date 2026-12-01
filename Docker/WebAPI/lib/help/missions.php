@@ -176,8 +176,6 @@ require_once __DIR__ . '/../vm_status_live.php';
         <section class="panel" id="help-work-context">
             <h2><?php echo h(__t('help_missions.work_context_heading')); ?></h2>
             <p><?php echo h(__t('help_missions.work_context_p1')); ?></p>
-            <p><?php echo h(__t('help_missions.work_context_p2')); ?></p>
-            <p><?php echo h(__t('help_missions.work_context_p3')); ?></p>
             <p><?php echo h(__t('help_missions.unsaved_p1')); ?></p>
         </section>
 
