@@ -90,6 +90,11 @@ require_once __DIR__ . '/../copy_control.php';
             <h2 id="help-app-key" tabindex="-1"><?php echo h(__t('help_stack.app_key_heading')); ?></h2>
             <p><?php echo h(__t('help_stack.app_key_p1')); ?></p>
             <p><?php echo h(__t('help_stack.app_key_p2')); ?></p>
+            <ol>
+                <?php for ($appKeyStep = 1, $appKeySteps = Lang::countNumbered('help_stack.app_key_step'); $appKeyStep <= $appKeySteps; $appKeyStep++): ?>
+                    <li><?php echo h(__t('help_stack.app_key_step' . $appKeyStep)); ?></li>
+                <?php endfor; ?>
+            </ol>
             <p><?php echo h(__t('help_stack.app_key_p3')); ?></p>
             <p><?php echo h(__t('help_stack.app_key_p3_b')); ?></p>
             <p><?php echo h(__t('help_stack.app_key_p4')); ?></p>

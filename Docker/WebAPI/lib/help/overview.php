@@ -13,7 +13,7 @@ declare(strict_types=1);
         <section class="panel" id="help-workflow">
             <h2><?php echo h(__t('help_overview.workflow_heading')); ?></h2>
             <p><?php echo h(__t('help_overview.workflow_step1')); ?> <a href="missions.php"><?php echo h(__t('help_overview.link_missions')); ?></a></p>
-            <p><?php echo h(__t('help_overview.workflow_step2')); ?> <a href="credentials.php"><?php echo h(__t('help_overview.link_credentials')); ?></a></p>
+            <p><?php echo h(__t('help_overview.workflow_step2')); ?><?php if (can('credentials.manage')): ?> <a href="credentials.php"><?php echo h(__t('help_overview.link_credentials')); ?></a><?php endif; ?></p>
             <p><?php echo h(__t('help_overview.workflow_step3')); ?> <a href="deploy.php"><?php echo h(__t('help_overview.link_deploy')); ?></a></p>
             <p><?php echo h(__t('help_overview.workflow_step4')); ?> <a href="deploy.php"><?php echo h(__t('help_overview.link_deploy')); ?></a></p>
         </section>

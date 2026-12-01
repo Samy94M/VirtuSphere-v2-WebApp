@@ -1,0 +1,333 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__, 2) . '/lib/i18n.php';
+require_once dirname(__DIR__, 2) . '/lib/auth_rate_limit.php';
+require_once dirname(__DIR__, 2) . '/lib/directory_constants.php';
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * AU7: what the help says about the portal and the scripts, compared with them.
+ *
+ * Every clause below was wrong or missing when the help was measured against
+ * the code on 2026-12-01. Where the portal owns the wording, the test reads it
+ * from the portal catalog, so a later rename breaks here and not for the reader.
+ */
+final class HelpAccuracyContractTest extends TestCase
+{
+    private const ROOT = __DIR__ . '/../..';
+
+    /**
+     * key => locale => [needed, retired]. A retired wording is the former claim.
+     *
+     * @var array<string, array<string, array{0: list<string>, 1: list<string>}>>
+     */
+    private const CLAUSES = [
+        'help_stack.stack_a3_p4' => [
+            'de' => [['Inventar-Warnungen beim Einreihen'], ['Drei Sperren']],
+            'en' => [['Inventory warnings when queuing'], ['Three blocks']],
+        ],
+        'help_stack.stack_a1_li4' => [
+            'de' => [['verwaiste Aufträge', 'verwaiste VMs', 'Inventarabrufe'], ['Aufräumjobs']],
+            'en' => [['orphaned jobs', 'orphaned VMs', 'inventory pulls'], ['cleanup jobs']],
+        ],
+        'help_stack.ops_jobs_maintenance' => [
+            'de' => [['Wartungsdienst:', 'verwaiste Aufträge'], ['Wartungs-Worker']],
+            'en' => [['Maintenance service:', 'orphaned jobs'], ['Maintenance worker']],
+        ],
+        'help_stack.stack_a2_p2' => [
+            'de' => [['unless-stopped', 'in der Vorgabe aus'], ['Aufsicht über die Container']],
+            'en' => [['unless-stopped', 'off by default'], ['container supervisor']],
+        ],
+        'help_stack.stack_a11_li6' => [
+            'de' => [['Nur wenn die Prozessaufsicht'], ['Restartbudget']],
+            'en' => [['Only if the process supervisor'], ['restart budget']],
+        ],
+        'help_stack.stack_a9_p2' => [
+            'de' => [['keine Anmeldung'], ['höchstens seine eigenen Meldungen']],
+            'en' => [['not a sign-in'], ['at most fake its own reports']],
+        ],
+        'help_stack.stack_a10_p2' => [
+            'de' => [['eine Zuordnung, keine Anmeldung'], ['weisen sich']],
+            'en' => [['an assignment, not a sign-in'], ['identify themselves']],
+        ],
+        'help_settings.settings_machine_api_directions' => [
+            'de' => [['keine Anmeldung'], []],
+            'en' => [['not a sign-in'], []],
+        ],
+        'help_settings.settings_allowlist_p2' => [
+            'de' => [['keine Anmeldung'], []],
+            'en' => [['not a sign-in'], []],
+        ],
+        'help_stack.stack_a2_li1' => [
+            'de' => [['APP_BIND_IP', 'WEB_HTTPS_PORT'], []],
+            'en' => [['APP_BIND_IP', 'WEB_HTTPS_PORT'], []],
+        ],
+        'help_settings.settings_api_p3' => [
+            'de' => [['APP_BIND_IP'], []],
+            'en' => [['APP_BIND_IP'], []],
+        ],
+        'help_settings.settings_token_p1' => [
+            'de' => [['reportUnownedMemberships'], []],
+            'en' => [['reportUnownedMemberships'], []],
+        ],
+        'help_settings.settings_https_scripts' => [
+            'de' => [['schalten Sie HTTP dann nicht ab'], []],
+            'en' => [['do not switch HTTP off'], []],
+        ],
+        'help_settings.settings_backup_p3' => [
+            'de' => [['Hinweis über der Tabelle'], ['neben dem Abzeichen']],
+            'en' => [['note above the table'], ['next to the badge']],
+        ],
+        'help_users.usersmgmt_safety_4' => [
+            'de' => [['aktiver lokaler Administrator'], []],
+            'en' => [['active local administrator'], []],
+        ],
+        'help_overview.workflow_step2' => [
+            'de' => [['Ein Administrator hinterlegt'], []],
+            'en' => [['An administrator adds'], []],
+        ],
+        'help_overview.intro_p1' => [
+            'de' => [['nie von Hand bedient'], []],
+            'en' => [['never operated by hand'], ['operator-facing part']],
+        ],
+        'help_missions.status_finding_old_mecm_device' => [
+            'de' => [['auch wenn das Gerät schon gelöscht ist'], []],
+            'en' => [['even if the device is already deleted'], []],
+        ],
+        'help_missions.rollout_p4' => [
+            'de' => [['bis der Device-Sync sie neu gebunden hat'], []],
+            'en' => [['until the device sync has bound it again'], []],
+        ],
+        'help_missions.vm_delete_step2' => [
+            'de' => [['Datenträger', 'Paketberichte', 'Client-Meldungen'], []],
+            'en' => [['disks', 'package reports', 'client reports'], []],
+        ],
+        'help_missions.naming_p3_b' => [
+            'de' => [['durch das Löschen der VM frei'], []],
+            'en' => [['by deleting the VM'], []],
+        ],
+        'help_missions.bulk_p2' => [
+            'de' => [['Vorlagen', 'Rolloutname'], []],
+            'en' => [['templates', 'rollout name'], []],
+        ],
+        'help_missions.mission_p3' => [
+            'de' => [['für MECM vorgemerkt', 'genau eine'], ['Sobald eine VM eine MAC-Adresse hat']],
+            'en' => [['queued for MECM', 'exactly one'], ['as soon as a VM has a MAC address']],
+        ],
+        'help_credentials.ansible_host_identity_tool' => [
+            'de' => [['Schlüsseltyp, den das Portal für diesen Host beobachtet hat', 'Abweichung'], []],
+            'en' => [['key type the portal observed for this host', 'deviation'], []],
+        ],
+        'help_system_status.system_status_status_cleanup_p4' => [
+            'de' => [['wird behalten', 'noch gesperrt:'], ['Parallele Quellversionen']],
+            'en' => [['is kept', 'noch gesperrt:'], ['Parallel source versions']],
+        ],
+        'help_system_status.system_status_status_code_package_source_duplicate' => [
+            'de' => [['1.0 und 1.0.0 sind verschiedene Versionen'], []],
+            'en' => [['1.0 and 1.0.0 are different versions'], []],
+        ],
+        'help_system_status.system_status_status_code_package_definition_drift' => [
+            'de' => [['mehrere gleichnamige'], []],
+            'en' => [['share the name'], []],
+        ],
+        'help_system_status.system_status_identity_p1' => [
+            'de' => [['Außer bei stale_rollout_revision wurde nichts geändert', 'zählen als Warnung'], ['Sie bedeuten immer']],
+            'en' => [['Except for stale_rollout_revision, nothing was changed', 'count as a warning'], ['They always mean']],
+        ],
+        'help_system_status.system_status_identity_9' => [
+            'de' => [['Die Mission hat keine WDS-Portgruppe'], []],
+            'en' => [['the mission has no WDS port group'], []],
+        ],
+        'help_system_status.system_status_fix_2_b' => [
+            'de' => [['dauerhaft außer Betrieb'], []],
+            'en' => [['permanently out of service'], []],
+        ],
+        'help_system_status.clientphases_step2' => [
+            'de' => [['meldet keine Phase ans Portal'], []],
+            'en' => [['reports no phase to the portal'], []],
+        ],
+        'help_system_status.clientphases_step4' => [
+            'de' => [['Windows-Laufwerk', 'Zusatz „optional“'], []],
+            'en' => [['Windows drive', 'note "optional"'], []],
+        ],
+        'help_deploy.autostart_run_p1b' => [
+            'de' => [['ändert auf dem Host nichts', 'ESXi-Autostart anwenden'], []],
+            'en' => [['changes nothing on the host', 'Apply ESXi autostart policy'], []],
+        ],
+        'help_deploy.autostart_limit_ha' => [
+            'de' => [['Ohne aktuellen Befund'], ['schaltet den Autostart dort ab']],
+            'en' => [['Without a current finding'], ['ESXi disables autostart there']],
+        ],
+        'help_deploy.create_progress_p3' => [
+            'de' => [['jeden neuen Auftrag für diese VM', 'Startformular'], []],
+            'en' => [['every new job for this VM', 'start form'], []],
+        ],
+        'help_deploy.create_progress_p3_b' => [
+            'de' => [['Nächster Schritt in diesem Fall'], []],
+            'en' => [['Next step in that case'], []],
+        ],
+        'help_deploy.create_progress_release' => [
+            'de' => [['kein anderer Auftrag der Mission', 'VM-Liste vollständig'], []],
+            'en' => [['no other job of the mission', 'complete VM list'], []],
+        ],
+        'help_deploy.deploy_uncreated_vm_p1' => [
+            'de' => [['uncreated VM(s) skipped'], ['Ergebnis und Protokoll nennen']],
+            'en' => [['uncreated VM(s) skipped'], ['The result and log report']],
+        ],
+    ];
+
+    /**
+     * Help text that quotes the portal: key => quoted portal key and the
+     * placeholder values the help shows in the same place.
+     *
+     * @var array<string, list<string>>
+     */
+    private const QUOTES = [
+        'help_deploy.deploy_blockers_p1' => ['deploy.preparation_checking'],
+        'help_deploy.deploy_retry_p1' => ['deploy.retry_blocked_short', 'deploy.retry_fix_configuration', 'deploy.retry'],
+        'help_settings.settings_token_p3' => ['logs.eventcode_mecm_report_token_rejected', 'settings.report_token_regenerate'],
+        'help_system_status.esxi_inv_p3' => ['common.conn_authz'],
+        'help_overview.dashboard_groups_p1' => ['status.finding_short_create_uncertain'],
+        'help_missions.status_finding_create_uncertain' => ['status.finding_short_create_uncertain'],
+        'help_missions.status_stuck_1' => ['status.finding_short_create_uncertain'],
+        'help_stack.stack_a3_p4' => ['help_deploy.deploy_warn_heading'],
+        'help_stack.stack_a2_p2' => ['help_deploy.service_heading'],
+        'help_deploy.create_progress_release' => ['system_status.inv_refresh_one'],
+    ];
+
+    public function testEveryCorrectedClauseStandsInBothLocales(): void
+    {
+        foreach (self::CLAUSES as $key => $locales) {
+            foreach (Lang::LOCALES as $locale) {
+                self::assertSame([], $this->clauseErrors($this->text($locale, $key), $locales[$locale]), $locale . ' ' . $key);
+            }
+        }
+    }
+
+    public function testEveryClauseIsEffective(): void
+    {
+        foreach (self::CLAUSES as $key => $locales) {
+            foreach (Lang::LOCALES as $locale) {
+                [$needed, $retired] = $locales[$locale];
+                $text = $this->text($locale, $key);
+                foreach ($needed as $needle) {
+                    self::assertNotSame([], $this->clauseErrors(str_replace($needle, '', $text), $locales[$locale]), $locale . ' ' . $key . ': ' . $needle);
+                }
+                foreach ($retired as $needle) {
+                    self::assertNotSame([], $this->clauseErrors($text . ' ' . $needle, $locales[$locale]), $locale . ' ' . $key . ': ' . $needle);
+                }
+            }
+        }
+    }
+
+    public function testQuotedPortalTextsAreThePortalTexts(): void
+    {
+        foreach (self::QUOTES as $key => $quoted) {
+            foreach (Lang::LOCALES as $locale) {
+                foreach ($quoted as $portalKey) {
+                    self::assertStringContainsString($this->text($locale, $portalKey), $this->text($locale, $key), $locale . ' ' . $key . ' quotes ' . $portalKey);
+                }
+            }
+        }
+    }
+
+    public function testNoEnglishHelpTextUsesTheRetiredFindingName(): void
+    {
+        $seen = 0;
+        foreach (glob(self::ROOT . '/lang/en/help_*.php') ?: [] as $path) {
+            foreach ((array) require $path as $key => $text) {
+                $seen++;
+                self::assertStringNotContainsString('Create unresolved', (string) $text, basename($path) . ' ' . $key);
+            }
+        }
+        self::assertGreaterThan(200, $seen, 'zero-match');
+    }
+
+    public function testTheConnectionListNamesTheDirectoryPathAndItsPort(): void
+    {
+        foreach (Lang::LOCALES as $locale) {
+            $text = $this->text($locale, 'help_stack.stack_a9_li8');
+            self::assertStringContainsString('LDAPS', $text, $locale);
+            self::assertStringContainsString((string) VIRTUSPHERE_DIRECTORY_DEFAULT_PORT, $text, $locale);
+        }
+    }
+
+    public function testTheCredentialLinkIsOnlyRenderedForRolesThatCanOpenIt(): void
+    {
+        $page = (string) file_get_contents(self::ROOT . '/portal/credentials.php');
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/overview.php');
+        self::assertStringContainsString("can('credentials.manage'", $page);
+        self::assertMatchesRegularExpression(
+            "/if \\(can\\('credentials\\.manage'\\)\\): \\?> <a href=\"credentials\\.php\">/",
+            $partial,
+            'a user without the permission must not get a link into a refused page'
+        );
+        self::assertSame(1, substr_count($partial, 'href="credentials.php"'));
+    }
+
+    public function testTheDirectoryStepsImportBeforeTheyEnable(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/users.php');
+        self::assertSame(4, preg_match_all("/help_users\\.directory_step_([a-z]+)'/", $partial, $matches));
+        self::assertSame(['config', 'controller', 'import', 'enable'], $matches[1]);
+    }
+
+    public function testTheAppKeyStepsAreRenderedAsAList(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/stack.php');
+        self::assertStringContainsString("Lang::countNumbered('help_stack.app_key_step')", $partial);
+        $count = Lang::countNumbered('help_stack.app_key_step', Lang::DEFAULT_LOCALE);
+        self::assertGreaterThan(5, $count);
+        foreach (Lang::LOCALES as $locale) {
+            self::assertSame($count, Lang::countNumbered('help_stack.app_key_step', $locale), $locale);
+            // The old key file goes last, after the new backup.
+            self::assertMatchesRegularExpression('/Backup.*(vernichten|destroy)|backup.*destroy/', $this->text($locale, 'help_stack.app_key_step' . $count), $locale);
+        }
+    }
+
+    public function testHelpCatalogsKeepTheArrowSpacing(): void
+    {
+        $seen = 0;
+        foreach (Lang::LOCALES as $locale) {
+            foreach (glob(self::ROOT . '/lang/' . $locale . '/help*.php') ?: [] as $path) {
+                $seen++;
+                self::assertDoesNotMatchRegularExpression("/=>'/", (string) file_get_contents($path), $path);
+            }
+        }
+        self::assertGreaterThan(10, $seen, 'zero-match');
+    }
+
+    /**
+     * @param array{0: list<string>, 1: list<string>} $clauses
+     * @return list<string>
+     */
+    private function clauseErrors(string $text, array $clauses): array
+    {
+        $errors = [];
+        foreach ($clauses[0] as $needle) {
+            if (!str_contains($text, $needle)) {
+                $errors[] = 'missing: ' . $needle;
+            }
+        }
+        foreach ($clauses[1] as $needle) {
+            if (str_contains($text, $needle)) {
+                $errors[] = 'retired wording: ' . $needle;
+            }
+        }
+
+        return $errors;
+    }
+
+    private function text(string $locale, string $key): string
+    {
+        [$module, $name] = explode('.', $key, 2);
+        $catalog = require self::ROOT . '/lang/' . $locale . '/' . $module . '.php';
+        self::assertIsArray($catalog);
+        self::assertArrayHasKey($name, $catalog, $locale . ' ' . $key);
+
+        return (string) $catalog[$name];
+    }
+}
