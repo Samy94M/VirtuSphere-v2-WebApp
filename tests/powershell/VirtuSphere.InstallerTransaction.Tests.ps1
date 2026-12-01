@@ -508,9 +508,9 @@ Describe 'Vollstaendiger Installerlauf (AU11 T-01)' -Skip:(-not $script:OnWindow
             $script:Before.Registry = @(Get-RegistrySnapshot -Path $script:RegistryPath)
             $writes = New-Object System.Collections.Generic.List[string]
             $script:VsWriteHook = { param($Name, $Targets, $Named) [void]$writes.Add(('{0} {1}' -f $Name, ($Targets -join ','))) }.GetNewClosure()
-            if ($null -eq $Arguments) { $Arguments = @{ Upgrade = $true; ServerOnly = $true } }
+            $installArguments = if ($_.ContainsKey('Arguments')) { $Arguments } else { @{ Upgrade = $true; ServerOnly = $true } }
 
-            $result = Invoke-Installer -Arguments $Arguments
+            $result = Invoke-Installer -Arguments $installArguments
 
             $result.Message | Should -BeLike $Expected
             $result.ExitCode | Should -BeNullOrEmpty

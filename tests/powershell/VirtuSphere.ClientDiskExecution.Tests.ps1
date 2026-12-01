@@ -405,15 +405,14 @@ Describe 'client_VMDisksOnline im Lauf (AU11 T-02)' -Skip:(-not $script:OnWindow
         }
 
         It 'steht beim Wiederaufnehmen still, wenn <Case>' -ForEach @(
-            @{ Case = 'die Partition fremd ist'; Partitions = { @(New-TestPartition -GptType '{DE94BBA4-06D1-4D40-A16A-BFD50179D6AC}' -Type 'Unknown') }; Message = '*mehrdeutige oder fremde Partitionierung*' }
-            @{ Case = 'zwei Datenpartitionen da sind'; Partitions = { @((New-TestPartition -Number 1), (New-TestPartition -Number 2)) }; Message = '*mehrdeutige oder fremde Partitionierung*' }
-            @{ Case = 'das Volume ein fremdes Dateisystem traegt'; Partitions = { @(New-TestPartition -Number 2 -Letter 'F' -FileSystem 'ReFS' -Label 'Fremd') }; Message = '*Formatierung unvollstaendig oder fremd*' }
-            @{ Case = 'das Volume ein fremdes Label traegt'; Partitions = { @(New-TestPartition -Number 2 -Letter 'F' -FileSystem 'NTFS' -Label 'DATEN') }; Message = '*Formatierung unvollstaendig oder fremd*' }
+            @{ Case = 'die Partition fremd ist'; Style = 'GPT'; Partitions = { @(New-TestPartition -GptType '{DE94BBA4-06D1-4D40-A16A-BFD50179D6AC}' -Type 'Unknown') }; Message = '*mehrdeutige oder fremde Partitionierung*' }
+            @{ Case = 'zwei Datenpartitionen da sind'; Style = 'GPT'; Partitions = { @((New-TestPartition -Number 1), (New-TestPartition -Number 2)) }; Message = '*mehrdeutige oder fremde Partitionierung*' }
+            @{ Case = 'das Volume ein fremdes Dateisystem traegt'; Style = 'GPT'; Partitions = { @(New-TestPartition -Number 2 -Letter 'F' -FileSystem 'ReFS' -Label 'Fremd') }; Message = '*Formatierung unvollstaendig oder fremd*' }
+            @{ Case = 'das Volume ein fremdes Label traegt'; Style = 'GPT'; Partitions = { @(New-TestPartition -Number 2 -Letter 'F' -FileSystem 'NTFS' -Label 'DATEN') }; Message = '*Formatierung unvollstaendig oder fremd*' }
             @{ Case = 'die Platte MBR statt GPT traegt'; Style = 'MBR'; Partitions = { @() }; Message = "*erwartet RAW/GPT, fand aber 'MBR'*" }
         ) {
             New-JournalEntry -Identity 'unique:NEU' -SizeGb 50 -State 'initialized'
-            $diskStyle = if ($Style) { $Style } else { 'GPT' }
-            $script:Disks += (New-TestDisk -Number 1 -SizeGb 50 -UniqueId 'NEU' -Status 'Online' -Style $diskStyle -Partitions @(& $Partitions))
+            $script:Disks += (New-TestDisk -Number 1 -SizeGb 50 -UniqueId 'NEU' -Status 'Online' -Style $Style -Partitions @(& $Partitions))
 
             $result = Invoke-DiskPhase
 
