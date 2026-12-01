@@ -165,7 +165,7 @@ return [
     'label_mode' => 'Mode',
     'label_type' => 'Type',
     'label_mac' => 'MAC',
-    'gateway_hint' => 'The gateway may stay empty; the adapter then gets no default route. Per VM only the first adapter with a gateway sets the default route; on further adapters the value is discarded.',
+    'gateway_hint' => 'Enter the gateway on exactly one static network adapter of the VM; on every further one and in a segment without a router the field stays empty. If several carry one, the client stops the IP change and the VM gets no static address (error under "Client phases").',
     'label_size_gb' => 'Size (GB)',
     // The select used to carry the raw Ansible tokens (thin, thick,
     // eagerzeroedthick). The stored value stays the token, the visible text is

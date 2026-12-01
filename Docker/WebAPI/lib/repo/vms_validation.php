@@ -110,15 +110,18 @@ function repo_validate_interfaces(mixed $interfaces): array
             'ip' => $validator->ipv4('interfaces.' . $index . '.ip', repo_object_get($interface, 'ip', ''), validator_label('interface_ip', 'Network adapter IP'), $static),
             'subnet' => $validator->ipv4OrCidrMask('interfaces.' . $index . '.subnet', repo_object_get($interface, 'subnet', ''), validator_label('interface_subnet', 'Network adapter subnet'), $static),
             // Unlike the IP and the mask, the gateway stays OPTIONAL in static
-            // mode. client_staticip.ps1 sets exactly one default route per VM
-            // (the first static adapter carrying a gateway wins, every further
-            // one is discarded there with a WARN), and a segment without a
-            // router has no gateway to name at all. Requiring it therefore
-            // forced the operator to invent a value the client is guaranteed to
-            // throw away, or to put a router address on a routerless segment,
-            // where Windows would then point its default route at something
-            // that never answers. The format is still validated; only empty is
-            // allowed through.
+            // mode. The client accepts a default gateway on at most one static
+            // adapter: with more than one, New-VsClientNetworkPlan rejects the
+            // whole plan and client_staticip.ps1 ends with an error before it
+            // changes anything, so the VM gets no static address. A segment
+            // without a router has no gateway to name at all. Requiring it
+            // therefore forced the operator to enter a second gateway that
+            // blocks the client, or to put a router address on a routerless
+            // segment, where Windows would then point its default route at
+            // something that never answers. The format is still validated and
+            // empty is allowed through. Several gateways are NOT rejected here:
+            // user decision of 2026-12-01 (AU12), the texts name the
+            // consequence instead.
             'gateway' => $validator->ipv4('interfaces.' . $index . '.gateway', repo_object_get($interface, 'gateway', ''), validator_label('interface_gateway', 'Network adapter gateway')),
             'dns1' => $validator->ipv4('interfaces.' . $index . '.dns1', repo_object_get($interface, 'dns1', ''), validator_label('interface_dns1', 'Network adapter DNS 1')),
             'dns2' => $validator->ipv4('interfaces.' . $index . '.dns2', repo_object_get($interface, 'dns2', ''), validator_label('interface_dns2', 'Network adapter DNS 2')),

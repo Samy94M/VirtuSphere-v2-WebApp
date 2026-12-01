@@ -166,7 +166,7 @@ return [
     'label_mode' => 'Modus',
     'label_type' => 'Typ',
     'label_mac' => 'MAC',
-    'gateway_hint' => 'Das Gateway darf leer bleiben; die Karte erhält dann keine Standardroute. Je VM setzt nur die erste Karte mit Gateway die Standardroute, bei weiteren Karten wird der Wert verworfen.',
+    'gateway_hint' => 'Tragen Sie das Gateway bei genau einer statischen Netzwerkkarte der VM ein; bei jeder weiteren und in einem Segment ohne Router bleibt das Feld leer. Tragen mehrere eines, bricht die IP-Umstellung im Client ab, und die VM erhält keine statische Adresse (Fehler unter „Client-Phasen“).',
     'label_size_gb' => 'Größe (GB)',
     // Die Auswahl trug bisher die rohen Ansible-Werte (thin, thick,
     // eagerzeroedthick). Der gespeicherte Wert bleibt der Token, sichtbar ist
