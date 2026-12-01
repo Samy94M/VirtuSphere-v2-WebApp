@@ -107,6 +107,10 @@ final class HelpAccuracyContractTest extends TestCase
             'de' => [['Datenträger', 'Paketberichte', 'Client-Meldungen'], []],
             'en' => [['disks', 'package reports', 'client reports'], []],
         ],
+        'help_missions.transfer_p4' => [
+            'de' => [['* ? [ ]'], ['darf keine Leerzeichen enthalten']],
+            'en' => [['* ? [ ]'], ['must not contain spaces']],
+        ],
         'help_missions.naming_p3_b' => [
             'de' => [['durch das Löschen der VM frei'], []],
             'en' => [['by deleting the VM'], []],
