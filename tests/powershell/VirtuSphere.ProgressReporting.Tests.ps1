@@ -262,7 +262,7 @@ Describe 'Visible progress reporting contract' {
     It 'classifies the blocking Pester run from its run object with the canonical result lines' {
         # One writer for the line (AU9); RunPesterClassification proves each line
         # in the runner's real output.
-        ([regex]::Matches($script:PowerShellRunner, "Write-Host \('\[\{0\}/\{1\}\] infrastructure_error \{2\}: \{3\}' -f \$unitPosition, \$unitTotal, \$unitName, \$Reason\)")).Count | Should -Be 1
+        ([regex]::Matches($script:PowerShellRunner, "Write-Host \('\[\{0\}/\{1\}\] infrastructure_error \{2\}: \{3\}' -f \`$unitPosition, \`$unitTotal, \`$unitName, \`$Reason\)")).Count | Should -Be 1
         $script:PowerShellRunner | Should -Match "Stop-WithoutVerdict 'Invoke-Pester lieferte kein Ergebnisobjekt'"
         $script:PowerShellRunner | Should -Match "Stop-WithoutVerdict '0 Tests entdeckt'"
         $script:PowerShellRunner | Should -Match '    Pester-Umgebung \{0\}: \{1\} gruen, \{2\} uebersprungen, \{3\} unentschieden, \{4\} nicht gelaufen'
