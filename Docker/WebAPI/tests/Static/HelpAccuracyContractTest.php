@@ -170,9 +170,13 @@ final class HelpAccuracyContractTest extends TestCase
             'de' => [['Nächster Schritt in diesem Fall'], []],
             'en' => [['Next step in that case'], []],
         ],
-        'help_deploy.create_progress_release' => [
-            'de' => [['kein anderer Auftrag der Mission', 'VM-Liste vollständig'], []],
-            'en' => [['no other job of the mission', 'complete VM list'], []],
+        'help_deploy.create_progress_release_step1' => [
+            'de' => [['kein anderer Auftrag der Mission'], []],
+            'en' => [['no other job of the mission'], []],
+        ],
+        'help_deploy.create_progress_release_step2' => [
+            'de' => [['VM-Liste vollständig'], []],
+            'en' => [['complete VM list'], []],
         ],
         'help_deploy.deploy_uncreated_vm_p1' => [
             'de' => [['uncreated VM(s) skipped'], ['Ergebnis und Protokoll nennen']],
@@ -197,7 +201,7 @@ final class HelpAccuracyContractTest extends TestCase
         'help_packages.packages_portal_reports_states' => ['package_report.state_error', 'package_report.state_no_completion', 'package_report.step_failure_no_completion'],
         'help_stack.stack_a3_p4' => ['help_deploy.deploy_warn_heading'],
         'help_stack.stack_a2_p2' => ['help_deploy.service_heading'],
-        'help_deploy.create_progress_release' => ['system_status.inv_refresh_one'],
+        'help_deploy.create_progress_release_step2' => ['system_status.inv_refresh_one'],
     ];
 
     public function testEveryCorrectedClauseStandsInBothLocales(): void
@@ -287,6 +291,50 @@ final class HelpAccuracyContractTest extends TestCase
             self::assertSame($count, Lang::countNumbered('help_stack.app_key_step', $locale), $locale);
             // The old key file goes last, after the new backup.
             self::assertMatchesRegularExpression('/Backup.*(vernichten|destroy)|backup.*destroy/', $this->text($locale, 'help_stack.app_key_step' . $count), $locale);
+        }
+    }
+
+    /**
+     * Part 3: instructions are numbered steps, enumerations are lists. The
+     * partial loops over the catalog, so a step cannot stay unrendered.
+     */
+    public function testInstructionsAreRenderedAsLists(): void
+    {
+        foreach ([
+            ['deploy', 'help_deploy.deploy_warn_block', 'ul', 4],
+            ['deploy', 'help_deploy.deploy_identity_fix', 'ol', 3],
+            ['deploy', 'help_deploy.create_progress_release_step', 'ol', 4],
+            ['missions', 'help_missions.transfer_block', 'ul', 6],
+            ['missions', 'help_missions.rollout_step', 'ol', 4],
+            ['credentials', 'help_credentials.ansible_host_identity_step', 'ol', 4],
+            ['credentials', 'help_credentials.credentials_trust_step', 'ol', 4],
+            ['settings', 'help_settings.settings_backup_state', 'ul', 4],
+            ['system_status', 'help_system_status.system_status_fix_1_step', 'ol', 3],
+        ] as [$panel, $prefix, $tag, $steps]) {
+            $partial = (string) file_get_contents(self::ROOT . '/lib/help/' . $panel . '.php');
+            self::assertMatchesRegularExpression(
+                '~<' . $tag . '>\s*<\?php for \(\$(\w+) = 1, \$(\w+) = Lang::countNumbered\(\'' . preg_quote($prefix, '~') . '\'\); \$\1 <= \$\2; \$\1\+\+\): \?>\s*<li><\?php echo h\(__t\(\'' . preg_quote($prefix, '~') . '\' \. \$\1\b~',
+                $partial,
+                $prefix
+            );
+            foreach (Lang::LOCALES as $locale) {
+                self::assertSame($steps, Lang::countNumbered($prefix, $locale), $locale . ' ' . $prefix);
+            }
+        }
+    }
+
+    public function testTheSupervisorLimitsComeFromTheirOwner(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/deploy.php');
+        foreach ([
+            'max' => 'VIRTUSPHERE_SUPERVISOR_RESTART_WINDOW_MAX',
+            'window' => 'intdiv(VIRTUSPHERE_SUPERVISOR_RESTART_WINDOW_SECONDS, 60)',
+            'backoff' => 'intdiv(VIRTUSPHERE_SUPERVISOR_BACKOFF_MAX_SECONDS, 60)',
+        ] as $placeholder => $owner) {
+            self::assertStringContainsString("'" . $placeholder . "' => " . $owner . ',', $partial);
+            foreach (Lang::LOCALES as $locale) {
+                self::assertStringContainsString(':' . $placeholder, $this->text($locale, 'help_deploy.service_supervisor_p4'), $locale);
+            }
         }
     }
 

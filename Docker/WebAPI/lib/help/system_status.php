@@ -80,6 +80,7 @@ require_once __DIR__ . '/../system_status.php';
             <?php // SY3: the verdict line, times and the run in progress, before the cause line. ?>
             <p><?php echo h(__t('help_system_status.system_status_status_verdict')); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_status_verdict_b')); ?></p>
+            <p><?php echo h(__t('help_system_status.system_status_status_verdict_c')); ?></p>
             <?php // Directly after the field explanation, because the cause line sits
                   // in the same card and is the only place a counter names a VM. ?>
             <p><?php echo h(__t('help_system_status.system_status_status_p3')); ?></p>
@@ -95,7 +96,9 @@ require_once __DIR__ . '/../system_status.php';
                   // finding text on the System status card. ?>
             <p><?php echo h(__t('help_system_status.system_status_status_config_values')); ?></p>
             <?php $countersParams = ['minutes' => (string) intdiv(VIRTUSPHERE_AUTOIMPORTER_HINT_REFRESH_SECONDS, 60)]; ?>
+            <p><?php echo h(__t('help_system_status.system_status_status_counters_basis')); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_status_counters', $countersParams)); ?></p>
+            <p><?php echo h(__t('help_system_status.system_status_status_counters_scan')); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_status_counters_b', $countersParams)); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_status_counters_c', $countersParams)); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_status_cleanup_p4')); ?></p>
@@ -156,7 +159,14 @@ require_once __DIR__ . '/../system_status.php';
             </ol>
             <h3><?php echo h(__t('help_system_status.system_status_fix_heading')); ?></h3>
             <ul>
-                <li><?php echo h(__t('help_system_status.system_status_fix_1')); ?></li>
+                <li>
+                    <p><?php echo h(__t('help_system_status.system_status_fix_1')); ?></p>
+                    <ol>
+                        <?php for ($syncFixStep = 1, $syncFixSteps = Lang::countNumbered('help_system_status.system_status_fix_1_step'); $syncFixStep <= $syncFixSteps; $syncFixStep++): ?>
+                            <li><?php echo h(__t('help_system_status.system_status_fix_1_step' . $syncFixStep)); ?></li>
+                        <?php endfor; ?>
+                    </ol>
+                </li>
                 <li>
                     <p><?php echo h(__t('help_system_status.system_status_fix_2')); ?></p>
                     <p><?php echo h(__t('help_system_status.system_status_fix_2_b')); ?></p>

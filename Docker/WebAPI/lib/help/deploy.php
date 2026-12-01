@@ -4,6 +4,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../deploy_create_constants.php';
 require_once __DIR__ . '/../deploy_late_start.php';
+// The restart window and pause of the process supervisor come from their owner (R9).
+require_once __DIR__ . '/../deploy_supervisor_constants.php';
 // The draft lifetime in the blockers text comes from its owner (PR-R3C, TS1 H2a-6).
 require_once __DIR__ . '/../deploy_form_state.php';
 // The hardware versions shown in the create text come from their owner, not from a typed number (R9).
@@ -59,6 +61,12 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_warn_p1_b')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_warn_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_warn_p3')); ?></p>
+            <ul>
+                <?php for ($warnBlock = 1, $warnBlocks = Lang::countNumbered('help_deploy.deploy_warn_block'); $warnBlock <= $warnBlocks; $warnBlock++): ?>
+                    <li><?php echo h(__t('help_deploy.deploy_warn_block' . $warnBlock)); ?></li>
+                <?php endfor; ?>
+            </ul>
+            <p><?php echo h(__t('help_deploy.deploy_warn_p3_b')); ?></p>
         </section>
 
         <section class="panel" id="help-deploy-mode-list">
@@ -114,6 +122,11 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_identity_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p1_b')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p2')); ?></p>
+            <ol>
+                <?php for ($identityFix = 1, $identityFixs = Lang::countNumbered('help_deploy.deploy_identity_fix'); $identityFix <= $identityFixs; $identityFix++): ?>
+                    <li><?php echo h(__t('help_deploy.deploy_identity_fix' . $identityFix)); ?></li>
+                <?php endfor; ?>
+            </ol>
             <p><?php echo h(__t('help_deploy.deploy_identity_p2_b')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p4')); ?></p>
@@ -159,6 +172,11 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.create_progress_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_p3_b')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_release')); ?></p>
+            <ol>
+                <?php for ($releaseStep = 1, $releaseSteps = Lang::countNumbered('help_deploy.create_progress_release_step'); $releaseStep <= $releaseSteps; $releaseStep++): ?>
+                    <li><?php echo h(__t('help_deploy.create_progress_release_step' . $releaseStep)); ?></li>
+                <?php endfor; ?>
+            </ol>
             <p><?php echo h(__t('help_deploy.create_progress_p4')); ?></p>
             <?php $createRetryParams = [
                 'retries' => (string) (VIRTUSPHERE_CREATE_MAX_ATTEMPTS - 1),
@@ -259,7 +277,11 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.service_supervisor_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.service_supervisor_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.service_supervisor_p3')); ?></p>
-            <p><?php echo h(__t('help_deploy.service_supervisor_p4')); ?></p>
+            <p><?php echo h(__t('help_deploy.service_supervisor_p4', [
+                'max' => VIRTUSPHERE_SUPERVISOR_RESTART_WINDOW_MAX,
+                'window' => intdiv(VIRTUSPHERE_SUPERVISOR_RESTART_WINDOW_SECONDS, 60),
+                'backoff' => intdiv(VIRTUSPHERE_SUPERVISOR_BACKOFF_MAX_SECONDS, 60),
+            ])); ?></p>
             <p><?php echo h(__t('help_deploy.service_supervisor_p5')); ?></p>
         </section>
 

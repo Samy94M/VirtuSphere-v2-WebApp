@@ -28,7 +28,13 @@ require_once __DIR__ . '/../vm_status_live.php';
             <h2><?php echo h(__t('help_missions.transfer_heading')); ?></h2>
             <p><?php echo h(__t('help_missions.transfer_p1')); ?></p>
             <p><?php echo h(__t('help_missions.transfer_p2')); ?></p>
-            <p><?php echo h(__t('help_missions.transfer_p3', ['minutes' => intdiv(VIRTUSPHERE_MISSION_IMPORT_TTL_SECONDS, 60)])); ?></p>
+            <p><?php echo h(__t('help_missions.transfer_p3')); ?></p>
+            <ul>
+                <?php for ($transferBlock = 1, $transferBlocks = Lang::countNumbered('help_missions.transfer_block'); $transferBlock <= $transferBlocks; $transferBlock++): ?>
+                    <li><?php echo h(__t('help_missions.transfer_block' . $transferBlock)); ?></li>
+                <?php endfor; ?>
+            </ul>
+            <p><?php echo h(__t('help_missions.transfer_p3_b', ['minutes' => intdiv(VIRTUSPHERE_MISSION_IMPORT_TTL_SECONDS, 60)])); ?></p>
             <p><?php echo h(__t('help_missions.transfer_p4', ['max' => virtusphere_human_bytes(VIRTUSPHERE_MISSION_IMPORT_MAX_BYTES)])); ?></p>
             <p><?php echo h(__t('help_missions.transfer_scope')); ?></p>
             <p><?php echo h(__t('help_missions.transfer_session')); ?></p>
@@ -107,6 +113,12 @@ require_once __DIR__ . '/../vm_status_live.php';
             <p><?php echo h(__t('help_missions.rollout_p1')); ?></p>
             <p><?php echo h(__t('help_missions.rollout_p2')); ?></p>
             <p><?php echo h(__t('help_missions.rollout_p3')); ?></p>
+            <ol>
+                <?php for ($rolloutStep = 1, $rolloutSteps = Lang::countNumbered('help_missions.rollout_step'); $rolloutStep <= $rolloutSteps; $rolloutStep++): ?>
+                    <li><?php echo h(__t('help_missions.rollout_step' . $rolloutStep)); ?></li>
+                <?php endfor; ?>
+            </ol>
+            <p><?php echo h(__t('help_missions.rollout_p3_b')); ?></p>
             <p><?php echo h(__t('help_missions.rollout_p4')); ?></p>
             <p><?php echo h(__t('help_missions.rollout_p4_b')); ?></p>
         </section>

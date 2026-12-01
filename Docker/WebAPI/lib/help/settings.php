@@ -110,10 +110,17 @@ require_once __DIR__ . '/../backup_evidence.php';
             <h3><?php echo h(__t('help_settings.settings_backup_heading')); ?></h3>
             <p><?php echo h(__t('help_settings.settings_backup_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_p2')); ?></p>
-            <p><?php echo h(__t('help_settings.settings_backup_p3', [
+            <p><?php echo h(__t('help_settings.settings_backup_p3')); ?></p>
+            <?php $backupStateParams = [
                 'pct' => VIRTUSPHERE_BACKUP_DISK_LOW_PCT,
                 'grace' => portal_format_duration(VIRTUSPHERE_BACKUP_GRACE_SECONDS),
-            ])); ?></p>
+            ]; ?>
+            <ul>
+                <?php for ($backupState = 1, $backupStates = Lang::countNumbered('help_settings.settings_backup_state'); $backupState <= $backupStates; $backupState++): ?>
+                    <li><?php echo h(__t('help_settings.settings_backup_state' . $backupState, $backupStateParams)); ?></li>
+                <?php endfor; ?>
+            </ul>
+            <p><?php echo h(__t('help_settings.settings_backup_p3_b')); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_p4')); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_p5', [
                 'days' => VIRTUSPHERE_RESTORE_DRILL_DUE_DAYS,

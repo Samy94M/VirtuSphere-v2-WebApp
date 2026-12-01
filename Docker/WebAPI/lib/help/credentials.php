@@ -22,6 +22,12 @@ declare(strict_types=1);
         <section class="panel">
             <h2 id="help-host-identity" tabindex="-1"><?php echo h(__t('help_credentials.ansible_host_identity_heading')); ?></h2>
             <p><?php echo h(__t('help_credentials.ansible_host_identity')); ?></p>
+            <ol>
+                <?php for ($hostIdentityStep = 1, $hostIdentitySteps = Lang::countNumbered('help_credentials.ansible_host_identity_step'); $hostIdentityStep <= $hostIdentitySteps; $hostIdentityStep++): ?>
+                    <li><?php echo h(__t('help_credentials.ansible_host_identity_step' . $hostIdentityStep)); ?></li>
+                <?php endfor; ?>
+            </ol>
+            <p><?php echo h(__t('help_credentials.ansible_host_identity_change')); ?></p>
             <p><?php echo h(__t('help_credentials.ansible_host_identity_b')); ?></p>
             <p><?php echo h(__t('help_credentials.ansible_host_identity_c')); ?></p>
             <p><?php echo h(__t('help_credentials.ansible_host_identity_fingerprint_only')); ?></p>
@@ -35,6 +41,12 @@ declare(strict_types=1);
             <p><?php echo h(__t('help_credentials.credentials_trust_what')); ?></p>
             <h3><?php echo h(__t('help_credentials.credentials_trust_how_heading')); ?></h3>
             <p><?php echo h(__t('help_credentials.credentials_trust_how')); ?></p>
+            <ol>
+                <?php for ($trustStep = 1, $trustSteps = Lang::countNumbered('help_credentials.credentials_trust_step'); $trustStep <= $trustSteps; $trustStep++): ?>
+                    <li><?php echo h(__t('help_credentials.credentials_trust_step' . $trustStep)); ?></li>
+                <?php endfor; ?>
+            </ol>
+            <p><?php echo h(__t('help_credentials.credentials_trust_off')); ?></p>
         </section>
         <section class="panel" id="help-credentials-tests">
             <h2><?php echo h(__t('help_credentials.credentials_tests_heading')); ?></h2>
