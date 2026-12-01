@@ -156,6 +156,21 @@ Integration-Lane und Windows PowerShell 5.1. Nutzerwort 30.11.2026.
   erfolgreichen Auswahljob.
 - Release-Kandidaten und die lokalen Lanes ändern sich nicht.
 
+## Amendment 2026-12-01: Gates, die nichts prüften, und CI ohne Abbruch (AU9)
+
+Nutzerworte 01.12.2026 (W-01, W-04, W-05, Y-01).
+
+- `-NoNetwork` ist in der Release-Lane ein ungültiger Aufruf (Exit 3).
+- `csp-patterns` prüft in der Release-Lane alle First-Party-PHP-Dateien
+  (`--tree`); null Dateien sind `infrastructure_error`. In den anderen Lanes
+  bleibt es beim Arbeitsbaum, der CSP-`--range`-Schritt in CI bleibt.
+- `name-denylist` prüft nach einem Push die gepushte Spanne; ohne Spanne den
+  ganzen Stand.
+- `phpunit-unit` und `phpunit-full` brauchen mindestens einen Test.
+- Exit 3 von `run-pester.ps1` heißt „kein Urteil“ und verdeckt keinen Befund.
+- Jeder Push auf `main` behält seinen CI-Lauf; die Gruppe trägt den Commit.
+  Pull Requests, manuelle und nächtliche Läufe brechen den früheren weiter ab.
+
 ## Vermerk (29.11.2026)
 
 Die Lane-Listen oben sind der Stand vom 16.07.2026; maßgeblich ist `scripts/check.ps1 -List`. Der Legacy-C#-Build ist mit ADR-0035 entfallen, `windows-only` trägt heute `e2e-msedge`, und die Integration-Lane fährt `phpunit-full` mit `--fail-on-skipped` sowie Playwright.
