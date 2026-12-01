@@ -202,6 +202,24 @@ final class HelpAccuracyContractTest extends TestCase
         'help_stack.stack_a3_p4' => ['help_deploy.deploy_warn_heading'],
         'help_stack.stack_a2_p2' => ['help_deploy.service_heading'],
         'help_deploy.create_progress_release_step2' => ['system_status.inv_refresh_one'],
+        'help_settings.ansible_test_hint' => ['help.tab_credentials'],
+        'help_settings.settings_deploy_test_stale' => ['help.tab_credentials'],
+        'help_settings.settings_retention_p1' => ['help_system_status.logs_heading', 'help.tab_system_status'],
+        'help_stack.stack_a12_p1' => ['help_settings.settings_backup_heading', 'help.tab_settings'],
+        'help_stack.ops_restore_p1' => ['help_settings.settings_backup_heading', 'help.tab_settings'],
+        'help_stack.stack_a6_p6' => ['help_missions.rollout_heading', 'help.tab_missions'],
+        'help_deploy.deploy_identity_p3' => ['help_missions.rollout_heading', 'help.tab_missions'],
+        'help_missions.badge_rollout' => ['help_missions.rollout_heading'],
+        'help_system_status.system_status_status_config_values' => ['help_packages.packages_heading', 'help.tab_packages'],
+        'help_system_status.esxi_test_ansible_p1' => ['help.tab_credentials'],
+        'help_system_status.directory_p2' => ['help_users.directory_troubleshooting_heading', 'help.tab_users'],
+    ];
+
+    /** Merged on the user's decision: a fact stands in these keys only, every other place refers to them. */
+    private const ONE_HOME = [
+        'KEEP' => ['help_settings.settings_backup_p4'],
+        'pyvmomi' => ['help_credentials.credentials_tests_checks'],
+        '*, ?, [' => ['help_packages.packages_p1_li1', 'help_packages.packages_p1_li3'],
     ];
 
     public function testEveryCorrectedClauseStandsInBothLocales(): void
@@ -236,6 +254,23 @@ final class HelpAccuracyContractTest extends TestCase
                 foreach ($quoted as $portalKey) {
                     self::assertStringContainsString($this->text($locale, $portalKey), $this->text($locale, $key), $locale . ' ' . $key . ' quotes ' . $portalKey);
                 }
+            }
+        }
+    }
+
+    public function testAMergedFactHasOneHome(): void
+    {
+        foreach (Lang::LOCALES as $locale) {
+            foreach (self::ONE_HOME as $needle => $home) {
+                $found = [];
+                foreach (glob(self::ROOT . '/lang/' . $locale . '/help_*.php') ?: [] as $path) {
+                    foreach ((array) require $path as $key => $text) {
+                        if (str_contains((string) $text, $needle)) {
+                            $found[] = basename($path, '.php') . '.' . $key;
+                        }
+                    }
+                }
+                self::assertSame($home, $found, $locale . ' ' . $needle);
             }
         }
     }

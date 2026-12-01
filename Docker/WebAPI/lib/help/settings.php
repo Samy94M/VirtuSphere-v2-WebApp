@@ -23,7 +23,7 @@ require_once __DIR__ . '/../backup_evidence.php';
             <p><?php echo h(__t('help_settings.settings_api_p3')); ?></p>
             <h3><?php echo h(__t('help_settings.settings_runtime_heading')); ?></h3>
             <p><?php echo h(__t('help_settings.settings_runtime_p1')); ?></p>
-            <p><?php echo h(__t('help_settings.settings_deploy_test_stale', ['days' => VIRTUSPHERE_ANSIBLE_PREFLIGHT_STALE_AFTER_DAYS])); ?></p>
+            <p><?php echo h(__t('help_settings.settings_deploy_test_stale')); ?></p>
         </section>
 
         <section class="panel" id="help-settings-machine-api">

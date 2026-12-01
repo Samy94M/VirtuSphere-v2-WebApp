@@ -249,10 +249,7 @@ require_once __DIR__ . '/../vm_status_live.php';
             <ul>
                 <li><?php echo h(__t('help_missions.badge_mission_attention')); ?></li>
                 <li><?php echo h(__t('help_missions.badge_mission_phases')); ?></li>
-                <li><?php echo h(__t('help_missions.badge_vm_attention', [
-                    'mecm_hours' => intdiv(VIRTUSPHERE_VM_MECM_PENDING_WARN_SECONDS, 3600),
-                    'install_hours' => intdiv(VIRTUSPHERE_VM_OS_INSTALL_WARN_SECONDS, 3600),
-                ])); ?></li>
+                <li><?php echo h(__t('help_missions.badge_vm_attention')); ?></li>
                 <li><?php echo h(__t('help_missions.badge_vm_editor')); ?></li>
                 <li><?php echo h(__t('help_missions.badge_network')); ?></li>
                 <li><?php echo h(__t('help_missions.badge_rollout')); ?></li>
