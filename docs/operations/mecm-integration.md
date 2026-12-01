@@ -55,7 +55,8 @@ verknüpfen                  Rolloutnamen, weist
 ## Admin-Runbook: MECM erstmals anbinden
 
 Dieser Abschnitt beschreibt den Installationsablauf ohne Cutover und ist im
-MC01-Zwischenstand nicht ausführbar. Die späteren Abschnitte erklären
+MC01-Zwischenstand nicht ausführbar; ausgenommen sind die lesenden Prüfungen und
+das reine Serverupdate (4a bis 4c). Die späteren Abschnitte erklären
 Architektur, Fehlerbilder und Sonderfälle. Vor einem neuen Server- oder
 Client-Apply sind der gemeinsame Core-/Reporter-Cutover und seine Prüfungen
 abzuschließen.
@@ -174,6 +175,10 @@ den vorgesehenen UNC-Pfad sichtbar sein.
 
 ### 4. Vier MECM-Server-Aufgaben installieren
 
+> **Derzeit gesperrt (MC01).** Der Installer bricht beide Aufrufe vor jeder
+> Änderung ab; sie gelten erst nach dem Core-/Reporter-Cutover. Lauffähig ist
+> nur das reine Serverupdate (4b).
+
 Beispiel mit DNS:
 
 ```powershell
@@ -216,10 +221,11 @@ seiner ersten Konfigurationsschreiboperation genau einmal auf.
 
 Den neuen, zusammengehörigen `Powershell-MECM`-Baum in ein frisches
 Stagingverzeichnis entpacken. Aus dessen Wurzel genügt in einer administrativen
-PowerShell:
+PowerShell ein Aufruf. Bis zum Core-/Reporter-Cutover (MC01) bricht `-Upgrade`
+ohne `-ServerOnly` vor jeder Änderung ab; der lauffähige Aufruf ist:
 
 ```powershell
-.\install-VirtuSphere-MECM.ps1 -Upgrade
+.\install-VirtuSphere-MECM.ps1 -Upgrade -ServerOnly
 ```
 
 `-Upgrade` übernimmt WebAPI, Schema, Zertifikatfingerabdruck, Paketpfade,
@@ -233,9 +239,9 @@ Registry-Konfiguration oder ohne `VirtuSphere_WebAPI` beziehungsweise
 Die Quelle nicht über einen alten entpackten Baum kopieren. Commitgebundene ZIP
 oder verifiziertes Offline-Bundle in ein neues Verzeichnis entpacken, danach den
 Installer direkt aus diesem Verzeichnis starten. Der bestehende transaktionale
-Pfad staged und hasht den vollständigen Serverdateisatz und die Paketvorlage,
-stoppt die vier Aufgaben, aktiviert den neuen Stand und rollt bei einem Fehler
-auf Registry, Dateien, Vorlage und Aufgaben zurück. Exit-Code 0 plus laufende
+Pfad staged und hasht den vollständigen Serverdateisatz und, ohne `-ServerOnly`,
+die Paketvorlage, stoppt die vier Aufgaben, aktiviert den neuen Stand und stellt
+bei einem Fehler den alten wieder her. Exit-Code 0 plus laufende
 Aufgaben und frische Tageslogs bilden den Abschlussbeleg.
 
 `VirtuSphere-Common.ps1` und der Autoimporter deklarieren denselben
@@ -243,7 +249,7 @@ MECM-Serververtrag. Der Installer prüft ihn vor und nach der Aktivierung. Melde
 der Portalstatus stattdessen eine unbekannte Funktion wie
 `Get-VsPackageRetainedNames`, ist ein alter Common-Stand mit einem neueren
 Autoimporter aktiv. Das ist kein Verteilungsfehler. Keine Einzeldatei ersetzen,
-sondern den vollständigen neuen Baum erneut mit `-Upgrade` installieren; ein
+sondern den vollständigen neuen Baum erneut mit `-Upgrade -ServerOnly` installieren; ein
 inkompatibler Satz bricht danach schon beim Prozessstart eindeutig ab.
 
 ### 4b. Reines Serverupdate mit eingefrorener Paketvorlage
@@ -308,7 +314,7 @@ vergleicht die Release-Nummer mit der des Portals:
 | Kennung | Bedeutung |
 |---|---|
 | `device-sync/2.1+2026.10.1` | installiert aus Release `2026.10.1`, alle Dateien wie installiert |
-| `…+2026.10.1-abw` | mindestens eine Datei weicht vom Manifest ab, etwa nach einer Handkopie; das Tageslog nennt sie. Den vollständigen Satz mit dem Installer neu installieren |
+| `…+2026.10.1-abw` | mindestens eine Datei weicht vom Manifest ab, etwa nach einer Handkopie; das Tageslog nennt sie. Den vollständigen Satz mit dem Installer neu installieren (4b) |
 | `device-sync/2.1+53ba24a` | Altstand: installiert aus Commit `53ba24a`, bevor das Paket eine Release-Nummer trug |
 | `…+unbekannt` | Altstand aus einem Git-Checkout ohne Release-Nummer |
 | `…+ohne-manifest` | nicht über diesen Installer installiert (Altstand oder Handkopie) |
@@ -404,7 +410,7 @@ automatisch aus aktualisiertem Content.
 
 - [ ] Bereitgestellte Skriptversion dokumentiert
 - [ ] WebAPI vom MECM-Server und aus dem Deploy-VLAN erreichbar
-- [ ] DNS-Name oder befristeter IP-Fallback dokumentiert
+- [ ] DNS-Name oder befristete feste IP dokumentiert
 - [ ] MECM- und Ansible-IP im Portal freigegeben
 - [ ] Lokale Paketpfade und ihre exakten UNC-Gegenstücke dokumentiert
 - [ ] DP-Gruppe und optionaler Remote-SMS-Provider dokumentiert
@@ -615,6 +621,10 @@ rein anzeigend und best effort bleiben.
 | `MECM_SiteCode` | erkannter Site-Code (nur wenn automatisch ermittelbar) |
 | `SetupCompleted` | Zeitstempel der erfolgreichen Erstinstallation |
 
+Hinweis Installerparameter: Adresse, Schema, Fingerabdruck, Token, Provider und
+Intervalle nimmt der Installer erst nach dem Cutover wieder an (MC01);
+`-Upgrade -ServerOnly` übernimmt die vorhandenen Werte unverändert.
+
 Hinweis Intervalle: Der Installer lehnt einen Wert außerhalb der Spanne ab
 (`ValidateRange`); ein von Hand in die Registry geschriebener Wert wird beim
 Start der Aufgabe geklemmt und die Korrektur ins Tageslog geschrieben. Der Takt,
@@ -700,7 +710,7 @@ der Sync-Aufgaben) und der MECM-Site-Status sind getrennt zu lesen.
 | Integration grün, Site-Status rot „Kritisch“ | Datenfluss ok, MECM meldet Status 2 und ein Kernteil, ein nicht eingeordneter Teil oder eine unvollständige Liste ist betroffen | MECM-Konsole → Monitoring → System Status; das ist ein MECM-Problem, kein VirtuSphere-Problem |
 | Site-Status grau (unbekannt) | Providerfehler (nicht erreichbar oder Zugriff verweigert), **nicht** „MECM kritisch" | Providername und SYSTEM-Berechtigung prüfen (Remote-Provider siehe unten); ein „nicht erreichbar" nach MECM-Reboot löst sich von selbst |
 | Sync-Zeile gelb „Ergebnis: Warnung" | Lauf mit partiellem Fehler (ungültige MAC, fehlende Collection, 409-Schutzschwelle) | Detailtext der Zeile und MECM-Log lesen |
-| Sync-Zeile gelb „Alte Skriptversion: Ergebnis nicht bestätigt" | Alt-Skript sendet nur Lebenszeichen, kein Ergebnis | Installer/Skripte aktualisieren |
+| Sync-Zeile gelb „Alte Skriptversion: Ergebnis nicht bestätigt" | Alt-Skript sendet nur Lebenszeichen, kein Ergebnis | Serverskripte mit `-Upgrade -ServerOnly` aktualisieren (Abschnitt 4b) |
 | Wartungsdienst rot | interner Dienst steht | `docker compose ps` auf dem Ubuntu-Host, dann `docker compose up -d maintenance-worker` |
 
 **Dienst neustarten** (Ubuntu-Host, Repo-Verzeichnis):
@@ -1019,7 +1029,8 @@ In der Aufgabenplanung den Task unter `\` auswählen, *Beenden* wählen und dana
 Vor einem manuellen Start zuerst das Setup-Tageslog unter
 `%ProgramFiles%\VirtuSphere\Logs` prüfen. Meldet es einen unvollständigen
 Installer-Rollback, keine Aufgabe manuell starten: zuerst die genannte Prozess-,
-Datei-, Registry- oder Taskabweichung beheben und den Installer erneut ausführen.
+Datei-, Registry- oder Taskabweichung beheben und den Installer erneut ausführen
+(`-Upgrade -ServerOnly`, Abschnitt 4b).
 
 ### Site Health und SMS-Provider
 

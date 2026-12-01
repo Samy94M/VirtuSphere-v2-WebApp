@@ -20,7 +20,7 @@ Schritt steht genau einmal in einem Runbook. Diese Tabelle sagt nur, wo.
 
 | Nr. | Host | Was | Ohne Internet (Produktion) | Mit Internet (Test, Entwicklung) |
 |---|---|---|---|---|
-| 1 | Docker-Host | Code, Images, `.env`, Stack starten, Migrationen | [Offline-Installation](offline-install.md) Schritt 1 bis 3 und 5 bis 7; kommt der Code über den internen Gitea, stattdessen hier Schritt 1 und 2 | [Installationsanleitung](../INSTALLATION-ANLEITUNG.md) mit `Docker/scripts/setup.sh` |
+| 1 | Docker-Host | Code, Images, `.env`, Stack starten, Migrationen | [Offline-Installation](offline-install.md) Schritt 1 bis 3 und 5 bis 7; kommt der Code über den internen Gitea, die Images dort nach Schritt 1 und 2 laden, dann hier Schritt 1 und 2 | [Installationsanleitung](../INSTALLATION-ANLEITUNG.md) mit `Docker/scripts/setup.sh` |
 | 2 | Docker-Host | Log-Rechte, Docker-Subnetz, Proxy-Variablen | [Schritt 1a](#schritt-1a-stolpersteine-auf-einem-echten-linux-host) | [Schritt 1a](#schritt-1a-stolpersteine-auf-einem-echten-linux-host), sobald es ein echter Linux-Host ist |
 | 3 | Ansible-Host | dediziertes Konto, Schreibrechte, Netzwege zu ESXi und Portal | [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4) | wie links |
 | 4 | Ansible-Host | Python-Pakete und Collections | [Offline-Installation](offline-install.md) Schritt 3 (Abschnitt „Auf dem Ansible-Host“) und Schritt 4 | `pip` und `ansible-galaxy` aus der Tabelle in [Ansible-Host vorbereiten](#ansible-host-vorbereiten-vor-schritt-4) |
@@ -67,7 +67,7 @@ des Repos und müssen separat bereitstehen:
 | SSH-/Konsolenzugang zum Ubuntu-Host | sofort | Infrastruktur |
 | MECM-Server-IP | Schritt 4 (ins Portal tippen) | bekannt sein |
 | IP des Ansible-Hosts | Schritt 4 (ins Portal tippen) | bekannt sein |
-| DNS-Eintrag `virtusphere.lan` oder dokumentierter IP-Fallback | erst Schritt 7 (Client-Rollout) | Netz-Administrator; befristete IP-Variante im MECM-Admin-Runbook |
+| DNS-Eintrag `virtusphere.lan` oder dokumentierte feste IP | erst Schritt 7 (Client-Rollout) | Netz-Administrator; befristete IP-Variante im MECM-Admin-Runbook |
 | Report-Token (optional) | Schritt 5 | im Portal generiert |
 
 `APP_KEY`, `DB_PASS` und `MYSQL_ROOT_PASSWORD` kommen bewusst nicht per `git pull`
@@ -251,7 +251,9 @@ Namenspräfix.
    einem Produktionshost ist der Weg in Schritt 4.1 trotzdem der bessere, weil das
    Passwort dort gar nicht erst in eine Datei kommt.
 
-3. Auf einem Linux-Host zuerst Schritt 1a ausführen. Dann den Stack starten und
+3. Auf einem Linux-Host zuerst Schritt 1a ausführen. Ohne Internet vorher die
+   Images laden ([Offline-Installation](offline-install.md), Schritt 1 und 2),
+   sonst versucht Compose, sie zu bauen. Dann den Stack starten und
    **alle fünf** Container prüfen, besonders den `maintenance-worker`:
 
    ```bash
@@ -522,7 +524,8 @@ funktionieren ohne MECM weiter.
 > **Rollout-Reihenfolge (der Zwischenzustand ist erwartet):** Zuerst Portal und
 > Migration `0025_mecm_result_reporting` deployen (der Maintenance-Worker wird dabei
 > neu erzeugt, damit kein alter Probe-Code weiterläuft), dann den aktualisierten
-> Installer ausführen. Zwischen Portal-Deploy und Installer-Lauf akzeptiert das
+> Installer ausführen (bis zum Cutover nur `-Upgrade -ServerOnly`,
+> [MECM-Integration](mecm-integration.md), Abschnitt 4b). Zwischen Portal-Deploy und Installer-Lauf akzeptiert das
 > Portal noch alte Lebenszeichen und zeigt die betroffenen Sync-Quellen gelb als
 > „Alte Skriptversion: Ergebnis nicht bestätigt". Erst nach Bestätigung der vier V2-Quellen und
 > der getrennten Badges eine eventuell vorhandene Firewallfreigabe
@@ -551,8 +554,15 @@ funktionieren ohne MECM weiter.
 
 ## Schritt 7: Client-Deployment (erster echter Funktionstest)
 
-1. **DNS-Eintrag** `virtusphere.lan` → Ubuntu-Host-IP im Deploy-Netz muss
-   existieren (sonst greift nur die hartkodierte IP-Fallback-Stufe).
+Derzeit gesperrt: Der Clientinstaller veröffentlicht bis zum geordneten Cutover
+(MC03) nichts, siehe [MECM-Integration](mecm-integration.md), Abschnitt 5. An einem
+neuen Standort ist dieser Schritt erst danach ausführbar.
+
+1. **Adresse der Clients:** Sie kommt aus dem ausgelieferten `bootstrap.json`; ein
+   Name darin (etwa `virtusphere.lan`) muss im Deploy-Netz auf die Ubuntu-Host-IP
+   zeigen. Einen eingebauten DNS-/IP-Fallback gibt es nicht
+   ([Client-Skripte](../../Powershell-MECM/clients/README.md), Abschnitt
+   „Adressfindung und Commit“).
 2. **Eine Test-VM durch alle vier Phasen** ausrollen
    (heute ausgerollt: `getinfo → hostname → staticip → disks`) und die Einträge
    im Abschnitt „Client-Phasen (Bereitstellungsfortschritt)“ auf „VM bearbeiten“ mitverfolgen. Der Zielgraph

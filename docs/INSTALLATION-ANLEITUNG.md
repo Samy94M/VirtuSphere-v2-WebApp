@@ -2,7 +2,7 @@
 
 Diese Anleitung beschreibt die Installation und den Betrieb der VirtuSphere PHP-Web-App auf Ubuntu mit Docker. Der Stack startet bewusst über HTTP; HTTPS wird anschließend im Portal aktiviert (Abschnitt „HTTPS“), ohne den grundlegenden Ablauf zu ändern.
 
-Dieser Weg braucht Internet, weil `setup.sh` die Images baut. Für einen Produktionshost ohne Internet gilt stattdessen die [Offline-Installation](operations/offline-install.md). Welcher Schritt auf den Docker-Host und welcher auf den Ansible-Host gehört, zeigt der [Wegweiser im Go-Live-Runbook](operations/go-live.md#wegweiser-docker-host-und-ansible-host).
+Dieser Weg braucht Internet, weil `setup.sh` die Images baut: `docker compose build` holt die per Digest gepinnten Basis-Images und Pakete aus den Paketquellen. Für einen Produktionshost ohne Internet gilt stattdessen die [Offline-Installation](operations/offline-install.md). Welcher Schritt auf den Docker-Host und welcher auf den Ansible-Host gehört, zeigt der [Wegweiser im Go-Live-Runbook](operations/go-live.md#wegweiser-docker-host-und-ansible-host).
 
 ## Begriffe kurz erklärt
 
@@ -52,7 +52,7 @@ Auf dem Ansible-Host müssen `python3`, `ansible-playbook` aus `ansible-core`, d
 
 Beim Anlegen von VMs legt jeder Auftrag unter seinem Arbeitsverzeichnis je VM ein Async-Verzeichnis mit Modus 0700 an und speichert dort die Job-ID des laufenden Vorgangs. Dieses `/tmp` muss deshalb einen Neustart des Bereitstellungsdienstes überstehen; wird es je Sitzung neu eingehängt, kann ein unterbrochener Auftrag seinen eigenen Lauf nicht mehr wiederfinden.
 
-Vor dem Air-Gap-Betrieb müssen benötigte Docker-Images, Composer-/Vendor-Inhalte und die Ansible-Toolchain bereits lokal vorhanden sein. Das Setup-Skript installiert keine Betriebssystempakete und lädt zur Laufzeit keine externen Pakete nach. Die lokale QA-Basis mit PHPUnit, Hook-Scan und Lang-Audit ist in `docs/QA.md` dokumentiert; Composer-Updates müssen `composer.lock` und passende `Docker/WebAPI/vendor`-Artefakte zusammenhalten.
+Das Setup-Skript installiert auf dem Host keine Betriebssystempakete, und der laufende Stack lädt keine externen Pakete nach; Internet braucht der Image-Build. Die PHP-Abhängigkeiten liegen versioniert unter `Docker/WebAPI/vendor`. Die Ansible-Toolchain muss vor dem Air-Gap-Betrieb auf dem Ansible-Host vorhanden sein. Die lokale QA-Basis mit PHPUnit, Hook-Scan und Lang-Audit ist in `docs/QA.md` dokumentiert; Composer-Updates müssen `composer.lock` und passende `Docker/WebAPI/vendor`-Artefakte zusammenhalten.
 
 ## Frischer Checkout
 
@@ -267,7 +267,7 @@ Einmalige Host-Voraussetzungen: `WEB_HTTPS_PORT` in `.env` setzen (Vorlage `.env
 
 ## Air-Gap Hinweis
 
-Das Setup-Skript setzt voraus, dass Docker, das Compose-Plugin, die benötigten Images und die im Repository vorhandenen Vendor-Dateien bereits verfügbar sind. Es führt keine Paketinstallation aus dem Internet aus. In einer abgeschotteten Umgebung müssen Images und Quellen vorab in die Umgebung gebracht und dort validiert werden; den vollständigen Weg mit Prüfsummen beschreibt die [Offline-Installation](operations/offline-install.md).
+Auf einem Host ohne Internet `setup.sh` nicht ausführen, denn es baut die Images. Dort kommen Images und Quellen geprüft aus dem Offline-Bundle, siehe [Offline-Installation](operations/offline-install.md).
 
 ## Frontend-Wartung
 
