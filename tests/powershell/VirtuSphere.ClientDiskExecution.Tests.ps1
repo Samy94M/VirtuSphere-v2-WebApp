@@ -461,6 +461,7 @@ Describe 'client_VMDisksOnline im Lauf (AU11 T-02)' -Skip:(-not $script:OnWindow
         It 'schreibt auf keine Platte, wenn <Case>' -ForEach @(
             @{ Case = 'der Status Running nicht gesetzt werden kann'; RegistryFault = 'VMDisksOnlineStatus=Running' }
             @{ Case = 'der Journalstand intent nicht gesetzt werden kann'; RegistryFault = 'State=intent' }
+            @{ Case = 'ein Nebenwert des Journaleintrags nicht gesetzt werden kann'; RegistryFault = 'PartitionNumber=0' }
         ) {
             $script:RegistryFault = $RegistryFault
             $script:Disks += (New-TestDisk -Number 1 -SizeGb 50 -UniqueId 'NEU' -ReadOnly $true)
