@@ -174,6 +174,23 @@ function ConvertTo-PesterCoverageTally {
     return [ordered]@{ files = @($files); entries = @(foreach ($entry in $tally.Values) { , $entry }) }
 }
 
+# Coverage je gemessener Datei aus Zeilen mit File, Analyzed und Hit (Einzel-
+# und Partitionslauf gleich). Nur Nachweis: das Gate entscheidet am Gesamtwert.
+function Get-PesterCoverageByFile {
+    param([object[]]$Entries)
+    $byFile = @{}
+    foreach ($entry in @($Entries)) {
+        if ($null -eq $entry) { continue }
+        $file = [string]$entry.File
+        if (-not $byFile.ContainsKey($file)) { $byFile[$file] = @{ Analyzed = 0; Hit = 0 } }
+        $byFile[$file].Analyzed += [int]$entry.Analyzed
+        $byFile[$file].Hit += [int]$entry.Hit
+    }
+    return @(foreach ($file in @($byFile.Keys | Sort-Object)) {
+            [pscustomobject]@{ File = $file; Analyzed = $byFile[$file].Analyzed; Hit = $byFile[$file].Hit }
+        })
+}
+
 # --- Kindprozess einer Partition --------------------------------------------
 # Faehrt genau die Dateien seines Auftrags mit derselben Konfiguration wie der
 # Einzelprozess und schreibt das Run-Objekt als JSON. Klassifiziert wird nur im
@@ -366,13 +383,21 @@ function Merge-PesterPartitionResult {
         }
         $analyzedTotal = 0
         $hitTotal = 0
-        foreach ($key in $analyzed.Keys) {
-            $analyzedTotal += $analyzed[$key]
-            $hitTotal += [Math]::Min($analyzed[$key], $hit[$key])
-        }
+        $rows = @(foreach ($key in $analyzed.Keys) {
+                $keyHit = [Math]::Min($analyzed[$key], $hit[$key])
+                $analyzedTotal += $analyzed[$key]
+                $hitTotal += $keyHit
+                # Der Schluessel beginnt mit dem Dateipfad; '|' steht in keinem Windows-Pfad.
+                [pscustomobject]@{ File = ($key -split '\|')[0]; Analyzed = $analyzed[$key]; Hit = $keyHit }
+            })
         $percent = 0.0
         if ($analyzedTotal -gt 0) { $percent = ($hitTotal / $analyzedTotal) * 100 }
-        $coverage = [pscustomobject]@{ CoveragePercent = $percent; CommandsAnalyzedCount = $analyzedTotal; CommandsExecutedCount = $hitTotal }
+        $coverage = [pscustomobject]@{
+            CoveragePercent       = $percent
+            CommandsAnalyzedCount = $analyzedTotal
+            CommandsExecutedCount = $hitTotal
+            Files                 = @(Get-PesterCoverageByFile $rows)
+        }
     }
     $sum = { param($Name) $total = 0; foreach ($part in $Parts) { $total += [int]$part.$Name }; $total }
     return [pscustomobject]@{
@@ -647,6 +672,21 @@ if (-not $SkipTests) {
             $failed = $true
         } else {
             $percent = [math]::Round([double]$coverage.CoveragePercent, 1)
+            $fileRows = Get-PesterRunValue $coverage 'Files'
+            if ($null -eq $fileRows) {
+                $fileRows = Get-PesterCoverageByFile @(foreach ($pair in @(@{ List = $coverage.CommandsExecuted; Hit = 1 }, @{ List = $coverage.CommandsMissed; Hit = 0 })) {
+                        foreach ($command in @($pair.List)) {
+                            if ($null -ne $command) { [pscustomobject]@{ File = $command.File; Analyzed = 1; Hit = $pair.Hit } }
+                        }
+                    })
+            }
+            $fileRows = @($fileRows)
+            foreach ($row in $fileRows) {
+                $shown = ([string]$row.File).Replace($scriptRoot, '').TrimStart('\', '/')
+                Write-Host ('    Coverage je Datei: {0}: {1} von {2} Befehlen' -f $shown, $row.Hit, $row.Analyzed)
+            }
+            $fileSums = $fileRows | Measure-Object -Property Hit, Analyzed -Sum
+            Write-Host ('    Coverage vereinigt: {0} von {1} Befehlen' -f $fileSums[0].Sum, $fileSums[1].Sum)
             $enforce = (Test-Path 'HKCU:\')
             if ($percent -lt $coverageFloor) {
                 if ($enforce) {
