@@ -237,9 +237,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_log_window_p1', [
                 'limit' => VIRTUSPHERE_DEPLOY_LOG_DOM_WINDOW,
             ])); ?></p>
-            <p><?php echo h(__t('help_deploy.deploy_log_window_p2', [
-                'days' => VIRTUSPHERE_DEPLOY_JOB_LOG_RETENTION_DAYS,
-            ])); ?></p>
+            <p><?php echo h(__t('help_deploy.deploy_log_window_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_preflight_output_p1')); ?></p>
         </section>
 
@@ -276,7 +274,6 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.service_p4')); ?></p>
             <p><?php echo h(__t('help_deploy.service_supervisor_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.service_supervisor_p2')); ?></p>
-            <p><?php echo h(__t('help_deploy.service_supervisor_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.service_supervisor_p4', [
                 'max' => VIRTUSPHERE_SUPERVISOR_RESTART_WINDOW_MAX,
                 'window' => intdiv(VIRTUSPHERE_SUPERVISOR_RESTART_WINDOW_SECONDS, 60),

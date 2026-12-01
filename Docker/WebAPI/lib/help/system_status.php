@@ -222,7 +222,6 @@ require_once __DIR__ . '/../system_status.php';
                 <li><?php echo h(__t('help_system_status.mecmfolders_item2')); ?></li>
                 <li><?php echo h(__t('help_system_status.mecmfolders_item3')); ?></li>
             </ul>
-            <p><?php echo h(__t('help_system_status.mecmfolders_p2')); ?></p>
             <p><?php echo h(__t('help_system_status.mecmfolders_p3')); ?></p>
         </section>
 
@@ -239,13 +238,8 @@ require_once __DIR__ . '/../system_status.php';
             </ul>
             <p><?php echo h(__t('help_system_status.clientphases_p2', ['minutes' => intdiv(VIRTUSPHERE_CLIENT_PHASE_UNCONFIRMED_AFTER_SECONDS, 60), ...$phaseNames])); ?></p>
             <p><?php echo h(__t('help_system_status.clientphases_p3')); ?></p>
-            <?php $clientLogParams = [
-                'message_bytes' => VIRTUSPHERE_POWERSHELL_LOG_MESSAGE_MAX_BYTES,
-                'line_bytes' => VIRTUSPHERE_POWERSHELL_LOG_LINE_MAX_BYTES,
-                'days' => VIRTUSPHERE_POWERSHELL_LOG_RETENTION_DAYS,
-            ]; ?>
-            <p><?php echo h(__t('help_system_status.clientphases_p4', $clientLogParams)); ?></p>
-            <p><?php echo h(__t('help_system_status.clientphases_p4_b', $clientLogParams)); ?></p>
+            <p><?php echo h(__t('help_system_status.clientphases_p4', ['days' => VIRTUSPHERE_POWERSHELL_LOG_RETENTION_DAYS])); ?></p>
+            <p><?php echo h(__t('help_system_status.clientphases_p4_b')); ?></p>
         </section>
 
         <section class="panel">

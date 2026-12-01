@@ -20,7 +20,6 @@ declare(strict_types=1);
             <p><?php echo h(__t('help_packages.packages_p1_b')); ?></p>
             <p><?php echo h(__t('help_packages.packages_p1_c')); ?></p>
             <p><?php echo h(__t('help_packages.packages_p1b')); ?></p>
-            <p><?php echo h(__t('help_packages.packages_p1b_b')); ?></p>
             <?php // Interpolates the constant the purge uses, so text and behaviour cannot drift. ?>
             <?php // Split in two: what happens to an ASSIGNMENT (a decision an
                   // operator has to understand) and what happens to the retired

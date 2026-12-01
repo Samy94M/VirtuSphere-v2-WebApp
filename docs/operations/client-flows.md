@@ -164,6 +164,12 @@ Die Clientanwendungen melden ihren Stand mit `Send-VsPhase` an `mecm_report.php?
 | `disks` | `client_VMDisksOnline` | nach der Sperre | Erfolg, auch ohne Arbeit | Sperre belegt, unsicherer Datenträger, Fehler |
 | `staticip` | `client_staticip` | vor der Netzänderung | alle Karten angewendet | ungültiger Plan, eine Karte gescheitert |
 
+## Clientlog
+
+MECM-Serverskripte und Clientanwendungen schreiben denselben Logvertrag (`mecm/VirtuSphere-Logging.ps1`, `clients/VirtuSphere-Client-Logging.ps1`): Tagesdateien `yyyy-MM-dd_<komponente>.log` mit sechs Feldern, getrennt durch ` | `: ISO-8601-Zeit, Level, Komponente, Kontext, Nachricht, Korrelations-ID. Ablage und Aufbewahrung stehen in der [Installationsanleitung](../INSTALLATION-ANLEITUNG.md). Eine Nachricht ist auf 3072 Byte, die ganze Zeile auf 4096 Byte begrenzt; gekürzt wird an einer Zeichengrenze, Unicode bleibt vollständig. Terminalsequenzen werden vor der Schwärzung entfernt, damit sie einen bekannten benannten Secret-Schlüssel nicht aufteilen können. Unbeschriftete Geheimnisse in freiem Text erkennt die Schwärzung nicht zuverlässig.
+
+Die Korrelations-ID entsteht einmal je Prozesslauf und geht als reiner Diagnoseheader an das Portal; sie authentisiert nichts. Ist das lokale Dateilog gestört, läuft die Aufgabe weiter und warnt je Störung einmal lokal und einmal bei Erholung; daraus entstehen weder Lebenszeichen noch Audit-Einträge.
+
 ## Paketwrapper
 
 `install.ps1` ist der Einstieg jedes Softwarepakets. Er führt die Teilskripte unter `powershell\` in Namensreihenfolge aus, merkt sich je Skript den Hash seines letzten Erfolgs und setzt den Erkennungswert des Pakets nur, wenn alle Teilskripte durchliefen. Gesteuert wird er von `config.json`: `ProjectName` und `version` bilden den Registrypfad `Software\VirtuSphere\Packages\<ProjectName>-<version>`, `ErrorAction` (`Stop` oder `Continue`) entscheidet über den Abbruch nach einem Fehler, `InstallationBehaviorType` `InstallForUser` legt Registry und Logs beim Benutzer statt beim System ab. Ein leerer `InstallationBehaviorType` heißt `InstallForSystem`; ein anderer Wert bricht wie im Autoimporter ab, bevor Registry, Log oder ein Teilskript etwas tun.

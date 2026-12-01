@@ -213,6 +213,7 @@ final class HelpAccuracyContractTest extends TestCase
         'help_system_status.system_status_status_config_values' => ['help_packages.packages_heading', 'help.tab_packages'],
         'help_system_status.esxi_test_ansible_p1' => ['help.tab_credentials'],
         'help_system_status.directory_p2' => ['help_users.directory_troubleshooting_heading', 'help.tab_users'],
+        'help_deploy.deploy_log_window_p2' => ['help_system_status.logs_heading', 'help.tab_system_status'],
     ];
 
     /** Merged on the user's decision: a fact stands in these keys only, every other place refers to them. */
@@ -380,6 +381,9 @@ final class HelpAccuracyContractTest extends TestCase
             'overview' => ['unsaved_p2', 'unsaved_p3'],
             'missions' => ['work_context_p2', 'work_context_p3'],
             'stack' => ['stack_q14', 'stack_a14_p1', 'stack_a14_p2', 'glossary_async_job', 'glossary_start_intent', 'glossary_best_effort', 'glossary_name_semantics'],
+            'deploy' => ['service_supervisor_p3'],
+            'packages' => ['packages_p1b_b'],
+            'system_status' => ['mecmfolders_p2'],
         ] as $module => $keys) {
             $partial = (string) file_get_contents(self::ROOT . '/lib/help/' . $module . '.php');
             foreach ($keys as $key) {
@@ -388,6 +392,22 @@ final class HelpAccuracyContractTest extends TestCase
                     $catalog = require self::ROOT . '/lang/' . $locale . '/help_' . $module . '.php';
                     self::assertArrayNotHasKey($key, $catalog, $locale);
                 }
+            }
+        }
+    }
+
+    /** The help leaves these details to the operations docs: the reference and its target heading both exist. */
+    public function testShortenedBlocksReferToAnExistingSection(): void
+    {
+        foreach ([
+            'help_deploy.service_supervisor_p5' => ['deploy-chain.md', '## Wie der Bereitstellungsdienst beendet und neu gestartet wird'],
+            'help_packages.packages_p1_c' => ['mecm-scheduled-tasks.md', '## Package Import (Autoimporter)'],
+            'help_system_status.clientphases_p4_b' => ['client-flows.md', '## Clientlog'],
+        ] as $key => [$document, $heading]) {
+            $content = (string) file_get_contents(self::ROOT . '/../../docs/operations/' . $document);
+            self::assertStringContainsString("\n" . $heading . "\n", str_replace("\r\n", "\n", $content), $key);
+            foreach (Lang::LOCALES as $locale) {
+                self::assertStringContainsString('docs/operations/' . $document, $this->text($locale, $key), $locale . ' ' . $key);
             }
         }
     }
