@@ -59,6 +59,6 @@
         "Pester": "5.7.1",
         "PSScriptAnalyzer": "1.25.0"
     },
-    "pesterCoverageFloorPercent": 55,
-    "pesterCoverageComment": "Coverage-Ratchet (AP5) ueber die drei Common-/Packaging-Dateien; run-pester.ps1 setzt ihn auf Windows durch (die Registry-Testbloecke laufen nur dort). Der Wert darf nur steigen; senken ist eine Review-Entscheidung mit Begruendung."
+    "pesterCoverageFloorPercent": 84.5,
+    "pesterCoverageComment": "Coverage-Ratchet (AP5, AU6) ueber alle Bibliotheken VirtuSphere-*.ps1 unter Powershell-MECM; run-pester.ps1 setzt ihn auf Windows durch (die Registry-Testbloecke laufen nur dort). Der Wert darf nur steigen; senken ist eine Review-Entscheidung mit Begruendung."
 }
