@@ -349,6 +349,34 @@ Describe 'PowerShell-Loggingvertrag: Retention und parallele Prozesse' {
         }
     }
 
+    It 'Server fragt die Retention nicht je Logzeile ab, sondern erst zur faelligen Zeit' {
+        # AU6 (E11.1): Write-VsLog las den Marker je Zeile, und der Device-Sync
+        # schreibt im 10-Sekunden-Takt. Gezaehlt wird der wirkliche Aufruf.
+        $root = New-LoggingTempRoot
+        try {
+            $counts = Invoke-InLoggingScope -Path $script:ServerLogging -Arguments @($root) -Body {
+                param($r)
+                Initialize-VsLog -Component 'retention-takt' -LogRoot $r
+                $script:RetentionCalls = 0
+                function Invoke-VsLogRetention {
+                    $script:RetentionCalls++
+                    $script:VsLogRetentionNextCheck = (Get-Date).AddHours(1)
+                    return $true
+                }
+                $script:VsLogRetentionNextCheck = $null
+                1..5 | ForEach-Object { Write-VsLog -Message ('zeile {0}' -f $_) }
+                $first = $script:RetentionCalls
+                $script:VsLogRetentionNextCheck = (Get-Date).AddSeconds(-1)
+                1..5 | ForEach-Object { Write-VsLog -Message ('zeile {0}' -f $_) }
+                [pscustomobject]@{ First = $first; Second = $script:RetentionCalls }
+            }
+            $counts.First | Should -Be 1 -Because 'fuenf Zeilen vor der Faelligkeit brauchen genau eine Pruefung'
+            $counts.Second | Should -Be 2 -Because 'nach der Faelligkeit folgt genau eine weitere'
+        } finally {
+            Remove-Item -Path $root -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'Server ersetzt einen korrupten Cleanup-Marker und fuehrt die faellige Retention aus' {
         $root = New-LoggingTempRoot
         try {

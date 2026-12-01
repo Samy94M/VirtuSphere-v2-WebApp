@@ -2033,6 +2033,17 @@ Describe 'Installer: ein Re-Run ohne Parameter aendert keinen eingestellten Wert
         $promptConditions[0] | Should -Match 'PSBoundParameters'
     }
 
+    It 'der Kommentar zum ReportToken behauptet nichts, was der Code nicht haelt' {
+        # AU6 (E8): dort stand, ein leeres '' leere den Token, als es nicht
+        # stimmte. Der Satz lief ueber zwei Kommentarzeilen, deshalb zusammengezogen.
+        $tokens = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseInput($script:InstallerAst.Extent.Text, [ref]$tokens, [ref]$null)
+        $comments = @($tokens | Where-Object { [string]$_.Kind -eq 'Comment' } | ForEach-Object { $_.Text -replace '^\s*#\s?', '' })
+        $flat = (($comments -join ' ') -replace '\s+', ' ')
+        $flat | Should -Match 'ReportToken' -Because 'ohne Fundstelle prueft dieser Test nichts'
+        $flat | Should -Not -Match "Ausdruecklich '' uebergeben leert ihn weiterhin"
+    }
+
     It 'die Loeschung des Tokens steht im Log' {
         # Ein still verschwindender Rueckkanal ist der Fehler, den die
         # Erhaltungslogik urspruenglich behoben hat: auch die GEWOLLTE Loeschung
@@ -2242,6 +2253,23 @@ Describe 'Package_Vorlage: config.json wird vor der ersten Skriptausfuehrung gep
             param($n) $n -is [System.Management.Automation.Language.ExitStatementAst]
         }, $true) | Where-Object { $_.Extent.StartOffset -lt $firstLoop })
         $exitsBefore.Count | Should -BeGreaterThan 0
+    }
+
+    It 'jede Ablehnung von config.json beendet das Skript in ihrem eigenen Block' {
+        # AU6 (E5): die Zaehlung oben bleibt gruen, solange irgendeine Ablehnung
+        # beendet. Hier zaehlt jede Meldung "Installation abgebrochen" einzeln.
+        $refusals = @($script:TemplateAst.FindAll({ param($n)
+            $n -is [System.Management.Automation.Language.CommandAst] -and
+            $n.GetCommandName() -eq 'Write-Host' -and $n.Extent.Text -match 'Installation abgebrochen\.'
+        }, $true))
+        $refusals.Count | Should -BeGreaterThan 3 -Because 'fehlende Datei, kaputtes JSON, Pflichtfelder, ErrorAction und InstallationBehaviorType'
+        foreach ($refusal in $refusals) {
+            $block = $refusal.Parent
+            while ($block -and $block -isnot [System.Management.Automation.Language.StatementBlockAst]) { $block = $block.Parent }
+            $last = @($block.Statements)[-1]
+            ($last -is [System.Management.Automation.Language.ExitStatementAst] -and $last.Extent.Text -match '^exit\s+1$') |
+                Should -BeTrue -Because ('Zeile {0}: {1}' -f $refusal.Extent.StartLineNumber, $refusal.Extent.Text)
+        }
     }
 
     It 'laeuft unter Set-StrictMode' {

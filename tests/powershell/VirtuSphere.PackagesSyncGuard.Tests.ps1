@@ -123,6 +123,22 @@ Describe 'Packages-Sync T-05: der Sende-Guard fuer einen leeren Katalog ist gete
         $script:LoopBody | Should -Match 'if \(\$payload\.Count -eq 0\)'
     }
 
+    It 'legt den Hash-Anbieter einmal an, nicht je Schleifendurchlauf' {
+        # AU6 (E11.2): die Endlosschleife legte ihn sonst jede Minute neu an. Gegen
+        # alle Schleifen geprueft, nicht nur gegen die erste (die wartet auf die Registry).
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:PackagesSyncPath, [ref]$null, [ref]$null)
+        $creates = @($ast.FindAll({ param($n)
+            $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and $n.Extent.Text -match 'SHA256'
+        }, $true))
+        $creates.Count | Should -BeGreaterThan 0 -Because 'sonst prueft dieser Test die falsche Stelle'
+        $loops = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.LoopStatementAst] }, $true))
+        $loops.Count | Should -BeGreaterThan 1
+        foreach ($create in $creates) {
+            @($loops | Where-Object { $create.Extent.StartOffset -gt $_.Extent.StartOffset -and $create.Extent.EndOffset -lt $_.Extent.EndOffset }).Count |
+                Should -Be 0 -Because ('Zeile {0} legt den Anbieter in einer Schleife an' -f $create.Extent.StartLineNumber)
+        }
+    }
+
     It 'ein leerer Katalog wird nicht an das Portal gesendet und meldet warning/source_missing' {
         $r = Invoke-PackagesSyncOnce -Scenario 'empty-catalog'
         $r.Stopped | Should -BeTrue -Because 'sonst lief die Schleife nicht genau einmal'

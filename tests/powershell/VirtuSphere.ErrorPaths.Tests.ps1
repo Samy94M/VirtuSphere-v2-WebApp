@@ -1567,6 +1567,57 @@ Describe 'Client-Skripte melden keinen Erfolg fuer nicht geleistete Arbeit' {
             { Assert-DiskIsSafeTarget -Disk ([pscustomobject]@{ Number = 0; IsReadOnly = $false; IsBoot = $true; IsSystem = $true; Size = 42949672960 }) } |
                 Should -Throw '*Boot/System*'
         }
+
+        It 'Assert-DiskIsSafeTarget nennt einen Datentraeger ohne Groesse' {
+            # AU6 (E11.10): er fiel frueher aus beiden Listen und zaehlte in
+            # ProcessedDisks trotzdem mit.
+            { Assert-DiskIsSafeTarget -Disk ([pscustomobject]@{ Number = 3; IsReadOnly = $false; IsBoot = $false; IsSystem = $false; Size = 0 }) } |
+                Should -Throw '*3 meldet Groesse 0*'
+        }
+    }
+
+    It 'client_hostname faengt einen leer bereinigten Namen ab, bevor umbenannt wird' {
+        # AU6 (E10): sonst laeuft das Skript in Rename-Computer -NewName '' und
+        # meldet eine Framework-Exception statt einer Ursache. Die Bedingung wird
+        # ausgefuehrt, nicht nur gelesen.
+        $path = Join-Path $script:ClientsDir 'client_hostname.ps1'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
+        $guards = @($ast.FindAll({ param($n)
+            $n -is [System.Management.Automation.Language.IfStatementAst] -and
+            $n.Clauses[0].Item2.Extent.Text -match 'Sollname ohne gueltige Zeichen'
+        }, $true))
+        $guards.Count | Should -Be 1 -Because 'sonst prueft dieser Test die falsche Stelle'
+        $condition = [scriptblock]::Create($guards[0].Clauses[0].Item1.Extent.Text)
+        foreach ($case in @(@{ Value = ''; Expected = $true }, @{ Value = $null; Expected = $true }, @{ Value = 'VM-01'; Expected = $false })) {
+            $sanitized = $case.Value
+            [bool](& $condition) | Should -Be $case.Expected -Because ("Sollname '{0}' (leer bereinigt: {1})" -f $sanitized, $case.Expected)
+        }
+        @($guards[0].Clauses[0].Item2.Statements | Where-Object { $_ -is [System.Management.Automation.Language.ExitStatementAst] }).Count | Should -Be 1
+        $rename = @($ast.FindAll({ param($n)
+            $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Rename-Computer'
+        }, $true))
+        $rename.Count | Should -Be 1
+        $guards[0].Extent.EndOffset | Should -BeLessThan $rename[0].Extent.StartOffset
+    }
+
+    It 'client_getInfos sendet nur normalisierte MACs und laesst unbrauchbare weg' {
+        # AU6 (E11.7): die Zuweisung von $macs laeuft wirklich, mit der echten
+        # Normalisierung und einem Stellvertreter fuer die Abfrage.
+        $path = Join-Path $script:ClientsDir 'client_getInfos.ps1'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
+        $assignments = @($ast.FindAll({ param($n)
+            $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$macs'
+        }, $true))
+        $assignments.Count | Should -Be 1 -Because 'sonst prueft dieser Test die falsche Stelle'
+        $sent = Invoke-InFileScope -Path $script:ClientCommon -Arguments @($assignments[0].Right.Extent.Text) -Body {
+            param($expression)
+            function Get-CimInstance {
+                param($ClassName, $Filter)
+                foreach ($value in @('aa-bb-cc-dd-ee-01', '00:50:56:AA:BB:02', 'keine-mac')) { [pscustomobject]@{ MACAddress = $value } }
+            }
+            & ([scriptblock]::Create($expression))
+        }
+        @($sent) | Should -Be @('AA:BB:CC:DD:EE:01', '00:50:56:AA:BB:02')
     }
 
     It 'client_staticip wertet null konfigurierte Adapter als Fehlschlag' {

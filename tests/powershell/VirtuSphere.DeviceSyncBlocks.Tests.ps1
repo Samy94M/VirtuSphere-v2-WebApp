@@ -128,11 +128,30 @@ Describe 'New-VsDeviceCollection: exakter Name statt Wildcard-Treffer (AU1 K-02)
         function Move-CMObject {
             [CmdletBinding()]
             param([Parameter(ValueFromPipeline)]$InputObject, $FolderPath)
-            process { $script:CollectionMoves.Add(('{0}|{1}' -f $InputObject.CollectionID, $FolderPath)) }
+            process {
+                if ($script:MoveError) { throw $script:MoveError }
+                $script:CollectionMoves.Add(('{0}|{1}' -f $InputObject.CollectionID, $FolderPath))
+            }
         }
     }
 
+    It 'meldet dem Aufrufer ein gescheitertes Verschieben und behaelt die Collection' {
+        # AU6 (E11.3): nur WARN hiesse, der Lauf meldet ok, waehrend die Collection
+        # im Wurzelordner liegt. FolderFailed ist der einzige Weg zum Zaehler.
+        $script:MoveError = 'Ordner fehlt'
+        $script:MoveLog = New-Object System.Collections.Generic.List[string]
+        function Write-VsLog { param($Level, $Context, $Message) $script:MoveLog.Add(('{0}|{1}' -f $Level, $Message)) }
+
+        $result = New-VsDeviceCollection -Name 'Mission B' -FolderPath 'PS1:\DeviceCollection\VirtuSphere_Missions'
+
+        $result.FolderFailed | Should -BeTrue
+        $result.Collection.Name | Should -BeExactly 'Mission B'
+        $script:MoveLog.Count | Should -Be 1
+        $script:MoveLog[0] | Should -Match '^WARN\|.*Ordner fehlt'
+    }
+
     BeforeEach {
+        $script:MoveError = ''
         $script:Collections.Clear()
         $script:CollectionMoves.Clear()
         $script:ProviderReturnsCreated = $true

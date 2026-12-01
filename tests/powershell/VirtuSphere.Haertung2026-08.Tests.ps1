@@ -42,7 +42,7 @@ BeforeAll {
     $script:InstMecm      = Join-Path $script:PsRoot 'install-VirtuSphere-MECM.ps1'
     $script:InstClients   = Join-Path $script:PsRoot 'install-VirtuSphere-Clients.ps1'
     $script:Template      = Join-Path (Join-Path $script:PsRoot 'Package_Vorlage') 'install.ps1'
-    $script:FixtureDir    = Join-Path $PSScriptRoot 'fixtures\haertung2026'
+    $script:FixtureDir    = Join-Path $PSScriptRoot 'fixtures\script-fences'
 
     # Dot-Source im Kindscope, damit Stubs nur im jeweiligen Testscope leben
     # (gleiche Technik wie in den bestehenden Suites).
