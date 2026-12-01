@@ -473,6 +473,58 @@ final class HelpAccuracyContractTest extends TestCase
         }
     }
 
+    /**
+     * health-matrix.spec.js reads the rendered page for PHP error markers. A
+     * text with such a marker is red there although PHP reported nothing
+     * (settings_backup_state3 began with "Warning:"). The list is the spec's own.
+     */
+    public function testNoCatalogOrHelpPartialCarriesAPhpErrorMarker(): void
+    {
+        $markers = $this->phpErrorMarkers();
+        $checked = 0;
+        $partials = 0;
+        $hits = [];
+        $scan = static function (string $where, string $text) use ($markers, &$hits): void {
+            foreach ($markers as $marker) {
+                if (str_contains($text, $marker)) {
+                    $hits[] = $where . ': ' . $marker;
+                }
+            }
+        };
+        foreach (Lang::LOCALES as $locale) {
+            foreach (glob(self::ROOT . '/lang/' . $locale . '/*.php') ?: [] as $path) {
+                foreach ((array) require $path as $key => $text) {
+                    $checked++;
+                    $scan($locale . '/' . basename($path) . ' ' . $key, (string) $text);
+                }
+            }
+        }
+        // Text between the PHP blocks and literals, where a label and its colon could meet.
+        foreach (glob(self::ROOT . '/lib/help/*.php') ?: [] as $path) {
+            $partials++;
+            foreach (token_get_all((string) file_get_contents($path)) as $token) {
+                if (is_array($token) && in_array($token[0], [T_INLINE_HTML, T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true)) {
+                    $scan(basename($path) . ':' . $token[2], $token[1]);
+                }
+            }
+        }
+        self::assertSame([], $hits);
+        self::assertGreaterThan(1000, $checked, 'zero-match');
+        self::assertGreaterThan(8, $partials, 'zero-match');
+    }
+
+    /** @return list<string> */
+    private function phpErrorMarkers(): array
+    {
+        $spec = (string) file_get_contents(self::ROOT . '/../../tests/e2e/specs/health-matrix.spec.js');
+        self::assertSame(1, preg_match('/const PHP_ERROR_MARKERS = \[(.*?)\];/s', $spec, $list), 'the spec names its markers');
+        $count = preg_match_all("/^\s*'([^']+)',\s*$/m", $list[1], $found);
+        self::assertSame(substr_count($list[1], ','), $count, 'every marker is read');
+        self::assertContains('Warning:', $found[1]);
+
+        return array_values($found[1]);
+    }
+
     public function testHelpCatalogsKeepTheArrowSpacing(): void
     {
         $seen = 0;
