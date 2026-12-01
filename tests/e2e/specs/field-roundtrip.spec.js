@@ -2,7 +2,7 @@
 // context. The value under test is mission_name, because one field renders in
 // three escaping contexts: the missions list cell (HTML text), the mission
 // detail heading (HTML text) and the rename input (HTML attribute), and it
-// accepts hostile input (the only restriction is "no spaces"). vm_name was the
+// accepts hostile input (no spaces and no `* ? [ ]`, nothing else). vm_name was the
 // obvious candidate but is charset-restricted to a NetBIOS name, so it rejects
 // the matrix rather than round-tripping it.
 //
@@ -28,7 +28,8 @@ const PROBES = [
   { label: 'attribute breakout attempt', value: PREFIX + '"><img/src=x>' },
   { label: 'SQL metachars', value: PREFIX + "';DROP-TABLE-vms;--" },
   { label: '4-byte UTF-8 emoji', value: PREFIX + '🚀🖥️ok' },
-  { label: 'YAML metachars', value: PREFIX + 'x:y#{a}&*b' },
+  // No `*`: a mission name refuses the wildcards (AU2, see the last test).
+  { label: 'YAML metachars', value: PREFIX + 'x:y#{a}&!|%@b' },
 ];
 
 const HTML_ENTITY = /&(?:lt|gt|amp|quot|#0?39|#x27);/;
@@ -196,3 +197,17 @@ echo 'READY';
   );
   expect(missionColumn(missionId, 'mission_name'), 'value unchanged after a no-op re-save').toBe(value);
 });
+
+// AU2: the name becomes an MECM collection name, where these four are wildcards.
+for (const character of ['*', '?', '[', ']']) {
+  test(`mission_name refuses ${character} in the form and writes nothing`, async ({ page }) => {
+    const value = `${PREFIX}x:y#{a}&${character}b`;
+    expect(await createMissionViaUi(page, value), 'no mission was created').toBe(0);
+
+    const field = page.locator('form:has(input[name="action"][value="create"]) input[name="mission_name"]');
+    await expect(field, 'the field is marked').toHaveAttribute('aria-invalid', 'true');
+    await expect(field, 'the value stays').toHaveValue(value);
+    await expect(page.locator('.alert-error[role="alert"]'), 'the message names the characters')
+      .toContainText('The name must not contain the characters * ? [ ].');
+  });
+}
