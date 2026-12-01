@@ -1011,3 +1011,28 @@ function Format-ToolResult {
     if ($Result.ExitCode -eq 0) { return New-PassResult $OkDetail $Result.Output }
     return New-FailResult ("{0} (exit {1})" -f $FailDetail, $Result.ExitCode) $Result.Output
 }
+
+# AU9 (W-10): Testzahl aus dem JUnit-Bericht eines PHPUnit-Laufs; $null ohne
+# lesbaren Bericht.
+function Get-JUnitTestCount {
+    param([string]$JUnitPath)
+    if (-not (Test-Path -LiteralPath $JUnitPath -PathType Leaf)) { return $null }
+    try { [xml]$report = [System.IO.File]::ReadAllText($JUnitPath) } catch { return $null }
+    return @($report.SelectNodes('//testcase')).Count
+}
+
+# Ein gruener PHPUnit-Lauf zaehlt nur mit mindestens einem Test im Bericht.
+# --fail-on-empty-test-suite macht null Tests schon im Exitcode rot; die Zahl
+# belegt es am Ergebnis und steht im Detail. Rot bleibt rot, auch ohne Bericht.
+function Format-PhpUnitResult {
+    param($Result, [string]$JUnitPath, [string]$OkDetail, [string]$FailDetail)
+    $tests = Get-JUnitTestCount $JUnitPath
+    if (-not $Result.StartFailed -and $Result.ExitCode -eq 0) {
+        if ($null -eq $tests) { return New-InfraResult 'PHPUnit endete mit 0, aber ohne lesbaren JUnit-Bericht' $Result.Output }
+        if ($tests -eq 0) { return New-InfraResult 'PHPUnit fuehrte keinen Test aus (Zero-Match)' $Result.Output }
+        $OkDetail = '{0}, {1} Test(s)' -f $OkDetail, $tests
+    } elseif ($null -ne $tests -and $tests -eq 0) {
+        $FailDetail += ', 0 Tests im Bericht'
+    }
+    return Format-ToolResult $Result $OkDetail $FailDetail
+}

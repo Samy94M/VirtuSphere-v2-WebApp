@@ -39,12 +39,16 @@
     powershell -NoProfile -File scripts\run-pester.ps1
 
 .NOTES
-    Exitcodes: 0 alles gruen; 1 Analyzer-Befunde oder rote Tests; 3 ein
-    Toolmodul fehlt (Infrastruktur, nicht Befund). check.ps1 unterscheidet
+    Exitcodes: 0 alles gruen; 1 Analyzer-Befunde oder rote Tests; 3 kein
+    Urteil (Infrastruktur, nicht Befund). check.ps1 unterscheidet
     fail/infrastructure_error ausschliesslich ueber diesen Code, nie ueber
-    Textmuster im Output: Testnamen duerfen jedes Wort enthalten. Ein
-    Kindprozess ohne Ergebnisdatei gilt wie ein fehlendes Ergebnisobjekt als
-    Infrastruktur (3), nie als gruen.
+    Textmuster im Output: Testnamen duerfen jedes Wort enthalten.
+    3 steht fuer alles, was ein Urteil verhindert: Modul fehlt, Kindprozess
+    ohne Ergebnisdatei, kein Ergebnisobjekt, 0 Tests, nicht gelaufene oder
+    unentschiedene Tests. Den Grund nennt die Zeile
+    '[n/total] infrastructure_error <Einheit>: <Grund>'. Ein Befund, der schon
+    vorliegt, geht vor (1), und eine Einheit ohne Urteil haelt die folgenden
+    nicht auf (AU9, W-08).
 #>
 [CmdletBinding()]
 param(
@@ -63,11 +67,61 @@ $scriptRoot = Join-Path $repoRoot 'Powershell-MECM'
 # pwsh auf Linux (CI), wo '\' kein Pfadtrenner ist.
 $testRoot = Join-Path (Join-Path $repoRoot 'tests') 'powershell'
 $failed = $false
+# Eine Einheit blieb ohne Urteil. Rot geht vor (siehe .NOTES).
+$withoutVerdict = $false
 $unitTotal = 0
 # Zwei Analyzer-Laeufe: Powershell-MECM (Server-Regelsatz) und scripts/tests (Tooling-Regelsatz).
 if (-not $SkipAnalyzer) { $unitTotal += 2 }
 if (-not $SkipTests) { $unitTotal++ }
 $unitPosition = 0
+
+# Die Einheit n/total endet ohne Urteil; der Aufrufer faehrt danach mit der
+# naechsten Einheit fort oder beendet die letzte ueber Stop-WithoutVerdict.
+function Write-WithoutVerdict {
+    param([string]$Reason)
+    Write-Host ('[{0}/{1}] infrastructure_error {2}: {3}' -f $unitPosition, $unitTotal, $unitName, $Reason) -ForegroundColor Red
+}
+
+# Ende des Laufs in der letzten Einheit: ein frueherer Befund verschwindet nie
+# hinter dem fehlenden Urteil.
+function Stop-WithoutVerdict {
+    param([string]$Reason)
+    Write-WithoutVerdict $Reason
+    if ($failed) { exit 1 }
+    exit 3
+}
+
+# Uebersprungene, unentschiedene und nicht gelaufene Tests eines Run-Objekts:
+# Art, Datei, Testpfad und Grund (T-12).
+function Get-PesterUnexecutedTests {
+    param($Run)
+    return @(foreach ($kind in @('Skipped', 'Inconclusive', 'NotRun')) {
+            foreach ($test in @(Get-PesterRunValue $Run $kind)) {
+                if ($null -eq $test) { continue }
+                $file = ''
+                $block = Get-PesterRunValue $test 'Block'
+                $container = Get-PesterRunValue (Get-PesterRunValue $block 'BlockContainer') 'Item'
+                if ($null -eq $container) { $container = Get-PesterRunValue (Get-PesterRunValue (Get-PesterRunValue $block 'Root') 'BlockContainer') 'Item' }
+                if ($null -ne $container) { $file = Split-Path ([string]$container) -Leaf }
+                $name = [string](Get-PesterRunValue $test 'ExpandedPath')
+                if ($name -eq '') { $name = [string](Get-PesterRunValue $test 'Name') }
+                [pscustomobject]@{ kind = $kind; file = $file; name = $name; reason = (Get-PesterContainerErrorLine $test) }
+            }
+        })
+}
+
+# Die Umgebung, von der abhaengt, welche Tests laufen: System, Engine, Rechte.
+function Get-PesterEnvironmentName {
+    $system = 'Linux'
+    $rights = ''
+    if ($env:OS -eq 'Windows_NT') {
+        $system = 'Windows'
+        $principal = New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())
+        $rights = ', nicht erhoeht'
+        if ($principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $rights = ', erhoeht' }
+    }
+    return ('{0}, PowerShell {1}.{2}{3}' -f $system, $PSVersionTable.PSVersion.Major, $PSVersionTable.PSVersion.Minor, $rights)
+}
 
 # Liest eine Eigenschaft defensiv: fehlt sie (andere Pester-Version, Testdouble),
 # ist das Ergebnis $null statt eines Abbruchs.
@@ -220,6 +274,10 @@ if ($PartitionSpec -ne '') {
         failedCount           = [int](Get-PesterRunValue $run 'FailedCount')
         failedContainersCount = [int](Get-PesterRunValue $run 'FailedContainersCount')
         failedBlocksCount     = [int](Get-PesterRunValue $run 'FailedBlocksCount')
+        skippedCount          = [int](Get-PesterRunValue $run 'SkippedCount')
+        inconclusiveCount     = [int](Get-PesterRunValue $run 'InconclusiveCount')
+        notRunCount           = [int](Get-PesterRunValue $run 'NotRunCount')
+        unexecuted            = @(Get-PesterUnexecutedTests $run)
         containers            = @(foreach ($container in @($run.Containers)) {
                 if ($null -eq $container) { continue }
                 [ordered]@{ item = [string]$container.Item; result = [string]$container.Result; error = (Get-PesterContainerErrorLine $container)
@@ -396,6 +454,10 @@ function Merge-PesterPartitionResult {
         FailedCount           = (& $sum 'failedCount')
         FailedContainersCount = (& $sum 'failedContainersCount')
         FailedBlocksCount     = (& $sum 'failedBlocksCount')
+        SkippedCount          = (& $sum 'skippedCount')
+        InconclusiveCount     = (& $sum 'inconclusiveCount')
+        NotRunCount           = (& $sum 'notRunCount')
+        Unexecuted            = @(foreach ($part in $Parts) { foreach ($test in @($part.unexecuted)) { if ($null -ne $test) { $test } } })
         Containers            = @(foreach ($part in $Parts) {
                 foreach ($container in @($part.containers)) {
                     if ($null -eq $container) { continue }
@@ -413,27 +475,28 @@ if (-not $SkipAnalyzer) {
     $unitPosition++
     $unitName = 'PSScriptAnalyzer (Powershell-MECM)'
     Write-Host ('[{0}/{1}] RUN  {2}' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Cyan
-    if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
-        Write-Host 'PSScriptAnalyzer fehlt. Install-Module PSScriptAnalyzer -Scope CurrentUser' -ForegroundColor Red
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: Modul fehlt' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-        exit 3
-    }
+    $findings = $null
     try {
+        if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+            throw 'Modul PSScriptAnalyzer fehlt (Install-Module PSScriptAnalyzer -Scope CurrentUser)'
+        }
         Import-Module PSScriptAnalyzer -ErrorAction Stop
         $settings = Join-Path $repoRoot 'PSScriptAnalyzerSettings.psd1'
         $findings = @(Invoke-ScriptAnalyzer -Path $scriptRoot -Recurse -Settings $settings)
     } catch {
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: {3}' -f $unitPosition, $unitTotal, $unitName, $_.Exception.Message) -ForegroundColor Red
-        exit 3
+        # Ohne Urteil; die folgenden Einheiten laufen trotzdem (AU9).
+        Write-WithoutVerdict $_.Exception.Message
+        $withoutVerdict = $true
+        $findings = $null
     }
 
-    if ($findings.Count -gt 0) {
+    if ($null -ne $findings -and $findings.Count -gt 0) {
         $findings | Sort-Object Severity, ScriptName, Line | ForEach-Object {
             Write-Host ('    {0,-11} {1}:{2} {3} [{4}]' -f $_.Severity, (Split-Path $_.ScriptPath -Leaf), $_.Line, $_.Message, $_.RuleName) -ForegroundColor Yellow
         }
         Write-Host ('[{0}/{1}] fail {2}: {3} Befund(e)' -f $unitPosition, $unitTotal, $unitName, $findings.Count) -ForegroundColor Red
         $failed = $true
-    } else {
+    } elseif ($null -ne $findings) {
         Write-Host ('[{0}/{1}] pass {2}: keine Befunde' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Green
     }
 }
@@ -445,28 +508,29 @@ if (-not $SkipAnalyzer) {
     $unitPosition++
     $unitName = 'PSScriptAnalyzer (scripts, tests\powershell)'
     Write-Host ('[{0}/{1}] RUN  {2}' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Cyan
-    if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
-        Write-Host 'PSScriptAnalyzer fehlt. Install-Module PSScriptAnalyzer -Scope CurrentUser' -ForegroundColor Red
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: Modul fehlt' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-        exit 3
-    }
+    $findings = $null
     try {
+        if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+            throw 'Modul PSScriptAnalyzer fehlt (Install-Module PSScriptAnalyzer -Scope CurrentUser)'
+        }
         Import-Module PSScriptAnalyzer -ErrorAction Stop
         $toolingSettings = Join-Path $repoRoot 'PSScriptAnalyzerSettings.Tooling.psd1'
         $toolingPaths = @((Join-Path $repoRoot 'scripts'), $testRoot)
         $findings = @(foreach ($toolingPath in $toolingPaths) { Invoke-ScriptAnalyzer -Path $toolingPath -Recurse -Settings $toolingSettings })
     } catch {
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: {3}' -f $unitPosition, $unitTotal, $unitName, $_.Exception.Message) -ForegroundColor Red
-        exit 3
+        # Ohne Urteil; die folgenden Einheiten laufen trotzdem (AU9).
+        Write-WithoutVerdict $_.Exception.Message
+        $withoutVerdict = $true
+        $findings = $null
     }
 
-    if ($findings.Count -gt 0) {
+    if ($null -ne $findings -and $findings.Count -gt 0) {
         $findings | Sort-Object Severity, ScriptName, Line | ForEach-Object {
             Write-Host ('    {0,-11} {1}:{2} {3} [{4}]' -f $_.Severity, (Split-Path $_.ScriptPath -Leaf), $_.Line, $_.Message, $_.RuleName) -ForegroundColor Yellow
         }
         Write-Host ('[{0}/{1}] fail {2}: {3} Befund(e)' -f $unitPosition, $unitTotal, $unitName, $findings.Count) -ForegroundColor Red
         $failed = $true
-    } else {
+    } elseif ($null -ne $findings) {
         Write-Host ('[{0}/{1}] pass {2}: keine Befunde' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Green
     }
 }
@@ -488,16 +552,14 @@ if (-not $SkipTests) {
             $lockedPester = [string](Get-Content -Raw -Path $lockPath | ConvertFrom-Json).powershellModules.Pester
         } catch {
             Write-Host ('tool-lock.json unlesbar: {0}' -f $_.Exception.Message) -ForegroundColor Red
-            Write-Host ('[{0}/{1}] infrastructure_error {2}: tool-lock.json unlesbar' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-            exit 3
+            Stop-WithoutVerdict 'tool-lock.json unlesbar'
         }
     }
     if ($lockedPester) {
         $pester = Get-Module -ListAvailable Pester | Where-Object { "$($_.Version)" -eq $lockedPester } | Select-Object -First 1
         if (-not $pester) {
             Write-Host ('Pester {0} (tool-lock.json) fehlt. Install-Module Pester -RequiredVersion {0} -Scope CurrentUser -Force -SkipPublisherCheck' -f $lockedPester) -ForegroundColor Red
-            Write-Host ('[{0}/{1}] infrastructure_error {2}: Modul fehlt' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-            exit 3
+            Stop-WithoutVerdict ('Modul Pester{0} fehlt' -f $(if ($lockedPester) { ' ' + $lockedPester } else { '' }))
         }
     } else {
         # Ohne Lockdatei (Checkout-Fragment, Fixture-Root): dev-freundlicher
@@ -505,14 +567,10 @@ if (-not $SkipTests) {
         $pester = Get-Module -ListAvailable Pester | Where-Object { $_.Version.Major -ge 5 } | Sort-Object Version -Descending | Select-Object -First 1
         if (-not $pester) {
             Write-Host 'Pester 5+ fehlt (die Windows-Inbox-Version 3.4 reicht nicht). Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck' -ForegroundColor Red
-            Write-Host ('[{0}/{1}] infrastructure_error {2}: Modul fehlt' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-            exit 3
+            Stop-WithoutVerdict ('Modul Pester{0} fehlt' -f $(if ($lockedPester) { ' ' + $lockedPester } else { '' }))
         }
     }
-    try { Import-Module $pester.Path -ErrorAction Stop } catch {
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: {3}' -f $unitPosition, $unitTotal, $unitName, $_.Exception.Message) -ForegroundColor Red
-        exit 3
-    }
+    try { Import-Module $pester.Path -ErrorAction Stop } catch { Stop-WithoutVerdict $_.Exception.Message }
 
     $config = New-PesterConfiguration
     $config.Run.Path = $testRoot
@@ -541,8 +599,7 @@ if (-not $SkipTests) {
     }
     $coveragePaths = @(Get-ChildItem -LiteralPath $scriptRoot -Recurse -File -Filter 'VirtuSphere-*.ps1' | Sort-Object FullName | ForEach-Object { $_.FullName })
     if ($null -ne $coverageFloor -and $coveragePaths.Count -eq 0) {
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: keine Bibliothek fuer die Coverage gefunden' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-        exit 3
+        Stop-WithoutVerdict 'keine Bibliothek fuer die Coverage gefunden'
     }
     if ($null -ne $coverageFloor) {
         $config.CodeCoverage.Enabled = $true
@@ -559,10 +616,7 @@ if (-not $SkipTests) {
     $durationStore = Get-PesterDurationStorePath $repoRoot
     $previousDurations = Read-PesterDurations $durationStore
     if ($partitionCount -le 1) {
-        try { $result = Invoke-Pester -Configuration $config } catch {
-            Write-Host ('[{0}/{1}] infrastructure_error {2}: {3}' -f $unitPosition, $unitTotal, $unitName, $_.Exception.Message) -ForegroundColor Red
-            exit 3
-        }
+        try { $result = Invoke-Pester -Configuration $config } catch { Stop-WithoutVerdict $_.Exception.Message }
         $resultRun = @($result) | Where-Object { $null -ne $_ -and $_.PSObject.Properties['Containers'] } | Select-Object -Last 1
         if ($null -ne $resultRun) { Save-PesterDurations -Path $durationStore -Previous $previousDurations -Containers @($resultRun.Containers) -Files $testFiles }
     } else {
@@ -618,7 +672,7 @@ if (-not $SkipTests) {
                     $parts += $part
                     $partWord = 'pass'
                     $partColor = 'Green'
-                    if ($part.result -eq 'Failed' -or $part.failedCount -gt 0 -or $part.failedContainersCount -gt 0 -or $part.failedBlocksCount -gt 0) { $partWord = 'fail'; $partColor = 'Red' }
+                    if ($part.result -eq 'Failed' -or $part.failedCount -gt 0 -or $part.failedContainersCount -gt 0 -or $part.failedBlocksCount -gt 0) { $partWord = 'fail'; $partColor = 'Red'; $failed = $true }
                     Write-Host ('[{0}/{1}] {2} Pester-Teil {0}/{1}: {3} Test(s), {4} rot ({5}s)' -f $child.Index, $partitionCount, $partWord, $part.totalCount, $part.failedCount, $seconds) -ForegroundColor $partColor
                 }
                 if (@($children | Where-Object { -not $_.Finished }).Count -gt 0) { Start-Sleep -Milliseconds 250 }
@@ -629,8 +683,8 @@ if (-not $SkipTests) {
             Remove-Item -Recurse -Force -LiteralPath $partRoot -ErrorAction SilentlyContinue
         }
         if ($partMissing.Count -gt 0) {
-            Write-Host ('[{0}/{1}] infrastructure_error {2}: Pester-Teil(e) {3} ohne Ergebnis' -f $unitPosition, $unitTotal, $unitName, ($partMissing -join ', ')) -ForegroundColor Red
-            exit 3
+            # Ein rotes Teil steht schon in $failed und geht vor.
+            Stop-WithoutVerdict ('Pester-Teil(e) {0} ohne Ergebnis' -f ($partMissing -join ', '))
         }
         Save-PesterDurations -Path $durationStore -Previous $previousDurations -Containers @($parts | ForEach-Object { @($_.containers) }) -Files $testFiles
         $result = Merge-PesterPartitionResult -Parts $parts -CoverageConfigured ($null -ne $coverageFloor)
@@ -642,8 +696,7 @@ if (-not $SkipTests) {
     # Ausgabe meldete trotzdem "Test(s) gruen" ohne Zahl.
     $run = @($result) | Where-Object { $null -ne $_ -and $_.PSObject.Properties['Result'] -and $_.PSObject.Properties['Containers'] } | Select-Object -Last 1
     if ($null -eq $run) {
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: Invoke-Pester lieferte kein Ergebnisobjekt' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-        exit 3
+        Stop-WithoutVerdict 'Invoke-Pester lieferte kein Ergebnisobjekt'
     }
 
     $pesterFailed = $false
@@ -708,8 +761,22 @@ if (-not $SkipTests) {
     $failedBlocksCount = [int](Get-PesterRunValue $run 'FailedBlocksCount')
     $totalCount = [int](Get-PesterRunValue $run 'TotalCount')
     $passedCount = [int](Get-PesterRunValue $run 'PassedCount')
+    $skippedCount = [int](Get-PesterRunValue $run 'SkippedCount')
+    $inconclusiveCount = [int](Get-PesterRunValue $run 'InconclusiveCount')
+    $notRunCount = [int](Get-PesterRunValue $run 'NotRunCount')
     $failedContainers = @($run.Containers | Where-Object { $null -ne $_ -and $_.Result -eq 'Failed' })
     $pesterRunFailed = ($pesterResult -ne 'Passed') -or ($failedCount -gt 0) -or ($failedContainersCount -gt 0) -or ($failedBlocksCount -gt 0) -or ($failedContainers.Count -gt 0)
+
+    # Was hier nicht lief, je Umgebung und namentlich (T-12). Welche Tests das
+    # sind, haengt an System, Engine und Rechten des Laufs.
+    $unexecuted = Get-PesterRunValue $run 'Unexecuted'
+    if ($null -eq $unexecuted) { $unexecuted = Get-PesterUnexecutedTests $run }
+    $kindNames = @{ Skipped = 'uebersprungen'; Inconclusive = 'unentschieden'; NotRun = 'nicht gelaufen' }
+    foreach ($test in @($unexecuted)) {
+        $reason = if ([string]$test.reason -ne '') { ' (' + $test.reason + ')' } else { '' }
+        Write-Host ('    {0}: {1}: {2}{3}' -f $kindNames[[string]$test.kind], $test.file, $test.name, $reason) -ForegroundColor Yellow
+    }
+    Write-Host ('    Pester-Umgebung {0}: {1} gruen, {2} uebersprungen, {3} unentschieden, {4} nicht gelaufen' -f (Get-PesterEnvironmentName), $passedCount, $skippedCount, $inconclusiveCount, $notRunCount)
 
     if ($pesterRunFailed -or $pesterFailed) {
         if ($pesterResult -ne 'Passed') {
@@ -722,13 +789,19 @@ if (-not $SkipTests) {
         $failed = $true
     } elseif ($totalCount -eq 0) {
         # Nichts gescheitert, aber auch nichts geprueft: ein leerer Lauf ist kein Gruen.
-        Write-Host ('[{0}/{1}] infrastructure_error {2}: 0 Tests entdeckt' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
-        exit 3
+        Stop-WithoutVerdict '0 Tests entdeckt'
+    } elseif ($inconclusiveCount -gt 0 -or $notRunCount -gt 0) {
+        # Unentschieden heisst: eine Voraussetzung fehlte. Ohne Filter bleibt auch
+        # kein Test ungelaufen. Beides war in der CI 0 (AU9) und ist kein Gruen.
+        Stop-WithoutVerdict ('{0} Test(s) unentschieden, {1} nicht gelaufen' -f $inconclusiveCount, $notRunCount)
+    } elseif ($passedCount -eq 0) {
+        Stop-WithoutVerdict ('kein Test gelaufen, {0} uebersprungen' -f $skippedCount)
     } else {
         Write-Host ('[{0}/{1}] pass {2}: {3} Test(s) gruen' -f $unitPosition, $unitTotal, $unitName, $passedCount) -ForegroundColor Green
     }
 }
 
 if ($failed) { exit 1 }
+if ($withoutVerdict) { exit 3 }
 Write-Host 'PowerShell-Pruefungen gruen.' -ForegroundColor Green
 exit 0

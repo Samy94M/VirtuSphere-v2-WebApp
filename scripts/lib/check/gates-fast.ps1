@@ -77,6 +77,68 @@ function Invoke-ContractSteps {
     return New-PassResult ('{0} [{1}]' -f $OkDetail, ($timings -join '; ')) $output
 }
 
+# AU9 (W-01): welche Commits das Gate name-denylist prueft.
+#   Push in der CI  die gepushte Spanne CI_BEFORE..CI_AFTER, dieselben Werte wie
+#                   scripts/select-ci-lane.sh. origin/main ist dort schon der
+#                   gepushte Commit, origin/main..HEAD also immer leer.
+#   sonst           origin/main..HEAD, die neue Historie vor dem Push.
+# Eine leere Spanne oder ein unbekannter Vorgaenger prueft den ganzen Stand. Ohne
+# verlaessliche Historie (flacher Checkout, Spanne passt nicht zum Checkout,
+# origin/main fehlt) ist das Ergebnis infrastructure_error.
+function Get-NameDenylistScope {
+    $git = { param([string[]]$GitArguments) Invoke-Tool 'git' (@('-C', $repoRoot) + $GitArguments) }
+    $tree = { param([string]$Reason) @{ Outcome = $null; Arguments = @('--tree', 'HEAD'); Label = ('ganzer Stand ({0})' -f $Reason) } }
+    $infra = { param([string]$Detail, $Output) @{ Outcome = (New-InfraResult $Detail $Output) } }
+    $objectId = '^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
+    if ("$env:CI_EVENT_NAME" -ceq 'push') {
+        $head = & $git @('rev-parse', '--verify', '--quiet', 'HEAD^{commit}')
+        $headId = (@($head.Output) -join '').Trim()
+        if ($head.ExitCode -ne 0 -or $headId -cnotmatch $objectId -or "$env:CI_AFTER" -cne $headId) {
+            return (& $infra 'CI_AFTER ist nicht der ausgecheckte Stand; die gepushte Spanne ist nicht ableitbar' $head.Output)
+        }
+        $shallow = & $git @('rev-parse', '--is-shallow-repository')
+        if ($shallow.ExitCode -ne 0 -or (@($shallow.Output) -join '').Trim() -cne 'false') {
+            return (& $infra 'flacher Checkout; die gepushte Spanne ist nicht vollstaendig (fetch-depth: 0)' $shallow.Output)
+        }
+        $base = "$env:CI_BEFORE"
+        if ($base -cnotmatch $objectId) { return (& $tree 'Vorgaenger ist keine Commit-ID') }
+        $known = & $git @('cat-file', '-e', ($base + '^{commit}'))
+        if ($known.ExitCode -ne 0) { return (& $tree 'Vorgaenger ist im Checkout unbekannt') }
+        $range = $base + '..' + $headId
+        $label = $base.Substring(0, 8) + '..' + $headId.Substring(0, 8)
+    } else {
+        $base = 'origin/main'
+        $probe = & $git @('rev-parse', '--verify', '--quiet', ($base + '^{commit}'))
+        if ($probe.ExitCode -ne 0) {
+            return (& $infra ('Basis {0} fehlt im Repo; ohne sie ist der Bereich nicht ableitbar (git fetch origin)' -f $base) $probe.Output)
+        }
+        $range = $base + '..HEAD'
+        $label = $range
+    }
+    $count = & $git @('rev-list', '--count', $range, '--')
+    $countText = (@($count.Output) -join '').Trim()
+    if ($count.ExitCode -ne 0 -or $countText -notmatch '^\d+$') { return (& $infra ('Bereich {0} nicht lesbar' -f $label) $count.Output) }
+    if ([int]$countText -eq 0) { return (& $tree ('{0} ohne Commits' -f $label)) }
+    return @{ Outcome = $null; Arguments = @('--range', $range); Label = $label }
+}
+
+# AU9 (W-08): warum run-pester.ps1 ohne Urteil blieb, aus seiner eigenen
+# Ergebniszeile. Nur fuer die Beschriftung; ueber die Klasse entscheidet allein
+# der Exitcode. Zeilen der Teile ('[Teil k/K]', 'Pester-Teil k/K') zaehlen nicht.
+function Get-RunPesterInfraReasons {
+    param([string[]]$Output = @())
+    return @(@($Output) | Where-Object { "$_" -match '^\[\d+/\d+\] infrastructure_error (?!Pester-Teil \d)\S' } |
+        ForEach-Object { ("$_" -replace '^\[\d+/\d+\] infrastructure_error ', '').Trim() })
+}
+
+# AU9 (T-12): die Zaehlerzeile des Pesterlaufs samt Umgebung; leer, wenn keine da ist.
+function Get-RunPesterEnvironmentLine {
+    param([string[]]$Output = @())
+    $lines = @(@($Output) | Where-Object { "$_" -match '^    Pester-Umgebung ' })
+    if ($lines.Count -eq 0) { return '' }
+    return ("$($lines[-1])".Trim() -replace '^Pester-Umgebung ', '')
+}
+
 function Register-FastCheckGates {
     Add-Gate -Name 'compose-config' -Lanes $allLanes -Kind 'container' -Body {
         $r = Invoke-Tool 'docker' @('compose', '--project-directory', $repoRoot, 'config', '--quiet')
@@ -133,9 +195,9 @@ function Register-FastCheckGates {
             '-v', (($artifactDir -replace '\\', '/') + ':/qa-evidence'),
             '--tmpfs', '/repo/Docker/WebAPI/var:mode=1777', '--tmpfs', '/repo/Docker/WebAPI/logs:mode=1777',
             '-v', ($qaAppEnvFile + ':/repo/.env:ro'), '-v', ($qaAppEnvFile + ':/repo/Docker/WebAPI/.env:ro'),
-            $toolImages.php, 'php', 'vendor/bin/phpunit', '--testsuite', 'unit', '--fail-on-skipped',
+            $toolImages.php, 'php', 'vendor/bin/phpunit', '--testsuite', 'unit', '--fail-on-skipped', '--fail-on-empty-test-suite',
             '--log-junit', '/qa-evidence/phpunit-unit.xml'))
-        Add-FastSourceNote (Format-ToolResult $r 'Unit/Static-Suite gruen (ohne Skips)' 'PHPUnit Unit/Static rot oder geskippt') $source
+        Add-FastSourceNote (Format-PhpUnitResult $r (Join-Path $artifactDir 'phpunit-unit.xml') 'Unit/Static-Suite gruen (ohne Skips)' 'PHPUnit Unit/Static rot oder geskippt') $source
     }
 
     Add-Gate -Name 'phpstan' -Lanes $allLanes -Kind 'container' -Body {
@@ -249,48 +311,57 @@ function Register-FastCheckGates {
         Format-ToolResult $r 'CHANGELOG und Register nur als Fragmente' 'neuer Eintrag am alten Ort oder kaputtes Fragment'
     }
 
-    # NS3/W3B: Namensschutz ueber jeden Commit, den ein Merge oder Push nach
-    # main mitbringt (origin/main..HEAD): Nachricht, hinzugefuegte Zeilen und
-    # Dateinamen, auch ein spaeter wieder entfernter Wert. Dieselbe Pruefung wie
-    # die Hooks, dazu fuer Commits, die nie einen Hook sahen. Kein Docker-
-    # Fallback: im Tooling-Container fehlen Repo-Historie und Musterliste neben
-    # dem Skript. Exit 2 (Liste fehlt oder ist ungueltig) ist rot: die
-    # Musterliste ist getrackt, und das Skript schliesst bewusst ab.
+    # NS3/W3B: Namensschutz ueber jeden Commit, den ein Merge oder Push nach main
+    # mitbringt: Nachricht, hinzugefuegte Zeilen und Dateinamen, auch ein spaeter
+    # wieder entfernter Wert. Welche Spanne das ist, sagt Get-NameDenylistScope.
+    # Dieselbe Pruefung wie die Hooks, dazu fuer Commits, die nie einen Hook sahen.
+    # Kein Docker-Fallback: im Tooling-Container fehlen Repo-Historie und
+    # Musterliste neben dem Skript. Exit 2 (Liste fehlt oder ist ungueltig) ist
+    # rot: die Musterliste ist getrackt, und das Skript schliesst bewusst ab.
     Add-Gate -Name 'name-denylist' -Lanes $allLanes -Kind 'native' -Body {
         if (-not $shExe) { return New-InfraResult 'kein sh verfuegbar (Git Bash noetig)' }
         if (-not (Test-Command 'git')) { return New-InfraResult 'git nicht gefunden' }
-        $base = 'origin/main'
-        $probe = Invoke-Tool 'git' @('-C', $repoRoot, 'rev-parse', '--verify', '--quiet', ($base + '^{commit}'))
-        if ($probe.ExitCode -ne 0) {
-            return New-InfraResult ('Basis {0} fehlt im Repo; ohne sie ist der Bereich nicht ableitbar (git fetch origin)' -f $base) $probe.Output
-        }
-        $range = $base + '..HEAD'
+        $scope = Get-NameDenylistScope
+        if ($scope.Outcome) { return $scope.Outcome }
         Push-Location -LiteralPath $repoRoot
         try {
-            $r = Invoke-CheckShell 'check-name-denylist.sh' @('--range', $range)
+            $r = Invoke-CheckShell 'check-name-denylist.sh' $scope.Arguments
         } finally {
             Pop-Location
         }
         if ($r.StartFailed) { return New-InfraResult (Get-ToolStartFailureDetail $r) $r.Output }
-        $last = @($r.Output | Where-Object { $_ -match 'Commit\(s\)|keine Commits' } | Select-Object -Last 1)
+        # Ohne Ergebniszeile ueber mindestens einen Commit oder eine Datei kein Gruen.
+        $last = @($r.Output | Where-Object { $_ -match '^[1-9]\d* (von \d+ )?Commit\(s\)|^Stand .* [1-9]\d* Datei\(en\)' } | Select-Object -Last 1)
         $summary = if ($last.Count -gt 0) { $last[0].Trim() } else { '' }
         switch ($r.ExitCode) {
-            0 { return New-PassResult ('{0}: {1}' -f $range, $summary) $r.Output }
-            1 { return New-FailResult ('{0}: {1} Wert ersetzen, Commit neu schreiben' -f $range, $summary) $r.Output }
+            0 {
+                if ($summary -eq '') { return New-InfraResult ('{0}: Namensschutz ohne Ergebniszeile (Zero-Match)' -f $scope.Label) $r.Output }
+                return New-PassResult ('{0}: {1}' -f $scope.Label, $summary) $r.Output
+            }
+            1 { return New-FailResult ('{0}: {1} Wert ersetzen, Commit neu schreiben' -f $scope.Label, $summary) $r.Output }
             2 { return New-FailResult 'Musterliste oder private Namensliste fehlt oder ist ungueltig (fail closed)' $r.Output }
             default { return New-InfraResult ('Namensschutz ohne Ergebnis (exit {0})' -f $r.ExitCode) $r.Output }
         }
     }
 
+    # AU9 (W-05): Die Release-Lane laeuft auf sauberem Baum; --worktree saehe dort
+    # keine Datei. Sie prueft deshalb alle PHP-Dateien (--tree), die anderen Lanes
+    # die geaenderten des Arbeitsbaums (die gepushte Spanne prueft ci.yml).
     Add-Gate -Name 'csp-patterns' -Lanes $allLanes -Kind 'native' -Body {
-        $r = Invoke-CheckShell 'lint-csp-patterns.sh' @('--worktree')
+        $mode = if ($Lane -eq 'Release') { '--tree' } else { '--worktree' }
+        $r = Invoke-CheckShell 'lint-csp-patterns.sh' @($mode)
         if ($null -eq $r) { return New-InfraResult 'kein sh verfuegbar (Git Bash oder Docker noetig)' }
-        if ((@($r.Output) -join ' ') -match '\[csp\.no-git\]') { return New-InfraResult 'CSP-Scan ohne Git-Repo/git im PATH' $r.Output }
+        if ($r.StartFailed) { return New-InfraResult (Get-ToolStartFailureDetail $r) $r.Output }
+        $unread = @($r.Output | Where-Object { $_ -match '\[csp\.(no-git|git-error|scan-error|zero-match)\]' })
+        if ($unread.Count -gt 0) { return New-InfraResult ('CSP-Scan ohne Ergebnis: ' + $unread[0]) $r.Output }
+        $count = @($r.Output | Where-Object { $_ -match '^\d+ PHP-Datei\(en\) geprueft' } | Select-Object -Last 1)
+        $scanned = if ($count.Count -gt 0) { $count[0].Trim() } else { '' }
         if ($r.ExitCode -eq 0) {
+            if ($scanned -eq '') { return New-InfraResult 'CSP-Scan ohne Zahl der geprueften Dateien' $r.Output }
             $warnCount = @($r.Output | Where-Object { $_ -match '^WARN:' }).Count
-            return New-PassResult ("keine harten CSP-Befunde ({0} Warnung(en))" -f $warnCount) $r.Output
+            return New-PassResult ("{0}, keine harten CSP-Befunde ({1} Warnung(en))" -f $scanned, $warnCount) $r.Output
         }
-        return New-FailResult 'harte CSP-Pattern-Befunde im Worktree' $r.Output
+        return New-FailResult ('harte CSP-Pattern-Befunde ({0})' -f $(if ($scanned) { $scanned } else { $mode })) $r.Output
     }
 
     Add-Gate -Name 'js-syntax' -Lanes $allLanes -Kind 'native' -Body {
@@ -343,13 +414,21 @@ function Register-FastCheckGates {
         # Pester can run for minutes. Stream each child line while retaining the
         # complete output for the gate artifact and exit-code classification.
         $r = Invoke-Tool $hostExe @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptDir 'run-pester.ps1')) -Live
-        # Exitcode-Vertrag von run-pester.ps1 (3 = Modul fehlt), niemals ein
-        # Textmuster: der CI-Lauf 2026-07-16 klassifizierte 44 rote Tests als
-        # "Module fehlen", weil ein Testname das Wort "fehlt" enthielt.
-        if ($r.ExitCode -eq 3) {
-            return New-InfraResult 'Pester/PSScriptAnalyzer-Module fehlen (PSGallery)' $r.Output
+        # Die Klasse kommt aus dem Exitcode von run-pester.ps1 (3 = ohne Urteil),
+        # niemals aus einem Textmuster: der CI-Lauf 2026-07-16 klassifizierte 44
+        # rote Tests als "Module fehlen", weil ein Testname das Wort "fehlt"
+        # enthielt. Den Grund nennt die Ergebniszeile des Runners selbst (AU9).
+        $reasons = @(Get-RunPesterInfraReasons $r.Output)
+        if (-not $r.StartFailed -and $r.ExitCode -eq 3) {
+            $reason = if ($reasons.Count -gt 0) { $reasons -join '; ' } else { 'run-pester.ps1 nannte keinen Grund' }
+            return New-InfraResult ('PowerShell-Pruefungen ohne Urteil: ' + $reason) $r.Output
         }
-        Format-ToolResult $r 'PSScriptAnalyzer und Pester gruen' 'PowerShell-Pruefungen rot'
+        $counts = Get-RunPesterEnvironmentLine $r.Output
+        $okDetail = 'PSScriptAnalyzer und Pester gruen'
+        if ($counts -ne '') { $okDetail += ' (' + $counts + ')' }
+        $failDetail = 'PowerShell-Pruefungen rot'
+        if ($reasons.Count -gt 0) { $failDetail += ', dazu ohne Urteil: ' + ($reasons -join '; ') }
+        Format-ToolResult $r $okDetail $failDetail
     }
 
     Add-Gate -Name 'yaml-lint' -Lanes $allLanes -Kind 'container' -Body {

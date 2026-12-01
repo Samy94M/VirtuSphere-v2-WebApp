@@ -215,16 +215,25 @@ Describe 'Visible progress reporting contract' {
 
         $engine = (Get-Process -Id $PID).Path
         $runner = Join-Path (Join-Path $script:RepoRoot 'scripts') 'check.ps1'
-        $output = @(& $engine -NoProfile -ExecutionPolicy Bypass -File $runner -Lane Release -Advisory -NoNetwork 2>&1 | ForEach-Object { "$_" })
+        # The Release lane refuses -NoNetwork (AU9, W-04): its advisory gates run
+        # by name, the -Advisory run itself is the Fast lane's.
+        $listed = @(& $engine -NoProfile -ExecutionPolicy Bypass -File $runner -Lane Release -Advisory -List 2>&1 | ForEach-Object { "$_" })
         $LASTEXITCODE | Should -Be 0
-        $runLines = @($output | Where-Object { $_ -match '^\[\d+/\d+\] RUN ' })
-        $resultLines = @($output | Where-Object { $_ -match '^\[\d+/\d+\] not_applicable ' })
-        $runLines.Count | Should -BeGreaterThan 0
-        $resultLines.Count | Should -Be $runLines.Count
-        $total = $runLines.Count
-        for ($i = 1; $i -le $total; $i++) {
-            $runLines[$i - 1] | Should -Match ('^\[{0}/{1}\] RUN ' -f $i, $total)
-            $resultLines[$i - 1] | Should -Match ('^\[{0}/{1}\] not_applicable ' -f $i, $total)
+        $names = @($listed | ForEach-Object { if ($_ -match '^  (\S+)\s+') { $Matches[1] } })
+        $names.Count | Should -BeGreaterThan 1
+        foreach ($arguments in @(@('-Lane', 'Fast', '-Advisory'), @('-Gate', ($names -join ',')))) {
+            $output = @(& $engine -NoProfile -ExecutionPolicy Bypass -File $runner @arguments -NoNetwork 2>&1 | ForEach-Object { "$_" })
+            $LASTEXITCODE | Should -Be 0
+            $runLines = @($output | Where-Object { $_ -match '^\[\d+/\d+\] RUN ' })
+            $resultLines = @($output | Where-Object { $_ -match '^\[\d+/\d+\] not_applicable ' })
+            $runLines.Count | Should -BeGreaterThan 0
+            $resultLines.Count | Should -Be $runLines.Count
+            $total = $runLines.Count
+            if ($arguments -contains '-Gate') { $total | Should -Be $names.Count }
+            for ($i = 1; $i -le $total; $i++) {
+                $runLines[$i - 1] | Should -Match ('^\[{0}/{1}\] RUN ' -f $i, $total)
+                $resultLines[$i - 1] | Should -Match ('^\[{0}/{1}\] not_applicable ' -f $i, $total)
+            }
         }
     }
 
@@ -251,8 +260,12 @@ Describe 'Visible progress reporting contract' {
     }
 
     It 'classifies the blocking Pester run from its run object with the canonical result lines' {
-        $script:PowerShellRunner | Should -Match '\[\{0\}/\{1\}\] infrastructure_error \{2\}: Invoke-Pester lieferte kein Ergebnisobjekt'
-        $script:PowerShellRunner | Should -Match '\[\{0\}/\{1\}\] infrastructure_error \{2\}: 0 Tests entdeckt'
+        # One writer for the line (AU9); RunPesterClassification proves each line
+        # in the runner's real output.
+        ([regex]::Matches($script:PowerShellRunner, "Write-Host \('\[\{0\}/\{1\}\] infrastructure_error \{2\}: \{3\}' -f \$unitPosition, \$unitTotal, \$unitName, \$Reason\)")).Count | Should -Be 1
+        $script:PowerShellRunner | Should -Match "Stop-WithoutVerdict 'Invoke-Pester lieferte kein Ergebnisobjekt'"
+        $script:PowerShellRunner | Should -Match "Stop-WithoutVerdict '0 Tests entdeckt'"
+        $script:PowerShellRunner | Should -Match '    Pester-Umgebung \{0\}: \{1\} gruen, \{2\} uebersprungen, \{3\} unentschieden, \{4\} nicht gelaufen'
         $script:PowerShellRunner | Should -Match '\[\{0\}/\{1\}\] pass \{2\}: \{3\} Test\(s\) gruen'
         $script:PowerShellRunner | Should -Match '\[\{0\}/\{1\}\] fail \{2\}: \{3\} Test\(s\) rot, \{4\} Container gescheitert, \{5\} Setup/Teardown-Bloecke gescheitert'
         $script:PowerShellRunner | Should -Match 'Container gescheitert: \{0\}: \{1\}'

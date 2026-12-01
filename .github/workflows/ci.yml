@@ -32,8 +32,12 @@ permissions:
 
 concurrency:
   # Event im Schluessel: der Nightly-Lauf darf keinen Merge-Lauf canceln.
-  group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  # Push: jeder Commit behaelt sein Urteil (AU9). Ohne den Commit im Schluessel
+  # hielte GitHub je Gruppe nur einen wartenden Lauf und verwuerfe den aelteren,
+  # auch mit cancel-in-progress: false. Alle anderen Ereignisse brechen den
+  # frueheren Lauf derselben Ref weiter ab.
+  group: ci-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   # Nur bei Push: waehlt zwischen Fast-Lane und voller Pruefung. Die beiden
@@ -126,6 +130,12 @@ jobs:
 
       - name: Fast-Lane (kanonischer Runner)
         shell: pwsh
+        env:
+          # name-denylist prueft bei Push diese Spanne (AU9); dieselben Werte
+          # wie in lane-selection.
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BEFORE: ${{ github.event.before }}
+          CI_AFTER: ${{ github.sha }}
         run: ./scripts/check.ps1 -Lane Fast -Json qa-artifacts/qa-fast.json
 
       # Diff-bezogen statt lane-gebunden: die Lane prueft den Worktree (in CI
@@ -240,6 +250,12 @@ jobs:
 
       - name: Integration-Lane (kanonischer Runner)
         shell: pwsh
+        env:
+          # name-denylist prueft bei Push diese Spanne (AU9); dieselben Werte
+          # wie in lane-selection.
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BEFORE: ${{ github.event.before }}
+          CI_AFTER: ${{ github.sha }}
         run: ./scripts/check.ps1 -Lane Integration -Json qa-artifacts/qa-integration.json
 
       # Bei einem vollen Push laeuft die Fast-Lane nicht; der diff-bezogene

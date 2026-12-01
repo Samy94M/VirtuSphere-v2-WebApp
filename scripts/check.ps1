@@ -53,7 +53,7 @@
 
 .PARAMETER NoNetwork
     Netzabhaengige Gates als not_applicable markieren; fehlende Tool-Images
-    werden nicht nachgezogen.
+    werden nicht nachgezogen. Mit -Lane Release ungueltig (Exit 3).
 
 .PARAMETER Advisory
     Nur die Advisory-Gates der gewaehlten Lane ausfuehren: Gates, deren
@@ -95,6 +95,12 @@ if ($Advisory -and $Gate) {
 $validLanes = @('Fast', 'Integration', 'Release')
 if ($validLanes -notcontains $Lane) {
     Write-Host ("check.ps1: unbekannte Lane '{0}' (gueltig: {1})" -f $Lane, ($validLanes -join ', ')) -ForegroundColor Red
+    exit 3
+}
+# Ohne Netz liefen die Netz-Gates der Release-Lane (Browser-Matrix, Secret-Scan,
+# SBOM, CVE, Bundle, Advisories) nicht, und der Lauf endete trotzdem mit 0 (W-04).
+if ($NoNetwork -and $Lane -eq 'Release') {
+    Write-Host 'check.ps1: -NoNetwork ist in der Release-Lane ungueltig (die Netz-Gates sind dort Pflicht)' -ForegroundColor Red
     exit 3
 }
 

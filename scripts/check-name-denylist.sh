@@ -327,7 +327,9 @@ case "$mode" in
     require_repo
     git rev-parse -q --verify "$value^{commit}" >/dev/null || die git "Stand nicht aufloesbar: $value" 3
     collect_diff "$empty_tree" "$value" '' >"$tmp/records" || die git "Stand nicht lesbar: $value" 3
-    if match_records <"$tmp/records"; then echo "Stand $value ohne Treffer."; exit 0; fi
+    files=$(awk 'END { print NR }' "$tmp/numstat")
+    if match_records <"$tmp/records"; then echo "Stand $value ohne Treffer, $files Datei(en) geprueft."; exit 0; fi
+    echo "Stand $value mit Treffer, $files Datei(en) geprueft."
     report_hit; exit 1 ;;
 
   --range)

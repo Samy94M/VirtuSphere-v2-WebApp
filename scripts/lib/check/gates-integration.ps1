@@ -262,7 +262,7 @@ function Register-IntegrationCheckGates {
                 '--network', $qaNetwork,
                 '--env-file', $qaAppEnvFile,
                 '-e', 'ANSIBLE_SOURCE_DIR=/repo/Ansible',
-                $toolImages.php, 'php', 'vendor/bin/phpunit', '--fail-on-skipped',
+                $toolImages.php, 'php', 'vendor/bin/phpunit', '--fail-on-skipped', '--fail-on-empty-test-suite',
                 '--log-junit', '/qa-evidence/phpunit-full.xml')
             $createdId = @(@($created.Output) | Where-Object { "$_" -match '^[0-9a-f]{12,64}$' } | Select-Object -Last 1)
             if ($created.ExitCode -ne 0 -or $createdId.Count -ne 1) {
@@ -288,7 +288,7 @@ function Register-IntegrationCheckGates {
             return New-InfraResult 'QA-Worker nach phpunit-full nicht wieder healthy' (@($r.Output) + $restartOutput)
         }
         if ($null -ne $r -and $r.Infra) { return New-InfraResult (@($r.Output)[0]) $r.Output }
-        Format-ToolResult $r 'vollstaendige PHPUnit-Suite gruen (ohne Skips)' 'PHPUnit-Suite rot oder geskippt'
+        Format-PhpUnitResult $r (Join-Path $artifactDir 'phpunit-full.xml') 'vollstaendige PHPUnit-Suite gruen (ohne Skips)' 'PHPUnit-Suite rot oder geskippt'
     }
 
     Add-Gate -Name 'schema-convergence' -Lanes $intRel -Kind 'container' -Body {

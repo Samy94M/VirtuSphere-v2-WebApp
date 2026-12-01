@@ -52,6 +52,18 @@ Describe 'check.ps1 golden surface' {
         ($gate.Output -join "`n") | Should -Be $script:Golden.invalidGate
     }
 
+    It 'refuses -NoNetwork in the Release lane with exit 3, whatever else is selected (AU9, W-04)' {
+        foreach ($arguments in @(@('-Lane', 'Release'), @('-Lane', 'release', '-Advisory'), @('-Lane', 'Release', '-Gate', 'npm-audit'), @('-Lane', 'Release', '-List'))) {
+            $result = Invoke-CheckRunnerCase ($arguments + @('-NoNetwork'))
+            $result.ExitCode | Should -Be 3
+            ($result.Output -join "`n") | Should -Be $script:Golden.invalidReleaseNoNetwork
+        }
+        # The other lanes keep it: the network gate is not applicable there.
+        $fast = Invoke-CheckRunnerCase @('-Lane', 'Fast', '-Gate', 'npm-audit', '-NoNetwork')
+        $fast.ExitCode | Should -Be 0
+        ($fast.Output -join "`n") | Should -Match 'not_applicable npm-audit'
+    }
+
     It 'keeps Fast selection independent of comma or array spelling' {
         $comma = Invoke-CheckRunnerCase @('-Lane', 'Fast', '-Gate', 'js-syntax,powershell-syntax', '-List')
         $comma.ExitCode | Should -Be 0

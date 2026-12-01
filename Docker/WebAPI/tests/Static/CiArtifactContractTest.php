@@ -75,6 +75,41 @@ final class CiArtifactContractTest extends TestCase
         self::assertFileExists(dirname(__DIR__, 4) . '/scripts/select-ci-lane.sh');
     }
 
+    public function testEveryPushKeepsItsOwnRunAndOnlyOtherEventsCancel(): void
+    {
+        // AU9 (Y-01): the commit in the push group is what keeps a waiting run;
+        // cancel-in-progress: false alone still drops the older waiting one.
+        self::assertSame(1, preg_match('/^concurrency:\n((?:  [^\n]*\n)+)/m', $this->workflow, $match));
+        $settings = [];
+        foreach (explode("\n", trim($match[1], "\n")) as $line) {
+            if (preg_match('/^  ([a-z-]+): (.+)$/', $line, $setting) === 1) {
+                $settings[$setting[1]] = $setting[2];
+            }
+        }
+        self::assertSame([
+            'group' => "ci-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || 'latest' }}",
+            'cancel-in-progress' => "${{ github.event_name != 'push' }}",
+        ], $settings);
+        self::assertSame(1, substr_count($this->workflow, 'concurrency:'));
+    }
+
+    public function testBothLanesHandThePushedSpanToTheNameDenylistGate(): void
+    {
+        // AU9 (W-01): the same values as lane-selection, and the whole history;
+        // without them the gate would see origin/main..HEAD, empty after a push.
+        foreach (['fast-lane' => 'Fast', 'integration-lane' => 'Integration'] as $job => $lane) {
+            self::assertStringContainsString(
+                "\n      - name: " . $lane . "-Lane (kanonischer Runner)\n        shell: pwsh\n        env:\n"
+                . "          # name-denylist prueft bei Push diese Spanne (AU9); dieselben Werte\n          # wie in lane-selection.\n"
+                . "          CI_EVENT_NAME: ${{ github.event_name }}\n          CI_BEFORE: ${{ github.event.before }}\n          CI_AFTER: ${{ github.sha }}\n"
+                . "        run: ./scripts/check.ps1 -Lane " . $lane . ' -Json ',
+                $this->job($job),
+                $job
+            );
+            self::assertSame(1, preg_match('/uses: actions\/checkout@[^\n]*\n        with:\n          fetch-depth: 0\n/', $this->job($job)), $job);
+        }
+    }
+
     public function testNoShellLineInterpolatesAWorkflowExpression(): void
     {
         $found = 0;

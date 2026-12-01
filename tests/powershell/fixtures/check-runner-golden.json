@@ -33,6 +33,7 @@
     "Release": ["composer-audit", "image-cve", "npm-audit", "dependency-osv"]
   },
   "invalidAdvisoryGate": "check.ps1: -Advisory und -Gate schliessen sich aus (-Advisory waehlt selbst aus der Registry)",
+  "invalidReleaseNoNetwork": "check.ps1: -NoNetwork ist in der Release-Lane ungueltig (die Netz-Gates sind dort Pflicht)",
   "jsonTopLevel": ["commit", "durationSeconds", "exitCode", "lane", "noNetwork", "results", "started", "summary", "version"],
   "jsonResult": ["class", "detail", "durationSeconds", "kind", "name", "network"],
   "jsonSummary": ["fail", "infrastructure_error", "not_applicable", "pass", "skip"]

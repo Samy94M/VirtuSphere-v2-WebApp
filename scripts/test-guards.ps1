@@ -157,14 +157,20 @@ function Invoke-GuardPhp {
 
 # Runner-Gate gegen ein Fixture-Root ausfuehren (beweist die check.ps1-Gates).
 function Invoke-RunnerGate {
-    param([string]$FixtureRoot, [string]$GateNames)
-    $prevRoot = $env:VIRTUSPHERE_CHECK_ROOT
+    # $CiSpan: Werte von CI_EVENT_NAME, CI_BEFORE und CI_AFTER fuer diesen Lauf.
+    # Der Harness laeuft selbst in der CI; ihre Spanne gilt fuer keine Fixture.
+    param([string]$FixtureRoot, [string]$GateNames, [string]$LaneName = 'Fast', [hashtable]$CiSpan = @{})
+    $previous = @{ VIRTUSPHERE_CHECK_ROOT = $env:VIRTUSPHERE_CHECK_ROOT }
+    foreach ($name in @('CI_EVENT_NAME', 'CI_BEFORE', 'CI_AFTER')) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, [string]$CiSpan[$name])
+    }
     $env:VIRTUSPHERE_CHECK_ROOT = ($FixtureRoot -replace '\\', '/')
     try {
         return Invoke-Tool $hostShell @('-NoProfile', '-ExecutionPolicy', 'Bypass',
-            '-File', (Join-Path $scriptDir 'check.ps1'), '-Gate', $GateNames)
+            '-File', (Join-Path $scriptDir 'check.ps1'), '-Lane', $LaneName, '-Gate', $GateNames)
     } finally {
-        $env:VIRTUSPHERE_CHECK_ROOT = $prevRoot
+        foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
     }
 }
 
@@ -282,17 +288,71 @@ function Get-NameDenylistProbe { return ('guard' + '-probe-' + 'name') }
 # Runner-Gate name-denylist gegen eine Fixture, mit einer privaten Liste aus
 # genau dem Probeeintrag.
 function Invoke-NameDenylistGate {
-    param([string]$FixtureRoot)
+    param([string]$FixtureRoot, [hashtable]$CiSpan = @{})
     if (-not $FixtureRoot) { return $null }
     $list = Join-Path $FixtureRoot 'private-denylist.txt'
     [System.IO.File]::WriteAllText($list, ((Get-NameDenylistProbe) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
     $prevList = $env:VIRTUSPHERE_NAME_DENYLIST
     $env:VIRTUSPHERE_NAME_DENYLIST = ($list -replace '\\', '/')
     try {
-        return Invoke-RunnerGate $FixtureRoot 'name-denylist'
+        return Invoke-RunnerGate $FixtureRoot 'name-denylist' -CiSpan $CiSpan
     } finally {
         $env:VIRTUSPHERE_NAME_DENYLIST = $prevList
     }
+}
+
+# Die Fixture nach einem Push, wie ihn die CI sieht: origin/main steht schon auf
+# dem gepushten Commit, die Spanne ist Basis..HEAD (AU9, W-01).
+function Get-NameDenylistPush {
+    param([string]$FixtureRoot)
+    $ids = @(foreach ($ref in @('HEAD~1', 'HEAD')) {
+            $r = Invoke-Tool 'git' @('-C', $FixtureRoot, 'rev-parse', $ref)
+            if ($r.ExitCode -ne 0) { throw ('git rev-parse ' + $ref + ' in der Fixture: ' + (@($r.Output) -join ' ')) }
+            (@($r.Output) -join '').Trim()
+        })
+    $r = Invoke-Tool 'git' @('-C', $FixtureRoot, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    if ($r.ExitCode -ne 0) { throw ('git update-ref in der Fixture: ' + (@($r.Output) -join ' ')) }
+    return @{ CI_EVENT_NAME = 'push'; CI_BEFORE = $ids[0]; CI_AFTER = $ids[1] }
+}
+
+# Git-Fixture fuer csp-patterns: alles committet, der Baum ist sauber.
+function New-CspRepo {
+    param([string]$Php)
+    if (-not (Test-Command 'git')) { return $null }
+    $fx = New-Fixture
+    Add-FixtureFile $fx 'README.md' "base`n"
+    if ($Php -ne '') { Add-FixtureFile $fx 'Docker/WebAPI/lib/page.php' $Php }
+    foreach ($gitArguments in @(
+        @('init', '-q', '.'), @('config', 'user.email', 'guard@example.test'), @('config', 'user.name', 'guard'),
+        @('config', 'core.autocrlf', 'false'), @('config', 'commit.gpgsign', 'false'), @('config', 'core.hooksPath', 'no-hooks'),
+        @('add', '-A'), @('commit', '-qm', 'base')
+    )) {
+        $r = Invoke-Tool 'git' (@('-C', $fx) + $gitArguments)
+        if ($r.ExitCode -ne 0) { throw ('git ' + ($gitArguments -join ' ') + ' in der Fixture: ' + (@($r.Output) -join ' ')) }
+    }
+    return $fx
+}
+
+# PHPUnit-Fixture ausserhalb von Git: das Gate bindet sie dann selbst ein. Die
+# Mountpunkte von .env, var und logs muessen vorhanden sein.
+function New-PhpUnitFixture {
+    param([string]$TestSource = '')
+    $fx = New-Fixture @('Docker/WebAPI/vendor/autoload.php', 'Docker/WebAPI/vendor/bin', 'Docker/WebAPI/vendor/composer',
+        'Docker/WebAPI/vendor/phpunit', 'Docker/WebAPI/vendor/sebastian', 'Docker/WebAPI/vendor/myclabs', 'Docker/WebAPI/vendor/nikic',
+        'Docker/WebAPI/vendor/phar-io', 'Docker/WebAPI/vendor/theseer', 'Docker/WebAPI/vendor/staabm', 'Docker/WebAPI/vendor/phpseclib',
+        'Docker/WebAPI/vendor/paragonie', 'Docker/WebAPI/vendor/phpstan/phpstan/bootstrap.php', 'Docker/WebAPI/phpunit.xml.dist', 'Docker/qa/qa.env')
+    Add-FixtureFile $fx 'Docker/WebAPI/tests/bootstrap.php' "<?php`nrequire __DIR__ . '/../vendor/autoload.php';`n"
+    foreach ($path in @('.env', 'Docker/WebAPI/.env', 'Docker/WebAPI/var/.keep', 'Docker/WebAPI/logs/.keep',
+            'Docker/WebAPI/tests/Unit/.keep', 'Docker/WebAPI/tests/Static/.keep', 'Docker/WebAPI/tests/Integration/.keep')) { Add-FixtureFile $fx $path '' }
+    if ($TestSource -ne '') { Add-FixtureFile $fx 'Docker/WebAPI/tests/Unit/GuardProbeTest.php' $TestSource }
+    return $fx
+}
+
+function Invoke-PhpUnitGate {
+    param([string]$TestSource = '')
+    if (-not $phpImageAvailable) { return $null }
+    if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'Docker/WebAPI/vendor/bin/phpunit'))) { return $null }
+    return Invoke-RunnerGate (New-PhpUnitFixture $TestSource) 'phpunit-unit'
 }
 
 # --- Bewertung ------------------------------------------------------------------
@@ -749,6 +809,83 @@ $cases = @(
     } }
     @{ Name = 'name-denylist.runner-no-base'; Body = {
         Assert-Guard (Invoke-NameDenylistGate (New-NameDenylistRepo "clean change`n" -WithoutBase)) @(2) 'Basis origin/main fehlt'
+    } }
+
+    # AU9 (W-01): nach einem Push prueft das Gate die gepushte Spanne; ohne sie
+    # den ganzen Stand, nie nichts.
+    @{ Name = 'name-denylist.ci-push-clean'; Body = {
+        $fx = New-NameDenylistRepo "clean change`n"
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        Assert-Guard (Invoke-NameDenylistGate $fx (Get-NameDenylistPush $fx)) @(0) 'pass name-denylist .*[0-9a-f]{8}\.\.[0-9a-f]{8}: 1 Commit\(s\) ohne Treffer'
+    } }
+    @{ Name = 'name-denylist.ci-push-hit'; Body = {
+        $fx = New-NameDenylistRepo ('host ' + (Get-NameDenylistProbe) + "`n")
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        Assert-Guard (Invoke-NameDenylistGate $fx (Get-NameDenylistPush $fx)) @(1) '1 von 1 Commit\(s\) mit Treffer'
+    } }
+    @{ Name = 'name-denylist.ci-push-removed-again'; Body = {
+        # Der Wert steht nur in einem Commit der Spanne, nicht mehr im Stand.
+        $fx = New-NameDenylistRepo ('host ' + (Get-NameDenylistProbe) + "`n")
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $before = (Get-NameDenylistPush $fx).CI_BEFORE
+        Add-FixtureFile $fx 'docs/change.md' "clean again`n"
+        foreach ($gitArguments in @(@('add', '-A'), @('commit', '-qm', 'remove'))) { [void](Invoke-Tool 'git' (@('-C', $fx) + $gitArguments)) }
+        $span = Get-NameDenylistPush $fx
+        $span.CI_BEFORE = $before
+        Assert-Guard (Invoke-NameDenylistGate $fx $span) @(1) '1 von 2 Commit\(s\) mit Treffer'
+    } }
+    @{ Name = 'name-denylist.ci-push-unknown-before'; Body = {
+        $fx = New-NameDenylistRepo ('host ' + (Get-NameDenylistProbe) + "`n")
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $span = Get-NameDenylistPush $fx
+        foreach ($case in @(@{ Before = ''; Reason = 'keine Commit-ID' }, @{ Before = ('0' * 40); Reason = 'im Checkout unbekannt' })) {
+            $span.CI_BEFORE = $case.Before
+            $verdict = Assert-Guard (Invoke-NameDenylistGate $fx $span) @(1) ('ganzer Stand \(Vorgaenger ist ' + $case.Reason + '\): Stand HEAD mit Treffer, 2 Datei')
+            if ($verdict.Status -ne 'proven') { return $verdict }
+        }
+        return @{ Status = 'proven'; Detail = '' }
+    } }
+    @{ Name = 'name-denylist.ci-push-empty-span'; Body = {
+        $fx = New-NameDenylistRepo ('host ' + (Get-NameDenylistProbe) + "`n")
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $span = Get-NameDenylistPush $fx
+        $span.CI_BEFORE = $span.CI_AFTER
+        Assert-Guard (Invoke-NameDenylistGate $fx $span) @(1) 'ganzer Stand \([0-9a-f]{8}\.\.[0-9a-f]{8} ohne Commits\): Stand HEAD mit Treffer'
+    } }
+    @{ Name = 'name-denylist.empty-range-checks-tree'; Body = {
+        # Ohne Push-Werte, HEAD ist origin/main: frueher "enthaelt keine Commits", gruen.
+        $fx = New-NameDenylistRepo ('host ' + (Get-NameDenylistProbe) + "`n")
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        [void](Get-NameDenylistPush $fx)
+        $verdict = Assert-Guard (Invoke-NameDenylistGate $fx) @(1) 'ganzer Stand \(origin/main\.\.HEAD ohne Commits\): Stand HEAD mit Treffer'
+        if ($verdict.Status -ne 'proven') { return $verdict }
+        $fx = New-NameDenylistRepo "clean change`n"
+        [void](Get-NameDenylistPush $fx)
+        Assert-Guard (Invoke-NameDenylistGate $fx) @(0) 'Stand HEAD ohne Treffer, 2 Datei\(en\) geprueft'
+    } }
+    @{ Name = 'name-denylist.ci-push-foreign-checkout'; Body = {
+        $fx = New-NameDenylistRepo "clean change`n"
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $span = Get-NameDenylistPush $fx
+        $span.CI_AFTER = $span.CI_BEFORE
+        Assert-Guard (Invoke-NameDenylistGate $fx $span) @(2) 'CI_AFTER ist nicht der ausgecheckte Stand'
+    } }
+    @{ Name = 'name-denylist.ci-push-shallow'; Body = {
+        $fx = New-NameDenylistRepo "clean change`n"
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $span = Get-NameDenylistPush $fx
+        $clone = Join-Path $workRoot ('shallow-' + $script:fixtureCounter)
+        $r = Invoke-Tool 'git' @('clone', '-q', '--depth', '1', ('file://' + ($fx -replace '\\', '/')), $clone)
+        if ($r.ExitCode -ne 0) { throw ('git clone in der Fixture: ' + (@($r.Output) -join ' ')) }
+        Assert-Guard (Invoke-NameDenylistGate $clone $span) @(2) 'flacher Checkout'
+    } }
+
+    # AU9 (W-10): das Gate selbst mit einer leeren und einer Ein-Test-Suite.
+    @{ Name = 'phpunit-unit.one-test'; Body = {
+        Assert-Guard (Invoke-PhpUnitGate "<?php`nfinal class GuardProbeTest extends PHPUnit\Framework\TestCase { public function testProbe(): void { self::assertTrue(true); } }`n") @(0) 'pass phpunit-unit .*, 1 Test\(s\)'
+    } }
+    @{ Name = 'phpunit-unit.zero-tests'; Body = {
+        Assert-Guard (Invoke-PhpUnitGate) @(1) 'fail phpunit-unit '
     } }
 
     @{ Name = 'lang-audit.green'; Body = {
@@ -1229,11 +1366,71 @@ function zz_guard_ok(mysqli $db): void
         }
         return @{ Status = 'proven'; Detail = '' }
     } }
+    @{ Name = 'csp.tree-committed'; Body = {
+        # Sauberer Baum: --worktree sieht die Datei nicht, --tree schon (AU9, W-05).
+        $fx = New-CspRepo "<?php`n`$db->query(`"SELECT a FROM t WHERE b = `$b`");`n"
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $verdict = Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'lint-csp-patterns.sh') @('--worktree') $fx) @(0) '^0 PHP-Datei\(en\) geprueft'
+        if ($verdict.Status -ne 'proven') { return $verdict }
+        Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'lint-csp-patterns.sh') @('--tree') $fx) @(2) '\[csp\.interpolated-sql\].*lib/page\.php'
+    } }
+    @{ Name = 'csp.tree-every-hard-pattern'; Body = {
+        # Je harter ID eine Datei; der gebuendelte Scan darf keine verlieren.
+        $fx = New-CspRepo "<?php`n`$x = 1;`n"
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $bad = [ordered]@{
+            'interpolated-sql' = "<?php`nmysqli_query(`$c, 'DELETE FROM t WHERE x = `$x');`n"
+            'mysqli-password' = "<?php`nnew mysqli('h', 'u', 'password');`n"
+            'secret-fallback' = "<?php`n`$s = getenv('KEY') ?: 'x';`n"
+            'external-asset' = "<?php ?>`n<img src=`"https://cdn.example.test/a.png`">`n"
+            'inline-handler' = "<?php ?>`n<a onclick=`"x()`">a</a>`n"
+            'nonce' = "<?php ?>`n<script>x()</script>`n"
+        }
+        foreach ($id in $bad.Keys) { Add-FixtureFile $fx ('lib/' + $id + '.php') $bad[$id] }
+        $r = Invoke-GuardShell (Join-Path $scriptDir 'lint-csp-patterns.sh') @('--tree') $fx
+        foreach ($id in $bad.Keys) {
+            $verdict = Assert-Guard $r @(2) ('BLOCK: \[csp\.' + $id + '\].*lib/' + $id + '\.php')
+            if ($verdict.Status -ne 'proven') { return $verdict }
+        }
+        return Assert-Guard $r @(2) '7 PHP-Datei\(en\) geprueft'
+    } }
+    @{ Name = 'csp.tree-zero-match'; Body = {
+        $fx = New-CspRepo ''
+        if (-not $fx) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'lint-csp-patterns.sh') @('--tree') $fx) @(2) '\[csp\.zero-match\]'
+    } }
+    @{ Name = 'csp.runner-release-tree'; Body = {
+        # Das Gate in der Release-Lane: alle Dateien, rot am committeten Muster,
+        # infrastructure_error ohne eine einzige Datei; die Fast-Lane nennt 0.
+        $bad = New-CspRepo "<?php`n`$db->query(`"SELECT a FROM t WHERE b = `$b`");`n"
+        if (-not $bad) { return @{ Status = 'infra'; Detail = 'git fehlt' } }
+        $steps = @(
+            @{ Root = $bad; Lane = 'Release'; Exit = 1; Pattern = 'fail csp-patterns .*1 PHP-Datei\(en\) geprueft' },
+            @{ Root = $bad; Lane = 'Fast'; Exit = 0; Pattern = 'pass csp-patterns .*0 PHP-Datei\(en\) geprueft \(--worktree\)' },
+            @{ Root = (New-CspRepo "<?php`n`$x = 1;`n"); Lane = 'Release'; Exit = 0; Pattern = 'pass csp-patterns .*1 PHP-Datei\(en\) geprueft \(--tree\)' },
+            @{ Root = (New-CspRepo ''); Lane = 'Release'; Exit = 2; Pattern = 'infrastructure_error csp-patterns .*\[csp\.zero-match\]' }
+        )
+        foreach ($step in $steps) {
+            $verdict = Assert-Guard (Invoke-RunnerGate $step.Root 'csp-patterns' -LaneName $step.Lane) @($step.Exit) $step.Pattern
+            if ($verdict.Status -ne 'proven') { return $verdict }
+        }
+        return @{ Status = 'proven'; Detail = '' }
+    } }
     @{ Name = 'csp.worktree-no-git'; Body = {
         $fx = New-Fixture
         Assert-Guard (Invoke-GuardShell (Join-Path $scriptDir 'lint-csp-patterns.sh') @('--worktree') $fx) @(2) '\[csp\.no-git\]'
     } }
 
+    @{ Name = 'runner.release-refuses-no-network'; Body = {
+        # AU9 (W-04): ohne Netz liefen die Pflichtgates der Release-Lane nicht.
+        $r = Invoke-Tool $hostShell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptDir 'check.ps1'),
+            '-Lane', 'Release', '-Gate', 'npm-audit', '-NoNetwork')
+        $verdict = Assert-Guard $r @(3) '-NoNetwork ist in der Release-Lane ungueltig'
+        if ($verdict.Status -ne 'proven') { return $verdict }
+        $r = Invoke-Tool $hostShell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $scriptDir 'check.ps1'),
+            '-Lane', 'Fast', '-Gate', 'npm-audit', '-NoNetwork')
+        Assert-Guard $r @(0) 'not_applicable npm-audit'
+    } }
     @{ Name = 'runner.powershell-syntax.red'; Body = {
         $fx = New-Fixture
         Add-FixtureFile $fx 'broken.ps1' "function Broken {`n"

@@ -876,7 +876,7 @@ Describe 'Restore and backup resource safety' {
         # A fake uname makes Git Bash look like Linux; ip and ss are absent there.
         # A Linux runner has ip on the PATH the drill needs, so only a Windows
         # host can show the absence; the Windows lanes run this case.
-        if ($env:OS -ne 'Windows_NT') { Set-ItResult -Inconclusive -Because 'needs a host shell without iproute2 (Git Bash)' }
+        if ($env:OS -ne 'Windows_NT') { Set-ItResult -Skipped -Because 'needs a host shell without iproute2 (Git Bash)' }
         $result = Invoke-RestoreSafety -Mode success -FullDump -Stamp 'subnet-no-iproute' -FakeTools @{ uname = 'echo Linux' }
         $result.ExitCode | Should -Be 2
         ($result.Output -join "`n") | Should -Match '\[restore\.subnet-probe\] ip fehlt'

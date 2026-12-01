@@ -65,6 +65,25 @@ function New-StubRun {
     }
 }
 
+# Ein nicht ausgefuehrter Test, wie Pester ihn in Skipped/Inconclusive/NotRun fuehrt.
+function New-StubTest {
+    param([string]$File, [string]$Name, [string]$Reason = '')
+    $errors = @()
+    if ($Reason -ne '') { $errors = @(New-StubError $Reason) }
+    return [pscustomobject]@{ ExpandedPath = $Name; Block = [pscustomobject]@{ BlockContainer = [pscustomobject]@{ Item = $File } }; ErrorRecord = $errors }
+}
+
+function Add-StubUnexecuted {
+    param($Run, [object[]]$Skipped = @(), [object[]]$Inconclusive = @(), [object[]]$NotRun = @())
+    $Run.SkippedCount = $Skipped.Count
+    $Run | Add-Member -NotePropertyName InconclusiveCount -NotePropertyValue $Inconclusive.Count
+    $Run | Add-Member -NotePropertyName NotRunCount -NotePropertyValue $NotRun.Count
+    $Run | Add-Member -NotePropertyName Skipped -NotePropertyValue $Skipped
+    $Run | Add-Member -NotePropertyName Inconclusive -NotePropertyValue $Inconclusive
+    $Run | Add-Member -NotePropertyName NotRun -NotePropertyValue $NotRun
+    return $Run
+}
+
 function Invoke-Pester {
     param($Configuration)
     # Partitionsszenarien: das Ergebnis haengt an den Dateien des Auftrags.
@@ -78,9 +97,9 @@ function Invoke-Pester {
             })
         Write-Host ('stub ran ' + ($items -join ','))
         Write-Host ('stub testregistry=' + $Configuration.TestRegistry.Enabled)
-        if ($env:VS_STUB_SCENARIO -eq 'partition-crash' -and $items -contains 'gamma.Tests.ps1') { [Environment]::Exit(9) }
+        if (@('partition-crash', 'partition-red-and-crash') -contains $env:VS_STUB_SCENARIO -and $items -contains 'gamma.Tests.ps1') { [Environment]::Exit(9) }
         $containers = @(foreach ($item in $items) {
-                $broken = ($env:VS_STUB_SCENARIO -eq 'partition-container-fails' -and $item -eq 'beta.Tests.ps1')
+                $broken = (@('partition-container-fails', 'partition-red-and-crash') -contains $env:VS_STUB_SCENARIO -and $item -eq 'beta.Tests.ps1')
                 $errors = @()
                 if ($broken) { $errors = @(New-StubError 'Discovery broke in beta') }
                 # Laufzeit je Datei aus VS_STUB_DURATIONS ('alpha=9;beta=1'), sonst keine.
@@ -110,6 +129,12 @@ function Invoke-Pester {
                 $run.CodeCoverage.CoveragePercent = ($hit.Count / 5) * 100
             }
         }
+        if ($env:VS_STUB_SCENARIO -eq 'partition-skips') {
+            $run = Add-StubUnexecuted $run -Skipped @(foreach ($item in $items) { New-StubTest $item ('Block.skips in ' + $item) 'is skipped, because no NTFS' })
+        }
+        if ($env:VS_STUB_SCENARIO -eq 'partition-inconclusive' -and $items -contains 'beta.Tests.ps1') {
+            $run = Add-StubUnexecuted $run -Inconclusive @(New-StubTest 'beta.Tests.ps1' 'Block.undecided' 'is inconclusive, because no sh')
+        }
         return $run
     }
     switch ([string]$env:VS_STUB_SCENARIO) {
@@ -135,12 +160,51 @@ function Invoke-Pester {
                 [pscustomobject]@{ Item = 'empty.Tests.ps1'; Result = 'Passed'; ErrorRecord = @() }
             )
         }
+        'skipped' {
+            return Add-StubUnexecuted (New-StubRun -Result 'Passed' -Total 5 -Passed 3 -Failed 0 -FailedContainers 0 -FailedBlocks 0 -Containers @(
+                    [pscustomobject]@{ Item = 'some.Tests.ps1'; Result = 'Passed'; ErrorRecord = @() })) -Skipped @(
+                (New-StubTest 'C:\repo\some.Tests.ps1' 'Block.first' 'is skipped, because no NTFS'), (New-StubTest 'C:\repo\some.Tests.ps1' 'Block.second'))
+        }
+        'all-skipped' {
+            return Add-StubUnexecuted (New-StubRun -Result 'Passed' -Total 1 -Passed 0 -Failed 0 -FailedContainers 0 -FailedBlocks 0 -Containers @(
+                    [pscustomobject]@{ Item = 'some.Tests.ps1'; Result = 'Passed'; ErrorRecord = @() })) -Skipped @(New-StubTest 'some.Tests.ps1' 'Block.only')
+        }
+        'inconclusive' {
+            return Add-StubUnexecuted (New-StubRun -Result 'Passed' -Total 2 -Passed 1 -Failed 0 -FailedContainers 0 -FailedBlocks 0 -Containers @(
+                    [pscustomobject]@{ Item = 'some.Tests.ps1'; Result = 'Passed'; ErrorRecord = @() })) -Inconclusive @(New-StubTest 'some.Tests.ps1' 'Block.undecided' 'is inconclusive, because no sh')
+        }
+        'not-run' {
+            return Add-StubUnexecuted (New-StubRun -Result 'Passed' -Total 2 -Passed 1 -Failed 0 -FailedContainers 0 -FailedBlocks 0 -Containers @(
+                    [pscustomobject]@{ Item = 'some.Tests.ps1'; Result = 'Passed'; ErrorRecord = @() })) -NotRun @(New-StubTest 'some.Tests.ps1' 'Block.untouched')
+        }
+        'failed-and-inconclusive' {
+            return Add-StubUnexecuted (New-StubRun -Result 'Failed' -Total 2 -Passed 0 -Failed 1 -FailedContainers 0 -FailedBlocks 0 -Containers @(
+                    [pscustomobject]@{ Item = 'some.Tests.ps1'; Result = 'Failed'; ErrorRecord = @() })) -Inconclusive @(New-StubTest 'some.Tests.ps1' 'Block.undecided')
+        }
         default { throw ('unbekanntes Stub-Szenario: {0}' -f $env:VS_STUB_SCENARIO) }
     }
 }
 '@
     [System.IO.File]::WriteAllText((Join-Path $stubDir 'Pester.psd1'), $stubManifest.Replace('__VERSION__', $script:PesterVersion), $script:Utf8)
     [System.IO.File]::WriteAllText((Join-Path $stubDir 'Pester.psm1'), $stubModule, $script:Utf8)
+
+    # Testdouble fuer PSScriptAnalyzer: VS_STUB_ANALYZER entscheidet je Lauf.
+    $analyzerDir = Join-Path $script:StubRoot 'PSScriptAnalyzer'
+    New-Item -ItemType Directory -Path $analyzerDir -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $analyzerDir 'PSScriptAnalyzer.psm1'), @'
+function Invoke-ScriptAnalyzer {
+    param($Path, [switch]$Recurse, $Settings)
+    $tooling = ([string]$Settings -like '*Tooling*')
+    $mode = [string]$env:VS_STUB_ANALYZER
+    if ($mode -eq 'throws' -and -not $tooling) { throw 'stub analyzer broke' }
+    if ($mode -eq 'throws-then-finds' -and -not $tooling) { throw 'stub analyzer broke' }
+    if (($mode -eq 'finds' -and -not $tooling) -or ($mode -eq 'throws-then-finds' -and $tooling)) {
+        [pscustomobject]@{ Severity = 'Warning'; ScriptName = 'x.ps1'; ScriptPath = 'x.ps1'; Line = 1; Message = 'stub finding'; RuleName = 'StubRule' }
+    }
+}
+'@, $script:Utf8)
+    [System.IO.File]::WriteAllText((Join-Path $analyzerDir 'PSScriptAnalyzer.psd1'),
+        "@{ RootModule = 'PSScriptAnalyzer.psm1'; ModuleVersion = '99.0.0'; GUID = '8a5f0a51-6f0e-4a2b-9a47-4f3f6f2f4b11'; FunctionsToExport = @('Invoke-ScriptAnalyzer') }", $script:Utf8)
 
     # Gefaelschtes Repo: Kopie des echten Runners, Lockdatei nur mit Pester-Version
     # (optional mit Coverage-Floor), ein Dummy-Test und ein leeres Powershell-MECM.
@@ -208,10 +272,10 @@ Describe 'Dummy' { It 'laeuft' { $true | Should -BeTrue } }
     # Startet den Runner als Kindprozess. Das Testdouble steht nur in der Umgebung
     # dieses Kindes vorn im Modulpfad; die Umgebung der Suite bleibt unberuehrt.
     function Invoke-StubRunner {
-        param([string]$Root, [string]$Scenario, [string]$ExtraArguments = '', [string]$Durations = '')
+        param([string]$Root, [string]$Scenario, [string]$ExtraArguments = '', [string]$Durations = '', [string]$Analyzer = '')
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $script:EngineExe
-        $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path (Join-Path $Root 'scripts') 'run-pester.ps1') + '" -SkipAnalyzer ' + $ExtraArguments
+        $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path (Join-Path $Root 'scripts') 'run-pester.ps1') + '" ' + $(if ($Analyzer -eq '') { '-SkipAnalyzer ' } else { '' }) + $ExtraArguments
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
@@ -219,6 +283,7 @@ Describe 'Dummy' { It 'laeuft' { $true | Should -BeTrue } }
         $psi.EnvironmentVariables['PSModulePath'] = $script:StubRoot + [System.IO.Path]::PathSeparator + $env:PSModulePath
         $psi.EnvironmentVariables['VS_STUB_SCENARIO'] = $Scenario
         $psi.EnvironmentVariables['VS_STUB_DURATIONS'] = $Durations
+        $psi.EnvironmentVariables['VS_STUB_ANALYZER'] = $Analyzer
         $process = [System.Diagnostics.Process]::Start($psi)
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrText = $process.StandardError.ReadToEnd()
@@ -273,6 +338,72 @@ Describe 'run-pester.ps1 classifies the blocking Pester run' {
         $result.ExitCode | Should -Be 3
         $result.Output | Should -Match 'infrastructure_error .*0 Tests entdeckt'
         $result.Output | Should -Not -Match 'pass Pester'
+    }
+
+    # AU9 (W-08): kein fehlendes Urteil verdeckt einen Befund.
+    It 'keeps an analyzer finding red when the Pester unit ends without a verdict' {
+        foreach ($scenario in @('no-result', 'zero-tests')) {
+            $result = Invoke-StubRunner -Root $script:PlainRoot -Scenario $scenario -Analyzer 'finds'
+            $result.ExitCode | Should -Be 1 -Because $scenario
+            $result.Output | Should -Match '\[1/3\] fail PSScriptAnalyzer \(Powershell-MECM\): 1 Befund'
+            $result.Output | Should -Match '\[3/3\] infrastructure_error Pester \(tests\\powershell\): '
+        }
+        # Derselbe Analyzer ohne Befund: die Einheit ohne Urteil bleibt Infrastruktur.
+        (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'no-result' -Analyzer 'clean').ExitCode | Should -Be 3
+    }
+
+    It 'keeps an analyzer finding red when the pinned Pester is missing' {
+        $lockPath = Join-Path (Join-Path $script:PlainRoot 'scripts') 'tool-lock.json'
+        $original = [System.IO.File]::ReadAllText($lockPath)
+        try {
+            [System.IO.File]::WriteAllText($lockPath, $original.Replace($script:PesterVersion, '99.9.9'), $script:Utf8)
+            $red = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'finds'
+            $missing = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'clean'
+        } finally {
+            [System.IO.File]::WriteAllText($lockPath, $original, $script:Utf8)
+        }
+        $red.ExitCode | Should -Be 1
+        $missing.ExitCode | Should -Be 3
+        $missing.Output | Should -Match '\[3/3\] infrastructure_error Pester \(tests\\powershell\): Modul Pester 99\.9\.9 fehlt'
+    }
+
+    It 'runs the later units after an analyzer unit without a verdict' {
+        $green = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'throws'
+        $green.ExitCode | Should -Be 3
+        $green.Output | Should -Match '\[1/3\] infrastructure_error PSScriptAnalyzer \(Powershell-MECM\): stub analyzer broke'
+        $green.Output | Should -Match '\[2/3\] pass PSScriptAnalyzer'
+        $green.Output | Should -Match '\[3/3\] pass Pester'
+        $green.Output | Should -Not -Match 'PowerShell-Pruefungen gruen'
+        $red = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'failed-blocks' -Analyzer 'throws'
+        $red.ExitCode | Should -Be 1
+        $red.Output | Should -Match '\[3/3\] fail Pester'
+        (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'throws-then-finds').ExitCode | Should -Be 1
+        (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'clean').ExitCode | Should -Be 0
+    }
+
+    # AU9 (T-12): was nicht lief, steht je Umgebung in der Ausgabe.
+    It 'names every skipped test and the environment, and stays green' {
+        $result = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'skipped'
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Match 'uebersprungen: some\.Tests\.ps1: Block\.first \(is skipped, because no NTFS\)'
+        $result.Output | Should -Match 'uebersprungen: some\.Tests\.ps1: Block\.second'
+        $system = if ($env:OS -eq 'Windows_NT') { 'Windows' } else { 'Linux' }
+        $result.Output | Should -Match ('    Pester-Umgebung ' + $system + ', PowerShell ' + $PSVersionTable.PSVersion.Major + '\.\d+[^:]*: 3 gruen, 2 uebersprungen, 0 unentschieden, 0 nicht gelaufen')
+        if ($system -eq 'Windows') { $result.Output | Should -Match 'Pester-Umgebung Windows, PowerShell \d\.\d+, (nicht )?erhoeht:' }
+    }
+
+    It 'treats undecided, untouched and only skipped tests as no verdict' {
+        foreach ($case in @(
+                @{ Scenario = 'inconclusive'; Line = 'unentschieden: some\.Tests\.ps1: Block\.undecided \(is inconclusive, because no sh\)'; Reason = '1 Test\(s\) unentschieden, 0 nicht gelaufen' },
+                @{ Scenario = 'not-run'; Line = 'nicht gelaufen: some\.Tests\.ps1: Block\.untouched'; Reason = '0 Test\(s\) unentschieden, 1 nicht gelaufen' },
+                @{ Scenario = 'all-skipped'; Line = 'uebersprungen: some\.Tests\.ps1: Block\.only'; Reason = 'kein Test gelaufen, 1 uebersprungen' })) {
+            $result = Invoke-StubRunner -Root $script:PlainRoot -Scenario $case.Scenario
+            $result.ExitCode | Should -Be 3 -Because $case.Scenario
+            $result.Output | Should -Match $case.Line
+            $result.Output | Should -Match ('infrastructure_error Pester \(tests\\powershell\): ' + $case.Reason)
+            $result.Output | Should -Not -Match '\] pass Pester'
+        }
+        (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'failed-and-inconclusive').ExitCode | Should -Be 1
     }
 
     It 'fails a configured coverage floor when the run carries no coverage result' {
@@ -397,6 +528,25 @@ Describe 'run-pester.ps1 partitions the Pester suite into child processes' {
         $result.Output | Should -Match 'Container gescheitert: beta\.Tests\.ps1: Discovery broke in beta'
         $result.Output | Should -Match '\] fail Pester \(tests\\powershell\): 0 Test\(s\) rot, 1 Container gescheitert'
         $result.Output | Should -Not -Match 'pass Pester \('
+    }
+
+    It 'keeps a red part red when another part ends without a result (AU9)' {
+        $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-red-and-crash'
+        $result.ExitCode | Should -Be 1
+        $result.Output | Should -Match 'fail Pester-Teil \d/3'
+        $result.Output | Should -Match 'infrastructure_error Pester \(tests\\powershell\): Pester-Teil\(e\) \d ohne Ergebnis'
+    }
+
+    It 'unites what the parts did not run (AU9)' {
+        $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-skips'
+        $result.ExitCode | Should -Be 0
+        foreach ($name in @('alpha', 'beta', 'gamma')) {
+            $result.Output | Should -Match ('(?m)^    uebersprungen: ' + $name + '\.Tests\.ps1: Block\.skips in ' + $name + '\.Tests\.ps1 \(is skipped, because no NTFS\)')
+        }
+        $result.Output | Should -Match 'Pester-Umgebung [^:]+: 3 gruen, 3 uebersprungen, 0 unentschieden, 0 nicht gelaufen'
+        $undecided = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-inconclusive'
+        $undecided.ExitCode | Should -Be 3
+        $undecided.Output | Should -Match 'unentschieden: beta\.Tests\.ps1: Block\.undecided'
     }
 
     It 'reports a part that ends without a result as infrastructure error, never as green' {

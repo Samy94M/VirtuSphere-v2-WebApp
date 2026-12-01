@@ -492,7 +492,7 @@ Describe 'check-name-denylist.sh commit message, range and tree' {
         Assert-Git $repo @('commit', '-q', '-m', 'base') | Out-Null
         $r = Invoke-Checker -Arguments @('--tree', 'main') -WorkDir $repo
         $r.ExitCode | Should -Be 0
-        $r.Output | Should -Match 'Stand main ohne Treffer'
+        $r.Output | Should -Match 'Stand main ohne Treffer, 1 Datei\(en\) geprueft'
 
         Set-RepoFile $repo 'b.txt' "one`ntwo node-x.test`n"
         Assert-Git $repo @('add', 'b.txt') | Out-Null
