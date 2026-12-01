@@ -37,6 +37,7 @@ declare(strict_types=1);
             <p><?php echo h(__t('help_packages.packages_portal_reports')); ?> <a href="package_reports.php"><?php echo h(__t('help_packages.link_reports')); ?></a></p>
             <?php // PR-R4B: the safeguards the report page used to repeat per row. ?>
             <p><?php echo h(__t('help_packages.packages_portal_reports_reading')); ?></p>
+            <p><?php echo h(__t('help_packages.packages_portal_reports_states')); ?></p>
         </section>
         <section class="panel" id="help-os">
             <h2><?php echo h(__t('help_packages.packages_os_heading')); ?></h2>

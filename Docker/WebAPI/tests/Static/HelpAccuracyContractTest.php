@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__, 2) . '/lib/constants.php';
 require_once dirname(__DIR__, 2) . '/lib/i18n.php';
 require_once dirname(__DIR__, 2) . '/lib/auth_rate_limit.php';
 require_once dirname(__DIR__, 2) . '/lib/directory_constants.php';
@@ -193,6 +194,7 @@ final class HelpAccuracyContractTest extends TestCase
         'help_overview.dashboard_groups_p1' => ['status.finding_short_create_uncertain'],
         'help_missions.status_finding_create_uncertain' => ['status.finding_short_create_uncertain'],
         'help_missions.status_stuck_1' => ['status.finding_short_create_uncertain'],
+        'help_packages.packages_portal_reports_states' => ['package_report.state_error', 'package_report.state_no_completion', 'package_report.step_failure_no_completion'],
         'help_stack.stack_a3_p4' => ['help_deploy.deploy_warn_heading'],
         'help_stack.stack_a2_p2' => ['help_deploy.service_heading'],
         'help_deploy.create_progress_release' => ['system_status.inv_refresh_one'],
@@ -285,6 +287,37 @@ final class HelpAccuracyContractTest extends TestCase
             self::assertSame($count, Lang::countNumbered('help_stack.app_key_step', $locale), $locale);
             // The old key file goes last, after the new backup.
             self::assertMatchesRegularExpression('/Backup.*(vernichten|destroy)|backup.*destroy/', $this->text($locale, 'help_stack.app_key_step' . $count), $locale);
+        }
+    }
+
+    public function testEveryRunResultCategoryIsExplained(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/system_status.php');
+        self::assertStringContainsString('foreach (VIRTUSPHERE_RUN_SYNC_ERROR_CATEGORIES as $runCategory)', $partial);
+        self::assertContains(VIRTUSPHERE_RUN_ERROR_JOURNAL_BLOCKED, VIRTUSPHERE_RUN_SYNC_ERROR_CATEGORIES);
+        foreach (VIRTUSPHERE_RUN_SYNC_ERROR_CATEGORIES as $category) {
+            foreach (Lang::LOCALES as $locale) {
+                self::assertNotSame('', $this->text($locale, 'system_status.err_' . $category));
+                self::assertGreaterThan(60, strlen($this->text($locale, 'help_system_status.system_status_run_' . $category)), $locale . ' ' . $category);
+            }
+        }
+        foreach (Lang::LOCALES as $locale) {
+            $journal = $this->text($locale, 'help_system_status.system_status_run_journal_blocked');
+            foreach (['membership-journal.json', '.quarantine.', 'ResourceID'] as $needle) {
+                self::assertStringContainsString($needle, $journal, $locale);
+            }
+        }
+    }
+
+    public function testTheSignInLocksStateTheirLimitsFromTheirOwner(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/users.php');
+        foreach (['usersmgmt_safety_3' => 'VIRTUSPHERE_LOGIN_USER_FAILURE_LIMIT', 'usersmgmt_safety_3_d' => 'VIRTUSPHERE_LOGIN_IP_FAILURE_LIMIT'] as $key => $constant) {
+            self::assertTrue(defined($constant));
+            self::assertStringContainsString("help_users." . $key . "', ['limit' => " . $constant . ',', $partial);
+            foreach (Lang::LOCALES as $locale) {
+                self::assertStringContainsString(':limit', $this->text($locale, 'help_users.' . $key), $locale);
+            }
         }
     }
 

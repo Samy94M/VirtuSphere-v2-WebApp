@@ -137,6 +137,15 @@ require_once __DIR__ . '/../system_status.php';
             <p><?php echo h(__t('help_system_status.system_status_cause_group_action')); ?></p>
             <?php } ?>
             <p><?php echo h(__t('help_system_status.system_status_identity_p2', ['days' => VIRTUSPHERE_DEVICE_SYNC_CAUSE_RETENTION_DAYS])); ?></p>
+            <?php // One entry per result category of a sync run, from the list the
+                  // report endpoint accepts, with the label the card shows. ?>
+            <h3><?php echo h(__t('help_system_status.system_status_run_heading')); ?></h3>
+            <p><?php echo h(__t('help_system_status.system_status_run_p1')); ?></p>
+            <ul>
+                <?php foreach (VIRTUSPHERE_RUN_SYNC_ERROR_CATEGORIES as $runCategory) { ?>
+                    <li><strong><?php echo h(__t('system_status.err_' . $runCategory)); ?></strong>: <?php echo h(__t('help_system_status.system_status_run_' . $runCategory)); ?></li>
+                <?php } ?>
+            </ul>
             <h3><?php echo h(__t('help_system_status.system_status_work_heading')); ?></h3>
             <p><?php echo h(__t('help_system_status.system_status_work_0')); ?></p>
             <ol>
