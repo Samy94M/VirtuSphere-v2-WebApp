@@ -144,6 +144,18 @@ lief die volle Integration-Lane auch auf unverändertem Stand. Nutzerwort
   ADR-0028 gilt für CI damit nicht mehr; lokal und für Release-Kandidaten
   bleibt die Lane unverändert.
 
+## Amendment 2026-12-01: Register-Push fährt die Fast-Lane (AU3)
+
+Auch ein Push, der nur `docs/register/**` änderte, fuhr die volle
+Integration-Lane und Windows PowerShell 5.1. Nutzerwort 30.11.2026.
+
+- Ein Push auf `main`, dessen ganze Spanne nur `docs/register/` ändert, fährt die
+  Fast-Lane. Jedes Gate, das das Register liest, läuft in allen Lanes.
+  `scripts/select-ci-lane.sh` entscheidet; der Workflow nennt weiter kein Gate.
+- Im Zweifel voll. Die vollen Jobs entfallen nur bei `lane=fast` aus einem
+  erfolgreichen Auswahljob.
+- Release-Kandidaten und die lokalen Lanes ändern sich nicht.
+
 ## Vermerk (29.11.2026)
 
 Die Lane-Listen oben sind der Stand vom 16.07.2026; maßgeblich ist `scripts/check.ps1 -List`. Der Legacy-C#-Build ist mit ADR-0035 entfallen, `windows-only` trägt heute `e2e-msedge`, und die Integration-Lane fährt `phpunit-full` mit `--fail-on-skipped` sowie Playwright.

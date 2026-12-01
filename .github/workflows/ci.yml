@@ -6,6 +6,9 @@ name: CI
 #   push auf main   Integration-Lane (QA-Wegwerf-Stack, --fail-on-skipped,
 #                   Playwright-Chromium; ADR-0015-Ergaenzung, ADR-0028-Revision;
 #                   enthaelt alle Fast-Gates) und Windows PowerShell 5.1.
+#                   Aendert die ganze Spanne nur docs/register/, stattdessen die
+#                   Fast-Lane (AU3); scripts/select-ci-lane.sh entscheidet, im
+#                   Zweifel und ohne sein Ergebnis gilt voll.
 #   pull_request    Fast-Lane.
 #   schedule        nur die Advisory-Gates (check.ps1 -Lane Release -Advisory):
 #                   ihr Ergebnis aendert sich ohne Commit, weil sie externe
@@ -33,9 +36,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Nur bei Push: waehlt zwischen Fast-Lane und voller Pruefung. Die beiden
+  # Bedingungen unten sind Gegenstuecke: "fast" zaehlt nur aus einem erfolgreichen
+  # Job, alles andere (rot, abgebrochen, ohne Ausgabe) faehrt voll. !cancelled()
+  # haelt die Jobs auch lauffaehig, wenn dieser Job uebersprungen oder rot ist.
+  lane-selection:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      lane: ${{ steps.select.outputs.lane }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Lane fuer die gepushte Spanne waehlen
+        id: select
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BEFORE: ${{ github.event.before }}
+          CI_AFTER: ${{ github.sha }}
+        run: sh scripts/select-ci-lane.sh >> "$GITHUB_OUTPUT"
+
   fast-lane:
-    # Push faehrt die Integration-Lane, die alle Fast-Gates enthaelt.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    # Push faehrt die Integration-Lane, die alle Fast-Gates enthaelt; nur ein
+    # reiner Register-Push faehrt stattdessen diese Lane (AU3).
+    needs: lane-selection
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && needs.lane-selection.result == 'success' && needs.lane-selection.outputs.lane == 'fast'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -100,18 +131,17 @@ jobs:
       # Diff-bezogen statt lane-gebunden: die Lane prueft den Worktree (in CI
       # immer sauber), dieser Schritt den gepushten Commit-Bereich (ADR-0031).
       - name: CSP-Pattern-Lint (geaenderte PHP-Dateien)
+        env:
+          CI_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD: ${{ github.sha }}
         run: |
           set -eu
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
-          else
-            base="${{ github.event.before }}"
-          fi
+          base="$CI_BASE"
           # Erst-Push/leerer Vorgaenger -> auf HEAD~1 zurueckfallen.
           if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1; then
             base="$(git rev-parse --verify --quiet 'HEAD~1' || git rev-parse HEAD)"
           fi
-          sh scripts/lint-csp-patterns.sh --range "$base" "${{ github.sha }}"
+          sh scripts/lint-csp-patterns.sh --range "$base" "$CI_HEAD"
 
       - name: QA-Artefakt hochladen
         if: always()
@@ -125,8 +155,12 @@ jobs:
   # Integration-Lane (Push auf main, manuell): dedizierter QA-Wegwerf-Stack,
   # vollstaendige PHPUnit-Suite mit --fail-on-skipped, Schema-Konvergenz,
   # Health-/Exposure-Vertrag, Guard-Harness und Playwright-Chromium (E2E).
+  # Ein reiner Register-Push faehrt stattdessen die Fast-Lane (AU3).
   integration-lane:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: lane-selection
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && !(needs.lane-selection.result == 'success' && needs.lane-selection.outputs.lane == 'fast')))
     # D01 (08.09.2026): Linux ist die beschlossene Zielplattform. Der explizite
     # Distributionspin liefert die Messumgebung für den späteren, separat
     # freizugebenden Runner-/Baseline-Aktivierungswechsel.
@@ -208,19 +242,22 @@ jobs:
         shell: pwsh
         run: ./scripts/check.ps1 -Lane Integration -Json qa-artifacts/qa-integration.json
 
-      # Bei Push laeuft die Fast-Lane nicht mehr; der diff-bezogene Schritt
-      # zieht deshalb hierher um und prueft den gepushten Commit-Bereich.
+      # Bei einem vollen Push laeuft die Fast-Lane nicht; der diff-bezogene
+      # Schritt prueft den gepushten Commit-Bereich deshalb hier.
       - name: CSP-Pattern-Lint (geaenderte PHP-Dateien im Push)
         # Auch nach roter Lane: der Befund ist unabhaengig von ihr.
         if: ${{ !cancelled() && github.event_name == 'push' }}
+        env:
+          CI_BASE: ${{ github.event.before }}
+          CI_HEAD: ${{ github.sha }}
         run: |
           set -eu
-          base="${{ github.event.before }}"
+          base="$CI_BASE"
           # Erst-Push/leerer Vorgaenger -> auf HEAD~1 zurueckfallen.
           if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1; then
             base="$(git rev-parse --verify --quiet 'HEAD~1' || git rev-parse HEAD)"
           fi
-          sh scripts/lint-csp-patterns.sh --range "$base" "${{ github.sha }}"
+          sh scripts/lint-csp-patterns.sh --range "$base" "$CI_HEAD"
 
       - name: QA-Artefakt hochladen
         if: always()
@@ -259,8 +296,12 @@ jobs:
   # powershell.exe 5.1 - der Engine, auf der die Skripte beim Kunden als
   # SYSTEM laufen. Nur hier laufen auch die Registry-Testbloecke und der
   # Coverage-Ratchet (run-pester.ps1 setzt ihn nur mit Registry-Provider durch).
+  # Ein reiner Register-Push faehrt stattdessen die Fast-Lane (AU3).
   windows-powershell-51:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: lane-selection
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && !(needs.lane-selection.result == 'success' && needs.lane-selection.outputs.lane == 'fast')))
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

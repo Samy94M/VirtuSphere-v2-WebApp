@@ -8,6 +8,8 @@ Jedes Gate endet als `pass`, `fail`, `skip`, `not_applicable` oder `infrastructu
 
 Ausführungsformen: **nativ** (Host-Tools), **containerisiert** (läuft über Docker; auf Windows-Hosts setzt die Fast-Lane Docker deshalb ausdrücklich voraus), **windows-only** (eigener Windows-Runner in CI). Netz-Gates beziehen Advisories/Toolimages nur in verbundener CI; das Runtime-System bleibt offline (ADR-0007).
 
+CI wählt die Lane je Ereignis: Pull Request Fast, Push auf `main` Integration. Ein Push, dessen ganze Spanne nur `docs/register/` ändert, fährt die Fast-Lane (AU3, `scripts/select-ci-lane.sh`, im Zweifel voll; Regeln in [`QA.md`](QA.md), „Lane of a push“).
+
 ## Fast-Lane (jeder PR, lokaler Vorabcheck)
 
 | Gate | Beweist | Form | Rot heißt meist |
