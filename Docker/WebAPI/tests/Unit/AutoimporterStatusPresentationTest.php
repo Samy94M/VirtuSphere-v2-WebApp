@@ -254,12 +254,22 @@ final class AutoimporterStatusPresentationTest extends TestCase
         // codes were checked and three configuration codes had neither label nor help).
         $common = (string) file_get_contents(__DIR__ . '/../../../../Powershell-MECM/mecm/VirtuSphere-Common.ps1');
         self::assertSame(1, preg_match('/\$script:VsRunCauseVocabulary\s*=\s*@\((.*?)\r?\n\)/s', $common, $block));
-        self::assertGreaterThan(0, preg_match_all("/^\s*'(package_[a-z_]+)'/m", (string) ($block[1] ?? ''), $matches));
-        $vocabulary = array_values(array_unique($matches[1]));
+        self::assertGreaterThan(0, preg_match_all("/^\s*'([a-z][a-z0-9_]*)'/m", (string) ($block[1] ?? ''), $matches));
+        // AU13: the autoimporter also reports codes it shares with the device sync.
+        // They come from its own `-Cause` literals, so a further shared code fails here too.
+        $producer = (string) file_get_contents(__DIR__ . '/../../../../Powershell-MECM/mecm/mecm_autoimporter.ps1');
+        self::assertGreaterThan(5, preg_match_all("/Add-VsRunCause\s[^\r\n]*-Cause\s+'([a-z][a-z0-9_]*)'/", $producer, $reported));
+        self::assertSame([], array_values(array_diff($reported[1], $matches[1])), 'the vocabulary owns every reported code');
+        $vocabulary = array_values(array_filter(
+            array_unique($matches[1]),
+            static fn (string $code): bool => str_starts_with($code, 'package_') || in_array($code, $reported[1], true)
+        ));
         // An empty or one-code derivation would make the loop below vacuous.
         self::assertGreaterThan(5, count($vocabulary));
         self::assertContains('package_content_failed', $vocabulary);
         self::assertContains('package_config_invalid', $vocabulary);
+        self::assertContains('collection_missing', $vocabulary);
+        self::assertContains('collection_folder_failed', $vocabulary);
         self::assertSame($vocabulary, VIRTUSPHERE_AUTOIMPORTER_PACKAGE_CAUSES, 'portal list follows the PowerShell vocabulary');
 
         $helpView = (string) file_get_contents(__DIR__ . '/../../lib/help/system_status.php');
@@ -288,6 +298,59 @@ final class AutoimporterStatusPresentationTest extends TestCase
             }
             $row = system_status_render_autoimporter_details($code . ' target=Agent-1');
             self::assertStringContainsString('<tr data-cause="' . $code . '"><td>' . h(__t('system_status_cards.cause_' . $code)) . ' <code>', $row, $code);
+        }
+    }
+
+    public function testSharedCollectionCausesAreConfigurationFindingsWithTheAutoimporterLog(): void
+    {
+        // AU13 / HS-03: both lines as mecm_autoimporter.ps1 writes them, the second
+        // without target=. They were shown as "unknown code" before, and the only
+        // help text sent the reader to the daily log of the device sync.
+        $detail = 'package_scan_failed target=Agent-2.0; collection_folder_failed collection=Agent-1.1; '
+            . 'collection_missing target=Agent-1.0 collection=Agent-1.0';
+        self::assertSame(
+            [
+                __t('system_status.finding_collection_missing'),
+                __t('system_status.finding_collection_folder_failed'),
+                __t('system_status.finding_package_scan_failed'),
+            ],
+            system_status_autoimporter_findings($detail, false)
+        );
+        self::assertSame([], system_status_autoimporter_findings($detail, true));
+        $html = system_status_render_autoimporter_details($detail);
+        self::assertStringNotContainsString(h(__t('system_status_cards.cause_unknown')), $html);
+        self::assertStringContainsString(h(__t('system_status_cards.cause_collection', ['name' => 'Agent-1.1'])), $html);
+        self::assertStringContainsString('Agent-1.0', $html);
+
+        foreach (['de' => ['Tageslog des Autoimporters', 'Tageslog des Device-Sync'], 'en' => ['daily autoimporter log', 'daily log of the device sync']] as $locale => [$right, $wrong]) {
+            $card = require __DIR__ . '/../../lang/' . $locale . '/system_status.php';
+            $help = require __DIR__ . '/../../lang/' . $locale . '/help_system_status.php';
+            foreach (['collection_missing', 'collection_folder_failed'] as $code) {
+                foreach ([(string) $card['finding_' . $code], (string) $help['system_status_status_code_' . $code]] as $text) {
+                    self::assertStringContainsString($right, $text, $locale . ' ' . $code);
+                    self::assertStringNotContainsString($wrong, $text, $locale . ' ' . $code);
+                }
+                self::assertStringContainsString($locale === 'de' ? 'Maßnahme:' : 'Action:', (string) $help['system_status_status_code_' . $code], $locale . ' ' . $code);
+            }
+        }
+    }
+
+    public function testMissingSourceNamesTheLocalFolderAndTheSystemAccount(): void
+    {
+        // AU13 / HS-02: the autoimporter reads <PackagesRoot>\files locally, its task
+        // runs as SYSTEM; the texts sent the reader to the share and "the account".
+        $producer = (string) file_get_contents(__DIR__ . '/../../../../Powershell-MECM/mecm/mecm_autoimporter.ps1');
+        $installer = (string) file_get_contents(__DIR__ . '/../../../../Powershell-MECM/install-VirtuSphere-MECM.ps1');
+        self::assertStringContainsString("\$basePath = Join-Path \$config.PackagesRoot 'files'", $producer);
+        self::assertStringContainsString("New-ScheduledTaskPrincipal -UserId 'S-1-5-18'", $installer);
+        foreach (['de', 'en'] as $locale) {
+            $card = require __DIR__ . '/../../lang/' . $locale . '/system_status.php';
+            $help = require __DIR__ . '/../../lang/' . $locale . '/help_system_status.php';
+            foreach ([(string) $card['finding_package_source_missing'], (string) $help['system_status_status_code_package_source_missing']] as $text) {
+                self::assertStringContainsString('<PackagesRoot>\files', $text, $locale);
+                self::assertStringContainsString('SYSTEM', $text, $locale);
+                self::assertStringNotContainsString($locale === 'de' ? 'Paketfreigabe' : 'package share', $text, $locale);
+            }
         }
     }
 

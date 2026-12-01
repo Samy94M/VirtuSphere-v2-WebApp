@@ -9,14 +9,19 @@ require_once __DIR__ . '/status_evidence.php';
 require_once __DIR__ . '/status_vocabulary.php';
 require_once __DIR__ . '/system_status_urls.php';
 
-// The package codes the autoimporter writes into its cause line, in the order of
+// The codes the autoimporter writes into its cause line, in the order of
 // `$script:VsRunCauseVocabulary` (Powershell-MECM/mecm/VirtuSphere-Common.ps1),
-// which owns the code set. The System status card and the help list both read
-// this one list; AutoimporterStatusPresentationTest derives the package codes
-// from the PowerShell vocabulary and fails when this list, a card label or a
-// help entry in either locale is missing one. A `package_content_` prefix makes
-// a code a distribution note, everything else is a configuration finding.
+// which owns the code set: every `package_` code and the `collection_` codes
+// the autoimporter shares with the device sync (AU13). The System status card
+// and the help list both read this one list; AutoimporterStatusPresentationTest
+// derives the codes from the PowerShell vocabulary and the autoimporter's own
+// `-Cause` literals and fails when this list, a card label or a help entry in
+// either locale is missing one. A `package_content_` prefix makes a code a
+// distribution note, everything else is a configuration finding. The device
+// sync explains the shared codes in its own list (VIRTUSPHERE_DEVICE_SYNC_CAUSES).
 const VIRTUSPHERE_AUTOIMPORTER_PACKAGE_CAUSES = [
+    'collection_missing',
+    'collection_folder_failed',
     'package_config_invalid',
     'package_content_failed',
     'package_content_in_progress',
