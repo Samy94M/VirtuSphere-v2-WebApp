@@ -236,20 +236,17 @@ Describe 'Visible progress reporting contract' {
         $script:FastGates | Should -Match "run-pester\.ps1'\)\) -Live"
     }
 
-    It 'reports the selected analyzer, Pester suite and historical register units before and after execution' {
+    It 'reports the selected analyzer and Pester suite units before and after execution' {
         $script:PowerShellRunner | Should -Match '\$unitTotal\s*=\s*0'
         $script:PowerShellRunner | Should -Match 'if \(-not \$SkipAnalyzer\) \{ \$unitTotal \+= 2 \}'
-        $script:PowerShellRunner | Should -Match 'if \(-not \$SkipTests\) \{\s+\$unitTotal\+\+'
-        $script:PowerShellRunner | Should -Match 'if \(\$registerPresent\) \{ \$unitTotal\+\+ \}'
+        $script:PowerShellRunner | Should -Match 'if \(-not \$SkipTests\) \{ \$unitTotal\+\+ \}'
         $script:PowerShellRunner | Should -Match "'\[\{0\}/\{1\}\] RUN\s+\{2\}'"
-        ([regex]::Matches($script:PowerShellRunner, "Write-Host \('\[\{0\}/\{1\}\] RUN\s+\{2\}'")).Count | Should -Be 4
+        ([regex]::Matches($script:PowerShellRunner, "Write-Host \('\[\{0\}/\{1\}\] RUN\s+\{2\}'")).Count | Should -Be 3
         $script:PowerShellRunner | Should -Match '\$unitName\s*=\s*''PSScriptAnalyzer \(Powershell-MECM\)'''
         $script:PowerShellRunner | Should -Match '\$unitName\s*=\s*''PSScriptAnalyzer \(scripts, tests\\powershell\)'''
         $script:PowerShellRunner | Should -Match '\$unitName\s*=\s*''Pester \(tests\\powershell\)'''
-        $script:PowerShellRunner | Should -Match '\$unitName\s*=\s*''Haertungsregister 2026-08 \(nicht Teil des Gates\)'''
         $script:PowerShellRunner | Should -Match "'\[\{0\}/\{1\}\] pass \{2\}:"
         $script:PowerShellRunner | Should -Match "'\[\{0\}/\{1\}\] fail \{2\}:"
-        $script:PowerShellRunner | Should -Match "'\[\{0\}/\{1\}\] open \{2\}:"
         $script:PowerShellRunner | Should -Match "'\[\{0\}/\{1\}\] infrastructure_error \{2\}:"
     }
 
@@ -269,17 +266,6 @@ Describe 'Visible progress reporting contract' {
         $script:PowerShellRunner | Should -Match "Write-Host \('    Teilung nach Dateigroesse: keine Laufzeiten dieses Checkouts \(\{0\}\)'"
         $script:PowerShellRunner.IndexOf('Teilung nach gemessener Laufzeit') | Should -BeLessThan $script:PowerShellRunner.IndexOf("RUN  Pester-Teil {0}/{1} ({2} Dateien)")
         $script:PowerShellRunner | Should -Match "'\[\{0\}/\{1\}\] \{2\} Pester-Teil \{0\}/\{1\}: \{3\} Test\(s\), \{4\} rot \(\{5\}s\)'"
-    }
-
-    It 'shows named historical results and distinguishes discovery failure from an empty register without blocking the gate' {
-        $script:PowerShellRunner | Should -Match '\$regConfig\.Output\.Verbosity\s*=\s*''Detailed'''
-        $script:PowerShellRunner | Should -Match '\$registerFailedContainers\s*=\s*@\(\$reg\.FailedContainers'
-        $script:PowerShellRunner | Should -Match '\$reg\.FailedContainersCount -gt 0 -or \$reg\.FailedBlocksCount -gt 0'
-        $script:PowerShellRunner | Should -Match 'Discovery/Containerfehler:'
-        $script:PowerShellRunner | Should -Match '\$reg\.TotalCount\s*-eq\s*0'
-        $script:PowerShellRunner | Should -Match '0 Tests entdeckt \(nicht blockierend\)'
-        $registerSection = $script:PowerShellRunner.Substring($script:PowerShellRunner.IndexOf('# --- Haertungsregister'))
-        $registerSection | Should -Not -Match '\$failed\s*=\s*\$true'
     }
 
     It 'reports every host cleanup case before and after it and streams the gate live' {

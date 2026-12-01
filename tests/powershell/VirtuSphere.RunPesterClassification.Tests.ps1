@@ -230,6 +230,14 @@ Describe 'Dummy' { It 'laeuft' { $true | Should -BeTrue } }
 }
 
 Describe 'run-pester.ps1 classifies the blocking Pester run' {
+    It 'excludes no test from the blocking run (AU6)' {
+        # Bis AU6 lief ein Register ueber ExcludeTag am Gate vorbei: 35 gruene
+        # Regressionstests, deren Rot nichts bewirkte.
+        $runner = [System.IO.File]::ReadAllText($script:RealRunner)
+        $runner | Should -Not -Match 'ExcludeTag|ExcludePath|Filter\.(Tag|FullName)'
+        @([regex]::Matches($runner, 'Invoke-Pester -Configuration')).Count | Should -Be 2 -Because 'Einzelprozess und Teil, kein Lauf daneben'
+    }
+
     It 'passes a healthy run and prints the real test count' {
         $result = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy'
         $result.ExitCode | Should -Be 0

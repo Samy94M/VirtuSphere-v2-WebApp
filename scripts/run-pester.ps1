@@ -62,16 +62,11 @@ $scriptRoot = Join-Path $repoRoot 'Powershell-MECM'
 # Join-Path statt eines Literals mit Backslash: dieses Skript laeuft auch unter
 # pwsh auf Linux (CI), wo '\' kein Pfadtrenner ist.
 $testRoot = Join-Path (Join-Path $repoRoot 'tests') 'powershell'
-$registerPath = Join-Path $testRoot 'VirtuSphere.Haertung2026-08.Tests.ps1'
-$registerPresent = Test-Path $registerPath
 $failed = $false
 $unitTotal = 0
 # Zwei Analyzer-Laeufe: Powershell-MECM (Server-Regelsatz) und scripts/tests (Tooling-Regelsatz).
 if (-not $SkipAnalyzer) { $unitTotal += 2 }
-if (-not $SkipTests) {
-    $unitTotal++
-    if ($registerPresent) { $unitTotal++ }
-}
+if (-not $SkipTests) { $unitTotal++ }
 $unitPosition = 0
 
 # Liest eine Eigenschaft defensiv: fehlt sie (andere Pester-Version, Testdouble),
@@ -115,11 +110,6 @@ function Get-PesterContainerSeconds {
     }
     return 0.0
 }
-
-# Das Haertungsregister (Tag 'Haertung') ist absichtlich rot, bis der jeweilige
-# Fix steht; Begruendung im Pester-Abschnitt. Eine Quelle fuer Einzel- und
-# Kindprozess.
-$excludedTag = 'Haertung'
 
 # Coverage ueber den Profiler-Tracer statt ueber Breakpoints (C2, gemessen am
 # 08.11.2026): Testphase 563 s statt 1392 s bei 85,73 % statt 85,94 %. Die 8
@@ -203,7 +193,6 @@ if ($PartitionSpec -ne '') {
         $config.Run.Path = [string[]]@($spec.files)
         $config.Run.PassThru = $true
         $config.Output.Verbosity = 'Detailed'
-        $config.Filter.ExcludeTag = $excludedTag
         $config.TestRegistry.Enabled = (Test-PesterUsesTestRegistry @($spec.files))
         if ($null -ne $spec.coverage) {
             $config.CodeCoverage.Enabled = $true
@@ -529,13 +518,6 @@ if (-not $SkipTests) {
     $config.Run.Path = $testRoot
     $config.Run.PassThru = $true
     $config.Output.Verbosity = 'Detailed'
-    # Das Haertungsregister (Tag 'Haertung') ist absichtlich rot, bis der
-    # jeweilige Fix steht: seine roten Tests sind die To-do-Liste der Kampagne
-    # 2026-08, keine Regression. Es darf das Gate deshalb nicht blockieren,
-    # sonst haengt jeder unabhaengige Hotfix hinter einer Aufraeumaktion. Die
-    # offene Zahl wird unten trotzdem gedruckt - siehe die Begruendung dort.
-    $config.Filter.ExcludeTag = $excludedTag
-
     # Coverage-Ratchet (AP5, AU6): gemessen wird jede Bibliothek unter
     # Powershell-MECM. Was eine Bibliothek ist, sagt der Name VirtuSphere-*.ps1,
     # nie eine Liste; eine neue Datei zaehlt von selbst mit, und
@@ -744,55 +726,6 @@ if (-not $SkipTests) {
         exit 3
     } else {
         Write-Host ('[{0}/{1}] pass {2}: {3} Test(s) gruen' -f $unitPosition, $unitTotal, $unitName, $passedCount) -ForegroundColor Green
-    }
-
-    # --- Haertungsregister: ausgeklammert, aber nicht unsichtbar --------------
-    #
-    # Ausklammern allein waere genau die Falle, die dieses Projekt schon einmal
-    # getroffen hat: ein Spec, der vier Kataloge verloren hatte und dadurch
-    # dauerhaft still gruen war. Ein ausgeklammerter Test ist ein unsichtbarer
-    # Test, also wird die offene Zahl hier genannt - ohne den Exit-Code zu
-    # beeinflussen, denn es ist geplante Arbeit und kein Fehler dieses Laufs.
-    #
-    # Handproben zaehlen getrennt und nie als bestanden: eine Zahl, die eine
-    # Sichtpruefung an einer echten Maschine mitzaehlt, waere dieselbe
-    # Unehrlichkeit, gegen die die Kampagne antritt.
-    #
-    # Bei 0 offenen Punkten koennen Datei und Tag gemeinsam entfallen; die
-    # Tests, die dauerhaft Wert haben, wandern vorher in die festen Suites.
-    if ($registerPresent) {
-        $unitPosition++
-        $unitName = 'Haertungsregister 2026-08 (nicht Teil des Gates)'
-        Write-Host ('[{0}/{1}] RUN  {2}' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Cyan
-        $regConfig = New-PesterConfiguration
-        $regConfig.Run.Path = $registerPath
-        $regConfig.Run.PassThru = $true
-        $regConfig.TestRegistry.Enabled = (Test-PesterUsesTestRegistry @($registerPath))
-        # Detailed macht jeden historischen Testnamen (unter anderem E1/E7/E9)
-        # sowie Discoveryfehler sichtbar. Das Register bleibt trotzdem rein
-        # informativ und veraendert weder $failed noch den Exitcode.
-        $regConfig.Output.Verbosity = 'Detailed'
-        $reg = $null
-        try {
-            $reg = Invoke-Pester -Configuration $regConfig
-        } catch {
-            Write-Host ('[{0}/{1}] infrastructure_error {2}: {3} (nicht blockierend)' -f $unitPosition, $unitTotal, $unitName, $_.Exception.Message) -ForegroundColor Yellow
-        }
-        if ($null -ne $reg) {
-            $registerFailedContainers = @($reg.FailedContainers)
-            if ($reg.FailedContainersCount -gt 0 -or $reg.FailedBlocksCount -gt 0) {
-                foreach ($container in $registerFailedContainers) {
-                    Write-Host ('    Discovery/Containerfehler: {0}' -f [string]$container.Item) -ForegroundColor Yellow
-                }
-                Write-Host ('[{0}/{1}] infrastructure_error {2}: {3} Container, {4} Setup/Teardown-Bloecke gescheitert, {5} Test(s) rot (nicht blockierend)' -f $unitPosition, $unitTotal, $unitName, $reg.FailedContainersCount, $reg.FailedBlocksCount, $reg.FailedCount) -ForegroundColor Yellow
-            } elseif ($reg.TotalCount -eq 0) {
-                Write-Host ('[{0}/{1}] infrastructure_error {2}: 0 Tests entdeckt (nicht blockierend)' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Yellow
-            } elseif ($reg.FailedCount -eq 0) {
-                Write-Host ('[{0}/{1}] pass {2}: alle Befunde behoben ({3} gruen, {4} Handprobe(n) offen)' -f $unitPosition, $unitTotal, $unitName, $reg.PassedCount, $reg.SkippedCount) -ForegroundColor Green
-            } else {
-                Write-Host ('[{0}/{1}] open {2}: {3} Befund(e) offen, {4} behoben, {5} Handprobe(n) (nicht blockierend)' -f $unitPosition, $unitTotal, $unitName, $reg.FailedCount, $reg.PassedCount, $reg.SkippedCount) -ForegroundColor Yellow
-            }
-        }
     }
 }
 
