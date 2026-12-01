@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/lib/constants.php';
 require_once dirname(__DIR__, 2) . '/lib/lang.php';
 require_once dirname(__DIR__, 2) . '/lib/auth_rate_limit.php';
 require_once dirname(__DIR__, 2) . '/lib/directory_constants.php';
+require_once dirname(__DIR__, 2) . '/lib/vm_phase_findings.php';
 
 use PHPUnit\Framework\TestCase;
 
@@ -254,6 +255,31 @@ final class HelpAccuracyContractTest extends TestCase
             foreach (Lang::LOCALES as $locale) {
                 foreach ($quoted as $portalKey) {
                     self::assertStringContainsString($this->text($locale, $portalKey), $this->text($locale, $key), $locale . ' ' . $key . ' quotes ' . $portalKey);
+                }
+            }
+        }
+    }
+
+    /** User decision 2026-12-01: the help names a finding by the short text of the portal, word for word. */
+    public function testFindingsCarryTheShortTextOfThePortal(): void
+    {
+        foreach (Lang::LOCALES as $locale) {
+            foreach (array_keys(VIRTUSPHERE_VM_FINDINGS) as $kind) {
+                $short = $this->text($locale, 'status.finding_short_' . $kind);
+                self::assertStringStartsWith($short . ': ', $this->text($locale, 'help_missions.status_finding_' . $kind), $locale . ' ' . $kind);
+            }
+            foreach ([
+                'status_finding_job_failed' => ['create_failed', 'job_outcome_unknown'],
+                'status_stuck_1' => ['create_uncertain', 'job_failed'],
+                'status_stuck_2' => ['mecm_pending'],
+                'status_stuck_2_b' => ['mecm_pending_overdue'],
+                'status_stuck_3' => ['pxe_unwatched', 'os_install_watching', 'os_install_overdue'],
+                'status_stuck_4' => ['client_phase_failed', 'client_phase_unconfirmed', 'powered_off'],
+            ] as $key => $kinds) {
+                foreach ($kinds as $kind) {
+                    $short = $this->text($locale, 'status.finding_short_' . $kind);
+                    $quoted = $locale === 'de' ? '„' . $short . '“' : '"' . $short . '"';
+                    self::assertStringContainsString($quoted, $this->text($locale, 'help_missions.' . $key), $locale . ' ' . $key . ' ' . $kind);
                 }
             }
         }
