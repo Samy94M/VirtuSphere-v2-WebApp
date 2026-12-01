@@ -536,13 +536,18 @@ if (-not $SkipTests) {
     # offene Zahl wird unten trotzdem gedruckt - siehe die Begruendung dort.
     $config.Filter.ExcludeTag = $excludedTag
 
-    # Coverage-Ratchet (AP5): die Common-Module tragen die ganze wiederver-
-    # wendete Logik der SYSTEM-Skripte; ihr Deckungsgrad darf nur steigen.
-    # Der Floor steht in tool-lock.json (pesterCoverageFloorPercent) und wird
-    # nur auf Windows durchgesetzt: die Registry-Testbloecke existieren unter
-    # pwsh/Linux nicht, dort waere derselbe Floor unerreichbar. Die Loop-
-    # Skripte selbst sind bewusst nicht vermessen (Endlosschleifen laedt kein
-    # Test); ihre Logik lebt genau deshalb in den Common-Dateien.
+    # Coverage-Ratchet (AP5, AU6): gemessen wird jede Bibliothek unter
+    # Powershell-MECM. Was eine Bibliothek ist, sagt der Name VirtuSphere-*.ps1,
+    # nie eine Liste; eine neue Datei zaehlt von selbst mit, und
+    # VirtuSphere.CoverageScope.Tests.ps1 haelt Name und Verwendung zusammen.
+    # Der Deckungsgrad darf nur steigen. Der Floor steht in tool-lock.json
+    # (pesterCoverageFloorPercent) und wird nur auf Windows durchgesetzt: die
+    # Registry-Testbloecke existieren unter pwsh/Linux nicht, dort waere
+    # derselbe Floor unerreichbar.
+    # Die direkt laufenden Skripte (Installer, Schleifen, Client-Phasen) fehlen:
+    # ihre Tests schneiden Funktionen per [scriptblock]::Create aus dem AST. Der
+    # Tracer ordnet einen Befehl ueber seine Skriptdatei zu, und ein solcher
+    # Block hat keine; gemessen standen alle 13 auf 0 (AU6, 01.12.2026).
     $coverageFloor = $null
     if ($lockedPester -and (Test-Path $lockPath)) {
         try {
@@ -552,13 +557,11 @@ if (-not $SkipTests) {
             }
         } catch { Write-Debug $_ }
     }
-    $coveragePaths = @(
-        (Join-Path (Join-Path $scriptRoot 'mecm') 'VirtuSphere-Common.ps1'),
-        (Join-Path (Join-Path $scriptRoot 'mecm') 'VirtuSphere-Logging.ps1'),
-        (Join-Path (Join-Path $scriptRoot 'mecm') 'VirtuSphere-ClientPackaging.ps1'),
-        (Join-Path (Join-Path $scriptRoot 'clients') 'VirtuSphere-Client-Common.ps1'),
-        (Join-Path (Join-Path $scriptRoot 'clients') 'VirtuSphere-Client-Logging.ps1')
-    )
+    $coveragePaths = @(Get-ChildItem -LiteralPath $scriptRoot -Recurse -File -Filter 'VirtuSphere-*.ps1' | Sort-Object FullName | ForEach-Object { $_.FullName })
+    if ($null -ne $coverageFloor -and $coveragePaths.Count -eq 0) {
+        Write-Host ('[{0}/{1}] infrastructure_error {2}: keine Bibliothek fuer die Coverage gefunden' -f $unitPosition, $unitTotal, $unitName) -ForegroundColor Red
+        exit 3
+    }
     if ($null -ne $coverageFloor) {
         $config.CodeCoverage.Enabled = $true
         $config.CodeCoverage.Path = $coveragePaths
@@ -688,9 +691,19 @@ if (-not $SkipTests) {
             $fileSums = $fileRows | Measure-Object -Property Hit, Analyzed -Sum
             Write-Host ('    Coverage vereinigt: {0} von {1} Befehlen' -f $fileSums[0].Sum, $fileSums[1].Sum)
             $enforce = (Test-Path 'HKCU:\')
+            # Eine Bibliothek ohne einen einzigen getroffenen Befehl laedt kein
+            # Test; im Gesamtwert kann sie untergehen.
+            $untouched = @($fileRows | Where-Object { $_.Hit -eq 0 })
+            foreach ($row in $untouched) {
+                Write-Host ('    Coverage fehlt: {0} wird von keinem Test geladen' -f (Split-Path ([string]$row.File) -Leaf)) -ForegroundColor $(if ($enforce) { 'Red' } else { 'Yellow' })
+            }
+            if ($enforce -and $untouched.Count -gt 0) {
+                $pesterFailed = $true
+                $failed = $true
+            }
             if ($percent -lt $coverageFloor) {
                 if ($enforce) {
-                    Write-Host ('    Coverage-Ratchet verletzt: {0}% < Floor {1}% (Common-Module)' -f $percent, $coverageFloor) -ForegroundColor Red
+                    Write-Host ('    Coverage-Ratchet verletzt: {0}% < Floor {1}% (Bibliotheken unter Powershell-MECM)' -f $percent, $coverageFloor) -ForegroundColor Red
                     $pesterFailed = $true
                     $failed = $true
                 } else {

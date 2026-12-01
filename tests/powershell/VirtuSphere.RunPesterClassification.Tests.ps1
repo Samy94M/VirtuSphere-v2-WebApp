@@ -95,6 +95,7 @@ function Invoke-Pester {
             -Failed 0 -FailedContainers $failedContainers -FailedBlocks 0 -Containers $containers
         if ($Configuration.CodeCoverage.Enabled) {
             Write-Host ('stub coverage breakpoints=' + $Configuration.CodeCoverage.UseBreakpoints)
+            Write-Host ('stub coverage paths=' + (@($Configuration.CodeCoverage.Path | ForEach-Object { Split-Path ([string]$_) -Leaf }) -join ','))
             $hitLines = @(foreach ($item in $items) { @{ 'alpha.Tests.ps1' = 1; 'beta.Tests.ps1' = 2; 'gamma.Tests.ps1' = 3 }[$item] })
             $commands = @(1..4 | ForEach-Object { [pscustomobject]@{ File = 'C:\fake\Common.ps1'; StartLine = $_; StartColumn = 1; EndLine = $_; EndColumn = 9 } })
             $hit = @($commands | Where-Object { $hitLines -contains $_.StartLine })
@@ -102,6 +103,11 @@ function Invoke-Pester {
                 CoveragePercent  = ($hit.Count / 4) * 100
                 CommandsExecuted = $hit
                 CommandsMissed   = @($commands | Where-Object { $hitLines -notcontains $_.StartLine })
+            }
+            # Eine Bibliothek, die kein Test laedt: der Gesamtwert haelt trotzdem (60 %).
+            if ($env:VS_STUB_SCENARIO -eq 'partition-untouched') {
+                $run.CodeCoverage.CommandsMissed += [pscustomobject]@{ File = 'C:\fake\VirtuSphere-Leer.ps1'; StartLine = 1; StartColumn = 1; EndLine = 1; EndColumn = 9 }
+                $run.CodeCoverage.CoveragePercent = ($hit.Count / 5) * 100
             }
         }
         return $run
@@ -163,7 +169,12 @@ Describe 'Dummy' { It 'laeuft' { $true | Should -BeTrue } }
         } else {
             [System.IO.File]::WriteAllText((Join-Path $testsDir 'Dummy.Tests.ps1'), $dummy, $script:Utf8)
         }
-        New-Item -ItemType Directory -Path (Join-Path $Root 'Powershell-MECM') -Force | Out-Null
+        # Zwei Bibliotheken auf zwei Ebenen, ein direkt laufendes Skript und eine Datei, die keines ist.
+        $mecmDir = Join-Path (Join-Path $Root 'Powershell-MECM') 'mecm'
+        New-Item -ItemType Directory -Path $mecmDir -Force | Out-Null
+        foreach ($path in @((Join-Path $mecmDir 'VirtuSphere-Deep.ps1'), (Join-Path (Split-Path $mecmDir -Parent) 'VirtuSphere-Top.ps1'), (Join-Path $mecmDir 'mecm_loop.ps1'), (Join-Path $mecmDir 'VirtuSphere-Note.md'))) {
+            [System.IO.File]::WriteAllText($path, "Write-Output 1`n", $script:Utf8)
+        }
     }
 
     $script:PlainRoot = Join-Path $TestDrive 'plain'
@@ -301,6 +312,74 @@ Describe 'run-pester.ps1 partitions the Pester suite into child processes' {
         }
         $single = Invoke-StubRunner -Root $script:RegistryRoot -Scenario 'partition-healthy' -ExtraArguments '-Partitions 1'
         $single.Output | Should -Match 'stub testregistry=True'
+    }
+
+    It 'measures every library, derived from the tree by name, in every part and in the single process (AU6)' {
+        foreach ($arguments in @('', '-Partitions 1')) {
+            $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy' -ExtraArguments $arguments
+            $result.ExitCode | Should -Be 0
+            $paths = @([regex]::Matches($result.Output, 'stub coverage paths=([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value })
+            $paths.Count | Should -Be $(if ($arguments) { 1 } else { 3 })
+            $paths | Select-Object -Unique | Should -Be 'VirtuSphere-Deep.ps1,VirtuSphere-Top.ps1'
+        }
+    }
+
+    It 'prints the measured commands per file and in total (AU6)' {
+        foreach ($arguments in @('', '-Partitions 1')) {
+            $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy' -ExtraArguments $arguments
+            $result.Output | Should -Match 'Coverage je Datei: .*Common\.ps1: 3 von 4 Befehlen'
+            $result.Output | Should -Match 'Coverage vereinigt: 3 von 4 Befehlen'
+        }
+    }
+
+    It 'fails a run whose coverage is below the floor where the registry provider exists, and only there' {
+        # Drei von vier Befehlen sind 75 %: 75 haelt, 76 reisst. Ohne
+        # Registry-Provider (pwsh unter Linux) bleibt der Riss eine Anzeige.
+        $lockPath = Join-Path (Join-Path $script:PartitionRoot 'scripts') 'tool-lock.json'
+        $original = [System.IO.File]::ReadAllText($lockPath)
+        try {
+            [System.IO.File]::WriteAllText($lockPath, $original.Replace('"pesterCoverageFloorPercent": 55', '"pesterCoverageFloorPercent": 75'), $script:Utf8)
+            $held = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy'
+            $held.ExitCode | Should -Be 0
+            $held.Output | Should -Match 'Coverage 75% \(Floor 75%\)'
+
+            [System.IO.File]::WriteAllText($lockPath, $original.Replace('"pesterCoverageFloorPercent": 55', '"pesterCoverageFloorPercent": 76'), $script:Utf8)
+            $broken = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy'
+        } finally {
+            [System.IO.File]::WriteAllText($lockPath, $original, $script:Utf8)
+        }
+        if (Test-Path 'HKCU:\') {
+            $broken.ExitCode | Should -Be 1
+            $broken.Output | Should -Match 'Coverage-Ratchet verletzt: 75% < Floor 76%'
+            $broken.Output | Should -Not -Match 'pass Pester \('
+        } else {
+            $broken.ExitCode | Should -Be 0
+            $broken.Output | Should -Match 'Coverage 75% unter Floor 76% - nur informativ'
+        }
+    }
+
+    It 'fails a run that never loads one library although the total holds the floor (AU6)' {
+        foreach ($arguments in @('', '-Partitions 1')) {
+            $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-untouched' -ExtraArguments $arguments
+            $result.Output | Should -Match 'Coverage 60% \(Floor 55%\)'
+            $result.Output | Should -Match 'Coverage fehlt: VirtuSphere-Leer\.ps1 wird von keinem Test geladen'
+            $result.ExitCode | Should -Be $(if (Test-Path 'HKCU:\') { 1 } else { 0 })
+        }
+    }
+
+    It 'reports a tree without libraries as infrastructure error when a floor is set (AU6)' {
+        $hidden = Join-Path $script:PartitionRoot 'Powershell-MECM-weg'
+        $tree = Join-Path $script:PartitionRoot 'Powershell-MECM'
+        Move-Item -LiteralPath $tree -Destination $hidden
+        New-Item -ItemType Directory -Path $tree | Out-Null
+        try {
+            $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy'
+        } finally {
+            Remove-Item -LiteralPath $tree -Recurse -Force
+            Move-Item -LiteralPath $hidden -Destination $tree
+        }
+        $result.ExitCode | Should -Be 3
+        $result.Output | Should -Match 'infrastructure_error .*keine Bibliothek fuer die Coverage gefunden'
     }
 
     It 'fails the run when a container of one part failed and names it' {
