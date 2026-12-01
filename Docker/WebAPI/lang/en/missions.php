@@ -17,7 +17,7 @@ return [
     'nav_details' => 'Details',
     'create_heading_mission' => 'Create mission',
     'create_heading_template' => 'Create template',
-    'name_no_spaces_title' => 'Name must not contain spaces.',
+    'name_rules_title' => 'The name must not contain spaces or the characters * ? [ ].',
     'th_datastore' => 'Datastore',
     'th_datacenter' => 'Datacenter',
     'th_attention' => 'Check due',

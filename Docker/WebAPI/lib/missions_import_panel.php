@@ -121,7 +121,7 @@ function missions_render_import_preview(array $importPreview, array $user): void
             <input type="hidden" name="action" value="import_confirm">
             <input type="hidden" name="import_token" value="<?php echo h($importPreview['token']); ?>">
             <label><?php echo h(__t('missions.import_new_name_label')); ?>
-                <input name="mission_name"<?php echo form_control_attrs('import_confirm', 'mission_name', null, false, $nameError) . form_required_attr('mission_import_confirm', 'mission_name'); ?> maxlength="255" pattern="\S+" title="<?php echo h(__t('missions.name_no_spaces_title')); ?>" value="<?php echo h((string) $importPreview['suggested_name']); ?>" required><?php echo form_error_html('import_confirm', 'mission_name', null, $nameError); ?>
+                <input name="mission_name"<?php echo form_control_attrs('import_confirm', 'mission_name', null, false, $nameError) . form_required_attr('mission_import_confirm', 'mission_name'); ?> maxlength="255" pattern="<?php echo h(mission_name_input_pattern()); ?>" title="<?php echo h(__t('missions.name_rules_title')); ?>" value="<?php echo h((string) $importPreview['suggested_name']); ?>" required><?php echo form_error_html('import_confirm', 'mission_name', null, $nameError); ?>
             </label>
             <div class="actions">
                 <button class="button" type="submit" data-busy-label="<?php echo h(__t('missions.import_confirm_busy')); ?>" <?php echo $blockedInFile ? 'disabled' : ''; ?>><?php echo h(__t('missions.import_confirm_btn')); ?></button>

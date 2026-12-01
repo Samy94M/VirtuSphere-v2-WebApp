@@ -17,7 +17,7 @@ return [
     'nav_details' => 'Details',
     'create_heading_mission' => 'Mission anlegen',
     'create_heading_template' => 'Vorlage anlegen',
-    'name_no_spaces_title' => 'Name darf keine Leerzeichen enthalten.',
+    'name_rules_title' => 'Der Name darf weder Leerzeichen noch die Zeichen * ? [ ] enthalten.',
     'th_datastore' => 'Datastore',
     'th_datacenter' => 'Datacenter',
     'th_attention' => 'Prüfung fällig',

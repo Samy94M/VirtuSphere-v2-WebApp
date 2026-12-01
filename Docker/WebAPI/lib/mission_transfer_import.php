@@ -49,8 +49,9 @@ function mission_transfer_resolve_package_id(mysqli $db, string $name, string $v
  *
  * A problem is REPORTED, never thrown, whenever the operator can act on it in
  * the confirm form or by correcting the file. That includes the mission name:
- * blank, spaced, over-long and template-prefixed names set name_invalid instead
- * of throwing, exactly like the long-standing name_conflict, because all four
+ * blank, spaced, wildcard, over-long and template-prefixed names set
+ * name_invalid instead of throwing, exactly like the long-standing
+ * name_conflict, because all of them
  * are fixed by retyping the name in the same form. Only a document that cannot
  * be read at all (wrong format version, malformed structure) throws, and it
  * throws MissionTransferDocumentException with a localized message.
@@ -101,15 +102,15 @@ function mission_import(mysqli $db, array $payload, string $newName, bool $dryRu
         'mission_id' => null,
     ];
 
-    // Mission name: required, no spaces, unique. All three problems are
+    // Mission name: required, no spaces, no wildcards, unique. All of these are
     // reported, never thrown - exactly like name_conflict, they are fixable by
     // retyping the name in the same confirm form, not file-structure errors that
     // need a re-upload. No return here: the computation below still runs even
     // when the name is bad, so the preview stays maximally informative (VM
     // counts, VLANs, conflicts) instead of going blank.
-    if ($newName === '' || preg_match('/\s/', $newName) === 1 || mb_strlen($newName) > 255) {
+    if ($newName === '' || preg_match('/\s/', $newName) === 1 || mission_name_has_wildcard($newName) || mb_strlen($newName) > 255) {
         $report['name_invalid'] = true;
-        $report['name_invalid_message'] = validator_text('validate.mission_name_invalid', 'Enter a valid mission name (no spaces, max 255 characters).');
+        $report['name_invalid_message'] = validator_text('validate.mission_name_invalid', 'Enter a valid mission name (no spaces, none of the characters * ? [ ], max 255 characters).');
     } elseif (mission_name_is_template($newName)) {
         $report['name_invalid'] = true;
         $report['name_invalid_message'] = validator_text('validate.mission_import_no_template', 'Imported missions must not start with the template prefix ":prefix".', ['prefix' => VIRTUSPHERE_TEMPLATE_PREFIX]);

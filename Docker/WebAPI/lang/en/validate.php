@@ -20,6 +20,7 @@ return [
     'netbios_hostname' => ':field must be a Windows hostname: at most 15 characters, only letters, numbers and internal hyphens, no dots.',
     'name_taken' => ':field already exists.',
     'name_no_spaces' => ':field must not contain spaces.',
+    'name_no_wildcards' => 'The name must not contain the characters * ? [ ].',
 
     // Field labels interpolated as :field into the messages above.
     'field_mission_name' => 'Mission name',
@@ -95,7 +96,7 @@ return [
     'mission_rename_mecm_locked' => 'Mission cannot be renamed: its name is the name of its MECM {mecm:collection} and VMs of this mission are already registered in MECM.',
     'mission_activation_vm_name_conflict' => 'Template cannot become a mission: VM name ":vm" is already used in mission ":mission".',
     'template_clone_name_conflicts' => 'Cannot copy the template to a mission: these VM names already exist in other missions: :names',
-    'mission_name_invalid' => 'Enter a valid mission name (no spaces, max 255 characters).',
+    'mission_name_invalid' => 'Enter a valid mission name (no spaces, none of the characters * ? [ ], max 255 characters).',
     'mission_import_no_template' => 'Imported missions must not start with the template prefix ":prefix".',
     'mission_import_list_required' => ':field must be a list of entries in the file.',
     'mission_import_entry_invalid' => 'Entry :position in :field is not a readable entry and is not carried over.',

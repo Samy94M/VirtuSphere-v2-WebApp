@@ -785,7 +785,9 @@ Was im Portal angelegt wird, muss später in MECM/Windows 1:1 funktionieren:
   Rollout-Snapshot des Windows-Hostnamens. Vorlagen dürfen Namen doppeln;
   beim Klonen einer Vorlage werden Kollisionen vorab als Liste gemeldet.
 - **Missionsname**: ist gleichzeitig der MECM-Collection-Name. Sobald VMs der
-  Mission in MECM übermittelt/registriert sind, ist der Name gesperrt.
+  Mission in MECM übermittelt/registriert sind, ist der Name gesperrt. Neue und
+  geänderte Namen enthalten keine Leerzeichen und keines der Zeichen `* ? [ ]`
+  (Wildcards der MECM-Cmdlets); ein unveränderter Bestandsname bleibt gültig.
 - **MAC-Adressen**: kanonisches Format `AA:BB:CC:DD:EE:FF` (Großbuchstaben,
   Doppelpunkte). Lookups akzeptieren alle üblichen Schreibweisen; der
   Ansible-Import lehnt Dubletten (gleiche MAC an anderer VM) und mehrdeutige
