@@ -522,7 +522,7 @@ final class HelpAccuracyContractTest extends TestCase
         self::assertSame(substr_count($list[1], ','), $count, 'every marker is read');
         self::assertContains('Warning:', $found[1]);
 
-        return array_values($found[1]);
+        return $found[1];
     }
 
     public function testHelpCatalogsKeepTheArrowSpacing(): void
