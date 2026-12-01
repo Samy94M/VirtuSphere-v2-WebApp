@@ -198,6 +198,7 @@ function Invoke-ScriptAnalyzer {
     $mode = [string]$env:VS_STUB_ANALYZER
     if ($mode -eq 'throws' -and -not $tooling) { throw 'stub analyzer broke' }
     if ($mode -eq 'throws-then-finds' -and -not $tooling) { throw 'stub analyzer broke' }
+    if ($mode -eq 'tooling-throws' -and $tooling) { throw 'stub analyzer broke' }
     if (($mode -eq 'finds' -and -not $tooling) -or ($mode -eq 'throws-then-finds' -and $tooling)) {
         [pscustomobject]@{ Severity = 'Warning'; ScriptName = 'x.ps1'; ScriptPath = 'x.ps1'; Line = 1; Message = 'stub finding'; RuleName = 'StubRule' }
     }
@@ -378,6 +379,12 @@ Describe 'run-pester.ps1 classifies the blocking Pester run' {
         $red.ExitCode | Should -Be 1
         $red.Output | Should -Match '\[3/3\] fail Pester'
         (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'throws-then-finds').ExitCode | Should -Be 1
+        # The second analyzer unit behaves the same.
+        $tooling = Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'tooling-throws'
+        $tooling.ExitCode | Should -Be 3
+        $tooling.Output | Should -Match '\[2/3\] infrastructure_error PSScriptAnalyzer \(scripts, tests.powershell\): stub analyzer broke'
+        $tooling.Output | Should -Match '\[3/3\] pass Pester'
+        (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'failed-blocks' -Analyzer 'tooling-throws').ExitCode | Should -Be 1
         (Invoke-StubRunner -Root $script:PlainRoot -Scenario 'healthy' -Analyzer 'clean').ExitCode | Should -Be 0
     }
 
