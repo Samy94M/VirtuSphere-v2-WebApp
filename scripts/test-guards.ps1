@@ -887,7 +887,7 @@ $cases = @(
     # An exemption that matches nothing any more is a finding, so the list only shrinks.
     @{ Name = 'lang-audit.mecm-term-stale'; Body = {
         $fx = New-Fixture $langFixtureFiles
-        Edit-Fixture $fx 'Docker/WebAPI/lang/de/help_missions.php' 'die einen Standort lesen' 'die einen Ort lesen'
+        Edit-Fixture $fx 'Docker/WebAPI/lang/de/help_missions.php' 'liest keinen Standort' 'liest keinen Ort'
         Assert-Guard (Invoke-GuardPhp 'lang-audit.php' @('--ci') $fx) @(1) '\[lang-audit\.mecm-term-stale\] key de:help_missions\.location_datacenter_optional'
     } }
     @{ Name = 'lang-audit.mecm-terms-parity'; Body = {
