@@ -1300,13 +1300,17 @@ if (!(Test-Path $registryPath)) {
 
 # Alle PowerShell-Skripte im powershell-Unterordner alphabetisch abarbeiten
 # Get-ChildItem: Listet Dateien und Ordner auf - entspricht dem dir-Befehl in CMD.
-# -Filter *.ps1: Nur Dateien mit der Endung .ps1 werden zurueckgegeben.
+# -Filter *.ps1: Grobe Vorauswahl. Die Windows-Suche trifft damit auch laengere
+#   Endungen, die mit ps1 beginnen (.ps1_old, .ps1xml, .ps1bak).
+# Where-Object Extension: Laesst nur Dateien durch, deren Endung genau .ps1 ist.
+#   Ein in .ps1_old umbenanntes Teilskript ist damit abgeschaltet, statt das
+#   Paket auf jedem Client scheitern zu lassen.
 # Sort-Object Name: Sortiert die Ergebnisse alphabetisch nach Dateiname.
 #   Wichtig: 01.check-dcready.ps1 muss vor 02.dc-dns-konfig.ps1 laufen.
 #   Der Dateiname steuert die Reihenfolge, sortiert als Text, nicht als Zahl:
 #   10.x.ps1 laeuft vor 2.x.ps1. Nummern deshalb mit fuehrender Null und
 #   gleich vielen Stellen schreiben (02, 10).
-$dir_script = @(Get-ChildItem $scriptDirectory -Filter *.ps1 -ErrorAction Stop | Sort-Object Name)
+$dir_script = @(Get-ChildItem $scriptDirectory -Filter *.ps1 -ErrorAction Stop | Where-Object { $_.Extension -ieq '.ps1' } | Sort-Object Name)
 $knownStepTotal = $dir_script.Count
 Write-VsPackageLog -Sink wrapper -Event 'inventory' -Fields @{ total = $knownStepTotal }
 Write-Host "[0/$knownStepTotal] Paket-Skripte inventarisiert." -ForegroundColor Gray

@@ -372,11 +372,11 @@ $tokenResolution = Resolve-VsInstallerSetting -Name 'ReportToken' -SuppliedValue
     -ExplicitEmptyClears -InteractiveEmptyKeepsExisting
 $ReportToken = [string]$tokenResolution.Value
 if ($tokenResolution.Source -eq 'kept') {
-    Write-Ok 'Bestehenden Rueckkanal-Token behalten (kein neuer uebergeben).'
+    Write-VsLog -Level INFO -Context 'setup' -Message '    OK  Bestehenden Rueckkanal-Token behalten (kein neuer uebergeben).' -Color Green
 } elseif ($tokenResolution.Source -eq 'cleared' -and $tokenExists) {
     Write-VsLog -Level WARN -Context 'setup' -Message '    !!  Rueckkanal-Token wird GELOESCHT (-ReportToken ausdruecklich leer uebergeben). Die Sync-Tasks melden ab sofort ohne Authentisierung.' -Color Yellow
 } elseif ($tokenResolution.Source -in @('parameter', 'interactive') -and -not [string]::IsNullOrEmpty($ReportToken)) {
-    Write-Ok 'Rueckkanal-Token gesetzt.'
+    Write-VsLog -Level INFO -Context 'setup' -Message '    OK  Rueckkanal-Token gesetzt.' -Color Green
 }
 
 # Resolve every remaining optional value through the same owner. Explicitly
@@ -620,11 +620,17 @@ function New-VsTaskRollbackSnapshots {
 }
 
 function Restore-VsInstallTransaction {
+    # Leere Sammlungen sind der Normalfall eines fruehen Fehlers: vor dem
+    # Stilllegen gibt es keine Aufgabe zurueckzusetzen, vor dem ersten Tausch
+    # keine aktivierte Datei. Ein Pflichtparameter lehnt unter Windows
+    # PowerShell 5.1 eine leere Sammlung und $null schon bei der Bindung ab;
+    # der Rollback lief dann gar nicht, und die Aufgaben blieben deaktiviert
+    # (E-01).
     param(
         [Parameter(Mandatory)][object]$RegistrySnapshot,
-        [Parameter(Mandatory)][array]$TaskSnapshots,
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowNull()][array]$TaskSnapshots,
         [AllowNull()][string]$BackupPath,
-        [Parameter(Mandatory)][System.Collections.Generic.List[string]]$ActivatedFiles,
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$ActivatedFiles,
         [AllowNull()][string]$TemplateBackupPath,
         [AllowNull()][string]$TemplateDestination,
         [bool]$TemplateActivationStarted = $false
@@ -633,6 +639,7 @@ function Restore-VsInstallTransaction {
     $quiesced = $true
     $filesRestored = $false
     $registryRestored = $false
+    $TaskSnapshots = @($TaskSnapshots | Where-Object { $null -ne $_ })
 
     # Auch ein Fehler waehrend Registrierung oder Start kann bereits neue
     # Prozesse erzeugt haben. Vor dem Datei-Rollback alle eigenen Trigger und
@@ -1385,28 +1392,68 @@ if ($templateBackup -and (Test-Path -LiteralPath $templateBackup)) {
 }
 } catch {
     $installError = $_
+    $installCause = [string]$installError.Exception.Message
     $rollbackErrors = @()
     if ($transactionStarted) {
-        $tasksToRestore = if ($taskMutationStarted) { $taskRollbacks } else { @() }
-        $rollbackErrors = @(Restore-VsInstallTransaction -RegistrySnapshot $registryRollback -TaskSnapshots $tasksToRestore -BackupPath $installBackup -ActivatedFiles $activatedNames `
-            -TemplateBackupPath $templateBackup -TemplateDestination $templateDest -TemplateActivationStarted $templateActivationStarted)
+        # Vor dem Stilllegen gibt es keine Aufgabe zurueckzusetzen. Bewusst
+        # kein if-Ausdruck: der liefert unter Windows PowerShell 5.1 fuer @()
+        # den Wert $null.
+        $tasksToRestore = @()
+        if ($taskMutationStarted) { $tasksToRestore = @($taskRollbacks) }
+        # Eigener try: Wirft der Rollback selbst, bleibt die Ursache des Laufs
+        # trotzdem in Meldung und Setup-Log, und der Abbruch zaehlt als
+        # unvollstaendiger Rollback (E-01).
+        try {
+            $rollbackErrors = @(Restore-VsInstallTransaction -RegistrySnapshot $registryRollback -TaskSnapshots $tasksToRestore -BackupPath $installBackup -ActivatedFiles $activatedNames `
+                -TemplateBackupPath $templateBackup -TemplateDestination $templateDest -TemplateActivationStarted $templateActivationStarted)
+        } catch {
+            $rollbackErrors = @("Rollback abgebrochen, Aufgaben-, Datei- und Registrystand ungeprueft: {0}" -f $_.Exception.Message)
+        }
     }
     if ($installStage -and (Test-Path -LiteralPath $installStage)) { Remove-Item -LiteralPath $installStage -Recurse -Force -ErrorAction SilentlyContinue }
     if ($templateStage -and (Test-Path -LiteralPath $templateStage)) { Remove-Item -LiteralPath $templateStage -Recurse -Force -ErrorAction SilentlyContinue }
     if ($installBackup -and (Test-Path -LiteralPath $installBackup) -and $rollbackErrors.Count -eq 0) { Remove-Item -LiteralPath $installBackup -Recurse -Force -ErrorAction SilentlyContinue }
     if ($templateBackup -and (Test-Path -LiteralPath $templateBackup) -and $rollbackErrors.Count -eq 0) { Remove-Item -LiteralPath $templateBackup -Recurse -Force -ErrorAction SilentlyContinue }
-    if (-not $transactionStarted) {
-        throw ("Installation vor Beginn der Transaktion fehlgeschlagen; bestehender Registry-, Datei- und Aufgabenstand wurde nicht veraendert: {0}" -f $installError.Exception.Message)
+    $failureMessage = if (-not $transactionStarted) {
+        "Installation vor Beginn der Transaktion fehlgeschlagen; bestehender Registry-, Datei- und Aufgabenstand wurde nicht veraendert: {0}" -f $installCause
+    } elseif ($rollbackErrors.Count -gt 0) {
+        "Installation fehlgeschlagen: {0} Rollback unvollstaendig: {1}" -f $installCause, ($rollbackErrors -join ' | ')
+    } else {
+        "Installation fehlgeschlagen; vorheriger Registry-, Datei- und Aufgabenstand wurde wiederhergestellt: {0}" -f $installCause
     }
-    if ($rollbackErrors.Count -gt 0) {
-        throw ("Installation fehlgeschlagen: {0} Rollback unvollstaendig: {1}" -f $installError.Exception.Message, ($rollbackErrors -join ' | '))
-    }
-    throw ("Installation fehlgeschlagen; vorheriger Registry-, Datei- und Aufgabenstand wurde wiederhergestellt: {0}" -f $installError.Exception.Message)
+    # Ursache und jede Rollback-Zeile ins Setup-Tageslog, bevor der Lauf wirft:
+    # das Konsolenfenster ueberlebt den Abbruch nicht, und die Betriebsdoku
+    # verweist vor einem manuellen Aufgabenstart genau auf dieses Log (E-03).
+    # Ein Logfehler darf die Meldung nie ersetzen.
+    try {
+        Write-VsLog -Level ERROR -Context 'setup' -Message ("Installation fehlgeschlagen (Modus {0}, Build {1}): {2}" -f $installMode, $buildLabel, $installCause)
+        if (-not $transactionStarted) {
+            Write-VsLog -Level INFO -Context 'setup' -Message 'Kein Rollback noetig: Fehler vor Beginn der Transaktion, Registry-, Datei- und Aufgabenstand unveraendert.'
+        } elseif ($rollbackErrors.Count -gt 0) {
+            $rollbackLine = 0
+            foreach ($rollbackError in $rollbackErrors) {
+                $rollbackLine++
+                Write-VsLog -Level ERROR -Context 'setup' -Message ("Rollback unvollstaendig [{0}/{1}]: {2}" -f $rollbackLine, $rollbackErrors.Count, $rollbackError)
+            }
+            Write-VsLog -Level ERROR -Context 'setup' -Message 'Rollback unvollstaendig: keine Aufgabe manuell starten. Zuerst die genannte Abweichung beheben, dann den Installer erneut ausfuehren.'
+        } else {
+            Write-VsLog -Level INFO -Context 'setup' -Message 'Rollback vollstaendig: vorheriger Registry-, Datei- und Aufgabenstand wiederhergestellt.'
+        }
+    } catch { Write-Debug $_ }
+    throw $failureMessage
 } finally {
     if ($installMutexHeld -and $installMutex) {
         try { $installMutex.ReleaseMutex() } catch { Write-Debug $_ }
     }
     if ($installMutex) { $installMutex.Dispose() }
 }
+
+# Ergebnis eines vollstaendigen Laufs im Setup-Log; das Konsolenfenster ueberlebt
+# den Feierabend nicht (E-03). Bewusst hinter der Transaktion: Das Backup ist hier
+# schon geloescht, ein Fehler dieser Zeile darf keinen Rollback mehr ausloesen.
+$closingLevel = if ($script:VsInstallBlockers -gt 0) { 'WARN' } else { 'INFO' }
+try {
+    Write-VsLog -Level $closingLevel -Context 'setup' -Message ("Installerlauf beendet (Modus {0}, Build {1}): {2} offene(r) Punkt(e), Exit-Code {3}." -f $installMode, $buildLabel, $script:VsInstallBlockers, $finalExitCode)
+} catch { Write-Debug $_ }
 
 exit $finalExitCode

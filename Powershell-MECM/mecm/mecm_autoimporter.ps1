@@ -209,6 +209,10 @@ while ($true) {
             $outcome = 'warning'
             $category = 'source_missing'
             Add-VsRunCause -Causes $causes -Cause 'package_source_missing' -Target $basePath
+            # Dieser Zweig bewertet kein Paket und laeuft nicht durch die Meldung
+            # der offenen Punkte unten; ohne eigenes Detail kaeme im Portal nur die
+            # Kategorie an, ohne Code und Pfad (HS-01).
+            $detail = Format-VsRunDetail -Causes $causes
         } else {
             # Vollscan bei geaendertem Dateistand, sonst Wiederholung nur der
             # faelligen Pakete. Beide lesen alle config.json, weil die Auswahl der

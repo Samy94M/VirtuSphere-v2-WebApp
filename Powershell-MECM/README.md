@@ -244,7 +244,9 @@ einem Fehler werden zunächst alle eventuell neuen Aufgabenprozesse beendet,
 dann Dateien und Registry und zuletzt die vorherigen Taskdefinitionen
 wiederhergestellt. Zuvor laufende alte Aufgaben werden nur neu gestartet, wenn
 Prozessende, Datei- und Registry-Rollback vollständig belegt sind; andernfalls
-bleiben sie deaktiviert und die Fehlermeldung nennt den unvollständigen Teil.
+bleiben schon stillgelegte Aufgaben deaktiviert. Ein Fehler vor dem Stilllegen
+lässt die Aufgaben unberührt. Ursache und unvollständiger Teil stehen in der
+Fehlermeldung und im Setup-Tageslog.
 
 Die Intervalle sind Registry-owned (Installerparameter, nach dem Cutover
 einstellbar, derzeit gesperrt (MC01); Spalte oben = Standard)

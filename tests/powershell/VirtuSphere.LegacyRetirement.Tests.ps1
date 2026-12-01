@@ -340,6 +340,67 @@ Describe 'MC04 retirement evidence readers' {
         (Read-VsCoreChainEvidence -Specs @(Get-VsClientAppSpecs)).Reasons | Should -Contain 'core_application_unowned:client_getInfos'
     }
 
+    # AU1 (E-04): MECM and the client preflight compare application names
+    # without case; the surveyed site spells client_Hostname.
+    It 'reads a legacy application whose site spelling differs only in case' {
+        Mock Get-CMApplication {
+            [pscustomobject]@{ LocalizedDisplayName = 'Client_GetInfo'; CI_ID = 101; ModelName = $script:ModelA; SecuredScopeNames = @('Default')
+                NumberOfDevicesWithApp = 57; IsExpired = $false; NumberOfDeployments = 1; NumberOfDependentDTs = 1; NumberOfDependentTS = 0; IsSuperseded = $false; IsSuperseding = $false }
+            [pscustomobject]@{ LocalizedDisplayName = 'client_getinfo_2.1'; CI_ID = 201; ModelName = $script:ModelB }
+        }
+        Mock Get-CMApplicationDeployment {
+            [pscustomobject]@{ ApplicationName = 'Client_GetInfo'; AssignmentID = 16777220; TargetCollectionID = 'PS100013'; CollectionName = 'Deploy Windows 2022'; Enabled = $true; OfferTypeID = 0 }
+            [pscustomobject]@{ ApplicationName = 'client_getinfo_2.1'; AssignmentID = 16777221; TargetCollectionID = 'PS100014'; Enabled = $true; OfferTypeID = 0 }
+        }
+        Mock Get-CMDeploymentType { [pscustomobject]@{ CI_ID = 9101; SDMPackageXML = $script:DtXml.Replace('__LOCATION__', $script:ContentRoot) } }
+
+        $evidence = Read-VsLegacyApplicationEvidence -Name 'client_getinfo'
+
+        $evidence.State | Should -Be 'visible'
+        $evidence.Name | Should -BeExactly 'client_getinfo'
+        $evidence.CiId | Should -Be '101'
+        @($evidence.Deployments | ForEach-Object AssignmentId) | Should -Be @('16777220')
+        $evidence.DeploymentTypeIds | Should -Be @('9101')
+    }
+
+    It 'counts two applications that differ only in case as ambiguous' {
+        Mock Get-CMApplication {
+            [pscustomobject]@{ LocalizedDisplayName = 'client_getinfo'; CI_ID = 101; ModelName = $script:ModelA }
+            [pscustomobject]@{ LocalizedDisplayName = 'CLIENT_GETINFO'; CI_ID = 102; ModelName = $script:ModelB }
+        }
+        (Read-VsLegacyApplicationEvidence -Name 'client_getinfo').State | Should -Be 'ambiguous'
+    }
+
+    It 'does not report a legacy or managed application in another spelling as a similar name' {
+        Mock Get-CMApplication {
+            foreach ($displayName in @('Client_GetInfo', 'client_getinfo_2.1', 'CLIENT_GETINFOS', 'client_getinfo_old')) {
+                [pscustomobject]@{ LocalizedDisplayName = $displayName }
+            }
+        }
+        $similar = Read-VsLegacySimilarNames -LegacyNames @('client_getinfo', 'client_getinfo_2.1') -ManagedName 'client_getInfos'
+        $similar.State | Should -Be 'complete'
+        $similar.Names | Should -Be @('client_getinfo_old')
+    }
+
+    It 'proves the new chain and reads the dependency targets for site spellings' {
+        $marker = 'VirtuSphere managed client application contract v1'
+        Mock Get-CMApplication { [pscustomobject]@{ LocalizedDisplayName = ([string]$Name).ToUpperInvariant(); LocalizedDescription = $marker; IsExpired = $false } }
+        Mock Get-CMApplicationDeployment { [pscustomobject]@{ ApplicationName = 'Client_StaticIP'; AssignmentID = 7; TargetCollectionID = 'PS100020'; Enabled = $true; OfferTypeID = 0 } }
+        Mock Get-CMDeployment { [pscustomobject]@{ AssignmentID = 7; NumberSuccess = 3 } }
+        $live = Read-VsCoreChainEvidence -Specs @(Get-VsClientAppSpecs)
+        $live.Reasons | Should -Be @()
+        $live.Live | Should -BeTrue
+
+        Mock Get-CMApplication { [pscustomobject]@{ LocalizedDisplayName = 'client_Hostname' } } -ParameterFilter { $Name -ceq 'client_hostname' }
+        Mock Get-CMApplication { }
+        Mock Get-CMDeploymentType { [pscustomobject]@{ CI_ID = 9201 } }
+        Mock Get-CMDeploymentTypeDependencyGroup { [pscustomobject]@{ GroupName = 'Phase' } }
+        Mock Get-CMDeploymentTypeDependency { [pscustomobject]@{ CI_ID = 9101 } }
+        $targets = Read-VsManagedDependencyTargets -Specs @(Get-VsClientAppSpecs)
+        $targets.State | Should -Be 'complete'
+        @($targets.Rows | ForEach-Object { '{0}>{1}' -f $_.AppName, $_.TargetId }) | Should -Be @('client_hostname>9101')
+    }
+
     It 'finds a group member by the revision-independent logical name and fails closed on an unreadable group' {
         $logicalName = Get-VsApplicationLogicalName -ModelName $script:ModelA
         Mock Get-CMApplicationGroup { [pscustomobject]@{ LocalizedDisplayName = 'Server-Basis'; SDMPackageXML = "<AppGroup><Ref LogicalName=`"$logicalName`" /></AppGroup>" } }

@@ -35,11 +35,17 @@ function ConvertTo-VsLegacyCounters {
     return [pscustomobject]$result
 }
 
+# MECM compares application names without case, and so does the client
+# preflight (the surveyed site spells client_Hostname, the spec
+# client_hostname). Every Read-* function here therefore compares application
+# names with -ieq/-ine/-inotin; a case-sensitive filter reported an existing
+# application as not visible while the preflight blocked on it (E-04). IDs,
+# states and roles stay case-sensitive.
 function Read-VsApplicationDeploymentRows {
     param([Parameter(Mandatory)][string]$Name)
     foreach ($deployment in @(Get-CMApplicationDeployment -Name $Name -ErrorAction Stop)) {
         $applicationName = Get-VsObjectPropertyText -Object $deployment -Names @('ApplicationName')
-        if ($applicationName -and $applicationName -cne $Name) { continue }
+        if ($applicationName -and $applicationName -ine $Name) { continue }
         [pscustomobject]@{
             AssignmentId = Get-VsObjectPropertyText -Object $deployment -Names @('AssignmentID', 'AssignmentId')
             CollectionId = Get-VsObjectPropertyText -Object $deployment -Names @('TargetCollectionID', 'CollectionID', 'CollectionId')
@@ -115,7 +121,7 @@ function Read-VsLegacyApplicationEvidence {
     }
     try {
         $applications = @(Get-CMApplication -Name $Name -ShowHidden -DisableWildcardHandling -ErrorAction Stop |
-            Where-Object { (Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name')) -ceq $Name })
+            Where-Object { (Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name')) -ieq $Name })
         if ($applications.Count -eq 0) { $evidence.State = 'not-visible'; return [pscustomobject]$evidence }
         if ($applications.Count -gt 1) {
             $evidence.State = 'ambiguous'
@@ -161,7 +167,7 @@ function Read-VsLegacySimilarNames {
     try {
         $names = @(Get-CMApplication -Name 'client_getinfo*' -ShowHidden -Fast -ErrorAction Stop |
             ForEach-Object { Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name') } |
-            Where-Object { $_ -and $_ -cnotin $LegacyNames -and $_ -cne $ManagedName } | Sort-Object -Unique)
+            Where-Object { $_ -and $_ -inotin $LegacyNames -and $_ -ine $ManagedName } | Sort-Object -Unique)
         return [pscustomobject]@{ State = 'complete'; Names = @($names); Detail = '' }
     } catch {
         return [pscustomobject]@{ State = 'unknown'; Names = @(); Detail = [string]$_.Exception.Message }
@@ -186,7 +192,7 @@ function Read-VsCoreChainEvidence {
             foreach ($spec in @($first[0], $entry[0])) {
                 $name = [string]$spec.AppName
                 $applications = @(Get-CMApplication -Name $name -ShowHidden -DisableWildcardHandling -ErrorAction Stop |
-                    Where-Object { (Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name')) -ceq $name })
+                    Where-Object { (Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name')) -ieq $name })
                 if ($applications.Count -ne 1) { $reasons.Add(('core_application_not_unique:{0}' -f $name)); continue }
                 if (-not (Test-VsClientApplicationOwnership -Application $applications[0] -Spec $spec -AppFolder 'VirtuSphere_Core')) {
                     $reasons.Add(('core_application_unowned:{0}' -f $name))
@@ -230,7 +236,7 @@ function Read-VsManagedDependencyTargets {
         foreach ($spec in $Specs) {
             $name = [string]$spec.AppName
             $applications = @(Get-CMApplication -Name $name -ShowHidden -DisableWildcardHandling -ErrorAction Stop |
-                Where-Object { (Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name')) -ceq $name })
+                Where-Object { (Get-VsObjectPropertyText -Object $_ -Names @('LocalizedDisplayName', 'Name')) -ieq $name })
             if ($applications.Count -ne 1) { continue }
             foreach ($type in @(Get-CMDeploymentType -ApplicationName $name -ErrorAction Stop)) {
                 foreach ($group in @(Get-CMDeploymentTypeDependencyGroup -InputObject $type -ErrorAction Stop)) {

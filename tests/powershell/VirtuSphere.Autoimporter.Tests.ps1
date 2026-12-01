@@ -687,7 +687,7 @@ Describe 'Autoimporter AV2: hoechstens ein angenommener Auftrag je Manifest' {
 Describe 'Autoimporter AV2: Verteilhinweise im Lauf' {
     BeforeAll {
         function Invoke-HintCycleFixture {
-            param([Parameter(Mandatory)]$StateBox, [int]$Iterations = 1)
+            param([Parameter(Mandatory)]$StateBox, [int]$Iterations = 1, [switch]$SourceMissing)
             . $script:MecmCommon
             $reports = New-Object System.Collections.Generic.List[object]
             function Initialize-VsCmSite { param($Config) return 'XYZ' }
@@ -703,7 +703,7 @@ Describe 'Autoimporter AV2: Verteilhinweise im Lauf' {
                 }
             }
             function Get-VsImporterTreeStamp { param($TreeState) return 'fixture-scan-stamp' }
-            function Test-Path { param($Path, $LiteralPath, $PathType) return $true }
+            function Test-Path { param($Path, $LiteralPath, $PathType) return (-not $SourceMissing) }
             function Get-ChildItem { param($Path, $LiteralPath, [switch]$Directory, [switch]$Force) return @([pscustomobject]@{ Name = 'agent'; FullName = (Join-Path $basePath 'agent') }) }
             function Read-VsPackageConfig {
                 param($Folder)
@@ -727,7 +727,7 @@ Describe 'Autoimporter AV2: Verteilhinweise im Lauf' {
             function Get-VsRunDurationMilliseconds { param($StartedAt) return 25 }
             function Send-VsRunReport {
                 param($Config, $Source, $RunEvent, $RunId, $IntervalSeconds, $Outcome, $ErrorCategory, $DurationMs, $Detail, $Summary, $ScriptVersion)
-                if ($RunEvent -eq 'completed') { [void]$reports.Add([pscustomobject]@{ Outcome = $Outcome; Detail = $Detail; Summary = $Summary }) }
+                if ($RunEvent -eq 'completed') { [void]$reports.Add([pscustomobject]@{ Outcome = $Outcome; Category = $ErrorCategory; Detail = $Detail; Summary = $Summary }) }
             }
             function Write-VsLog { param($Level, $Context, $Message) }
             function Write-Host { param($Object, $ForegroundColor) }
@@ -786,6 +786,25 @@ Describe 'Autoimporter AV2: Verteilhinweise im Lauf' {
         $reports[1].Outcome | Should -Be 'ok'
         $reports[1].Detail | Should -BeNullOrEmpty
         $box.Reads | Should -Be 2
+    }
+
+    It 'ein fehlender files-Ordner meldet in jedem Lauf Code und Pfad im Detail (AU1 HS-01)' {
+        # Der Zweig schrieb die Ursache nur in die lokale Liste; das Portal bekam
+        # die Kategorie ohne Detail und zeigte weder Code noch Pfad.
+        $box = [pscustomobject]@{ State = 'succeeded'; NextState = 'succeeded'; RefreshDue = $false; Reads = 0 }
+        $reports = @(Invoke-HintCycleFixture -StateBox $box -Iterations 2 -SourceMissing)
+        $expectedPath = Join-Path (Join-Path ([IO.Path]::GetTempPath()) 'fixture') 'files'
+
+        $reports.Count | Should -Be 2
+        foreach ($report in $reports) {
+            $report.Outcome | Should -Be 'warning'
+            $report.Category | Should -Be 'source_missing'
+            $report.Detail | Should -Be ('package_source_missing target={0}' -f $expectedPath)
+            $report.Summary.open_points | Should -Be 0 -Because 'kein Paket wurde bewertet'
+            $report.Summary.unchanged | Should -Be 0
+            $report.Summary.ContainsKey('scan') | Should -BeFalse -Because 'es lief kein Scan'
+        }
+        $box.Reads | Should -Be 0
     }
 }
 Describe 'Autoimporter: offene Punkte bleiben sichtbar, auch wenn der Stamp gemerkt wird (AR1, F-1)' {

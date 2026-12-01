@@ -74,14 +74,35 @@ $loop = 0
 # Run-Report nicht.
 function New-VsDeviceCollection {
     param([string]$Name, [string]$FolderPath)
-    $existing = Get-CMDeviceCollection -Name $Name -ErrorAction SilentlyContinue
+    # Get-CMDeviceCollection -Name wertet Wildcards aus (*, ?, [ ]), und Missions-
+    # wie Task-Sequence-Namen duerfen solche Zeichen tragen: 'Lab*' traefe die
+    # fremde Collection 'Lab1'. Deshalb zaehlt nur ein Treffer, dessen Name genau
+    # der gesuchte ist (wie Get-VsDeployToState), und mehr als einer blockiert:
+    # der Aufrufer meldet collection_missing, statt eine ID zu raten (K-02).
+    $existing = @(Get-CMDeviceCollection -Name $Name -ErrorAction SilentlyContinue |
+        Where-Object { $null -ne $_ -and [string]$_.Name -eq $Name })
+    if ($existing.Count -gt 1) {
+        throw ("{0} Device-Collections heissen '{1}'; keine Zuordnung, bis der Name in MECM eindeutig ist." -f $existing.Count, $Name)
+    }
     # Eine bestehende Collection wird bewusst nicht angefasst: wo sie liegt, hat
     # dann jemand entschieden.
-    if ($existing) { return [pscustomobject]@{ Collection = $existing; FolderFailed = $false } }
+    if ($existing.Count -eq 1) { return [pscustomobject]@{ Collection = $existing[0]; FolderFailed = $false } }
 
-    New-CMDeviceCollection -Name $Name -LimitingCollectionName 'All Systems' -Comment 'Autogeneriert by VirtuSphere' -ErrorAction Stop | Out-Null
+    # Das Objekt, das New-CMDeviceCollection liefert, IST die angelegte
+    # Collection. Ein Zuruecklesen ueber -Name faende bei einem Namen mit
+    # Wildcard-Zeichen eine fremde oder gar keine. Nur wenn der Provider kein
+    # Objekt mit CollectionID liefert, wird exakt gefiltert zurueckgelesen.
+    $created = @(New-CMDeviceCollection -Name $Name -LimitingCollectionName 'All Systems' -Comment 'Autogeneriert by VirtuSphere' -ErrorAction Stop |
+        Where-Object { $null -ne $_ -and $_.CollectionID }) | Select-Object -First 1
     Start-Sleep -Seconds 3
-    $created = Get-CMDeviceCollection -Name $Name -ErrorAction SilentlyContinue
+    if (-not $created) {
+        $reread = @(Get-CMDeviceCollection -Name $Name -ErrorAction SilentlyContinue |
+            Where-Object { $null -ne $_ -and [string]$_.Name -eq $Name })
+        if ($reread.Count -gt 1) {
+            throw ("{0} Device-Collections heissen nach dem Anlegen '{1}'; keine Zuordnung, bis der Name in MECM eindeutig ist." -f $reread.Count, $Name)
+        }
+        if ($reread.Count -eq 1) { $created = $reread[0] }
+    }
     $folderFailed = $false
     if ($created -and $FolderPath) {
         try { $created | Move-CMObject -FolderPath $FolderPath -ErrorAction Stop | Out-Null } catch {

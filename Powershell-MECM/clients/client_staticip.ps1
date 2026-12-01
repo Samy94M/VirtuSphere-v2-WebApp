@@ -28,7 +28,10 @@ function Set-StaticIpStatus {
     param([bool]$Success, [string]$Detail = '')
     try {
         $path = Join-Path $statusBase 'staticip'
-        New-Item -Path $path -Force | Out-Null
+        # Nur anlegen, wenn der Schluessel fehlt: New-Item -Force loescht einen
+        # vorhandenen Registry-Schluessel samt Werten und Unterschluesseln, also
+        # auch den Verwaltungsnachweis staticip\Managed dieses Laufs (C-02).
+        if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
         New-ItemProperty -Path $path -Name 'installed' -Value ([int]$Success) -PropertyType DWORD -Force | Out-Null
         $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
         if ($Success) {

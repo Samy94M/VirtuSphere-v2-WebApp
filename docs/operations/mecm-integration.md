@@ -982,7 +982,9 @@ Wichtige Härtungen gegenüber den Altskripten:
   ein Schritt, werden zuerst alle neuen Aufgabenprozesse stillgelegt, danach
   Dateien und Registry und zuletzt die alten Taskdefinitionen restauriert.
   Zuvor laufende Aufgaben starten nur erneut, wenn dieser Rollback vollständig
-  nachgewiesen ist; sonst bleiben sie deaktiviert.
+  nachgewiesen ist; sonst bleiben schon stillgelegte Aufgaben deaktiviert. Ein
+  Fehler vor dem Stilllegen lässt die Aufgaben unberührt. Ursache und
+  Rollback-Ergebnis stehen im Setup-Tageslog.
 - **Sende-Guard im Paket-Sync:** Fehlt der Applications-Ordner oder liefert
   WMI nichts, wird **nichts** gesendet (ein leerer Payload würde serverseitig
   den Katalog zurückziehen). Zusätzlich Change-Detection per Payload-Hash.

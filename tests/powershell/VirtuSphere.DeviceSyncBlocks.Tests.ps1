@@ -89,6 +89,127 @@ BeforeAll {
     }
 }
 
+# AU1 (K-02): Get-CMDeviceCollection -Name wertet Wildcards aus, und Missions-
+# wie Task-Sequence-Namen duerfen *, ? und [ ] tragen. Der Stellvertreter des
+# Providers wertet -Name deshalb wie das Cmdlet als Wildcard-Muster aus; die
+# Funktion selbst stammt per AST aus dem Device-Sync.
+Describe 'New-VsDeviceCollection: exakter Name statt Wildcard-Treffer (AU1 K-02)' {
+    BeforeAll {
+        $fn = $script:DeviceSyncAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'New-VsDeviceCollection' }, $true)
+        if (-not $fn) { throw 'Funktion fehlt im Device-Sync: New-VsDeviceCollection' }
+        . ([scriptblock]::Create($fn.Extent.Text))
+
+        $script:Collections = New-Object System.Collections.Generic.List[object]
+        $script:CollectionMoves = New-Object System.Collections.Generic.List[string]
+        $script:ProviderReturnsCreated = $true
+        $script:NextCollectionNumber = 0
+
+        function Add-TestCollection {
+            param([Parameter(Mandatory)][string]$Name)
+            $script:NextCollectionNumber++
+            $collection = [pscustomobject]@{ Name = $Name; CollectionID = ('PS1{0:D5}' -f $script:NextCollectionNumber) }
+            $script:Collections.Add($collection)
+            return $collection
+        }
+        function Get-CMDeviceCollection {
+            param($Name, $ErrorAction)
+            $pattern = New-Object System.Management.Automation.WildcardPattern -ArgumentList ([string]$Name), ([System.Management.Automation.WildcardOptions]::IgnoreCase)
+            foreach ($collection in $script:Collections.ToArray()) {
+                if ($pattern.IsMatch([string]$collection.Name)) { $collection }
+            }
+        }
+        function New-CMDeviceCollection {
+            param($Name, $LimitingCollectionName, $Comment, $ErrorAction)
+            $collection = Add-TestCollection -Name ([string]$Name)
+            if ($script:ProviderReturnsCreated) { $collection }
+        }
+        # Advanced Function: -ErrorAction kommt als gemeinsamer Parameter. Ein
+        # eigenes $ErrorAction waere doppelt definiert, und der Aufruf wuerfe.
+        function Move-CMObject {
+            [CmdletBinding()]
+            param([Parameter(ValueFromPipeline)]$InputObject, $FolderPath)
+            process { $script:CollectionMoves.Add(('{0}|{1}' -f $InputObject.CollectionID, $FolderPath)) }
+        }
+    }
+
+    BeforeEach {
+        $script:Collections.Clear()
+        $script:CollectionMoves.Clear()
+        $script:ProviderReturnsCreated = $true
+        $script:NextCollectionNumber = 0
+        Mock Start-Sleep { }
+    }
+
+    It 'legt <Name> neben der fremden Collection <Foreign> an, statt sie zu uebernehmen' -ForEach @(
+        @{ Name = 'Lab*'; Foreign = 'Lab1' }
+        @{ Name = 'Lab?'; Foreign = 'Lab1' }
+        @{ Name = 'Win11 [EN]'; Foreign = 'Win11 E' }
+    ) {
+        $foreignCollection = Add-TestCollection -Name $Foreign
+
+        $result = New-VsDeviceCollection -Name $Name -FolderPath 'PS1:\DeviceCollection\VirtuSphere_Missions'
+
+        $result.Collection.Name | Should -BeExactly $Name
+        $result.Collection.CollectionID | Should -BeOfType ([string])
+        $result.Collection.CollectionID | Should -Not -Be $foreignCollection.CollectionID
+        $result.FolderFailed | Should -BeFalse
+        @($script:Collections | ForEach-Object { $_.Name }) | Should -Be @($Foreign, $Name)
+        @($script:CollectionMoves) | Should -Be @(('{0}|PS1:\DeviceCollection\VirtuSphere_Missions' -f $result.Collection.CollectionID))
+    }
+
+    It 'nimmt bei mehreren Wildcard-Treffern nie ein Array als Collection' {
+        [void](Add-TestCollection -Name 'Lab1')
+        [void](Add-TestCollection -Name 'Lab2')
+
+        $result = New-VsDeviceCollection -Name 'Lab*' -FolderPath 'PS1:\DeviceCollection\VirtuSphere_Missions'
+
+        @($result.Collection).Count | Should -Be 1
+        $result.Collection.Name | Should -BeExactly 'Lab*'
+        $result.Collection.CollectionID | Should -Be 'PS100003'
+    }
+
+    It 'liest exakt gefiltert zurueck, wenn der Provider beim Anlegen kein Objekt liefert' {
+        $script:ProviderReturnsCreated = $false
+        $foreignCollection = Add-TestCollection -Name 'Lab1'
+
+        $result = New-VsDeviceCollection -Name 'Lab*' -FolderPath 'PS1:\DeviceCollection\VirtuSphere_Missions'
+
+        $result.Collection.Name | Should -BeExactly 'Lab*'
+        $result.Collection.CollectionID | Should -Not -Be $foreignCollection.CollectionID
+        @($script:CollectionMoves) | Should -Be @(('{0}|PS1:\DeviceCollection\VirtuSphere_Missions' -f $result.Collection.CollectionID))
+    }
+
+    It 'verschiebt eine neue Collection mit Klammern im Namen in den Ordner' {
+        $result = New-VsDeviceCollection -Name 'Win11 [EN]' -FolderPath 'PS1:\DeviceCollection\VirtuSphere_OS'
+
+        $result.Collection.Name | Should -BeExactly 'Win11 [EN]'
+        @($script:CollectionMoves) | Should -Be @(('{0}|PS1:\DeviceCollection\VirtuSphere_OS' -f $result.Collection.CollectionID))
+    }
+
+    It 'gibt eine bestehende Collection mit genau diesem Namen unveraendert zurueck' {
+        [void](Add-TestCollection -Name 'Lab10')
+        $own = Add-TestCollection -Name 'Lab1'
+
+        $result = New-VsDeviceCollection -Name 'Lab1' -FolderPath 'PS1:\DeviceCollection\VirtuSphere_Missions'
+
+        $result.Collection.CollectionID | Should -Be $own.CollectionID
+        $result.FolderFailed | Should -BeFalse
+        $script:Collections.Count | Should -Be 2
+        $script:CollectionMoves.Count | Should -Be 0 -Because 'wo eine bestehende Collection liegt, hat jemand entschieden'
+    }
+
+    It 'blockiert bei mehr als einer Collection mit genau diesem Namen und legt nichts an' {
+        [void](Add-TestCollection -Name 'Mission A')
+        [void](Add-TestCollection -Name 'Mission A')
+
+        { New-VsDeviceCollection -Name 'Mission A' -FolderPath 'PS1:\DeviceCollection\VirtuSphere_Missions' } |
+            Should -Throw -ExpectedMessage "2 Device-Collections heissen 'Mission A'*"
+
+        $script:Collections.Count | Should -Be 2
+        $script:CollectionMoves.Count | Should -Be 0
+    }
+}
+
 Describe 'Import-MAC: die eine Karte auf der WDS-Portgruppe (AV-F20)' {
 
     It 'nimmt die MAC der genau einen Karte auf der WDS-Portgruppe, DHCP-Karten zaehlen nicht' {
