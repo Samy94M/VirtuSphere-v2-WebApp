@@ -21,6 +21,8 @@ require_once __DIR__ . '/ssh.php';
  * The async job runs on the Ansible host and keeps changing ESXi whether or
  * not this worker can reach it. Everything here follows from that one fact: a
  * broken transport retries the SAME job id instead of starting a second one, a
+ * status answer without a usable marker does the same a bounded number of
+ * times (VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES) before it becomes uncertain, a
  * cancel is honoured after the current VM rather than in the middle of it, and
  * a database outage delays the next VM instead of ending the current one.
  */
@@ -59,6 +61,7 @@ function deploy_worker_create_poll_unit(
     $position = (int) $unit['position'];
     $attempt = deploy_create_unit_attempt($unit);
     $backoff = VIRTUSPHERE_CREATE_TRANSPORT_BACKOFF_MIN_SECONDS;
+    $markerRetries = 0;
     $cancelRequested = false;
 
     while (true) {
@@ -144,6 +147,25 @@ function deploy_worker_create_poll_unit(
         $backoff = VIRTUSPHERE_CREATE_TRANSPORT_BACKOFF_MIN_SECONDS;
 
         $marker = $result['marker'];
+        if ($marker === null && $markerRetries < VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES) {
+            // AU4: the module may be finished and only the one identity read
+            // after it failed. The Status call only reads, so the same job id
+            // is asked again, a bounded number of times; nothing is launched
+            // and nothing is read out of the prose of the broken call.
+            $pause = VIRTUSPHERE_CREATE_RETRY_PAUSES_SECONDS[$markerRetries];
+            ++$markerRetries;
+            $channel->log(
+                VIRTUSPHERE_DEPLOY_LOG_SYSTEM,
+                deploy_worker_create_progress_line(
+                    $unit,
+                    'POLL',
+                    'status without a usable marker; asking the same async job id again, retry ' . $markerRetries . ' of '
+                    . VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES . ' in ' . $pause . ' s: ' . (string) $result['protocol_error']
+                )
+            );
+            deploy_worker_create_sleep($channel, $context, $pause);
+            continue;
+        }
         if ($marker === null) {
             $verdict = deploy_worker_create_terminate_unit(
                 $channel,
@@ -156,6 +178,8 @@ function deploy_worker_create_poll_unit(
 
             return ['stop' => $verdict['stop'], 'reason' => $verdict['reason']];
         }
+
+        $markerRetries = 0;
 
         if ($marker['event'] === VIRTUSPHERE_CREATE_EVENT_RUNNING) {
             $channel->log(VIRTUSPHERE_DEPLOY_LOG_SYSTEM, deploy_worker_create_progress_line($unit, 'POLL', 'running'));

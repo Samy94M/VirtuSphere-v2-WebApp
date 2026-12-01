@@ -160,6 +160,15 @@ const VIRTUSPHERE_CREATE_AUTO_RETRYABLE_ERROR_CODES = [
 const VIRTUSPHERE_CREATE_MAX_ATTEMPTS = 4;
 const VIRTUSPHERE_CREATE_RETRY_PAUSES_SECONDS = [5, 15, 45];
 
+// AU4 (01.12.2026): how often the worker asks the same async job id again after
+// a Status call that ended without a usable marker, before the unit becomes
+// uncertain. The Status call only reads, so asking again cannot do more than
+// the first call (the K4a criterion). Retry n waits
+// VIRTUSPHERE_CREATE_RETRY_PAUSES_SECONDS[n-1] first; every call with a marker
+// starts the count again. DeployCreateConstantsContractTest pins one pause per
+// retry.
+const VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES = 3;
+
 // E3 (29.10.2026): how much of the stored reason a FAIL or HOLD progress line
 // carries. One readable line in the job log; the full text stays in the row.
 const VIRTUSPHERE_CREATE_PROGRESS_DETAIL_MAX_BYTES = 200;

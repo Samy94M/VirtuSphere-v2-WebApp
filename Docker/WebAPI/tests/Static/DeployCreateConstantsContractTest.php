@@ -103,6 +103,17 @@ final class DeployCreateConstantsContractTest extends TestCase
     }
 
     /**
+     * AU4: a Status call without a usable marker is asked again a bounded
+     * number of times, one pause per retry. A retry without its pause would be
+     * an undefined offset in the middle of a running unit.
+     */
+    public function testEveryStatusRetryHasItsPause(): void
+    {
+        self::assertSame(3, VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES);
+        self::assertCount(VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES, VIRTUSPHERE_CREATE_RETRY_PAUSES_SECONDS);
+    }
+
+    /**
      * Every log line of a job, the SYSTEM lines included, passes one output
      * gate with one byte budget, and a spent budget drops everything after it
      * silently: the DONE, FAIL and HOLD lines of the last VMs and the create

@@ -391,3 +391,31 @@ automatic attempts and when "Run again" is still needed.
 Verification: `CreateInJobRetryTest`, `DeployCreateInJobRetryTest`,
 `CreateFlowWorkerContractTest`, `DeployCreateConstantsContractTest`,
 `CreateInJobRetryContractTest`, gate `ansible-create-async`.
+
+## Amendment (2026-12-01): a Status call without a usable marker is repeated (AU4)
+
+After a finished, successful async job the Status playbook reads the live
+identity exactly once. One failed read ended the control call without a marker,
+and the worker made the unit `uncertain` at once, which holds the job and blocks
+every further job for that VM. A broken transport at the same place already
+asked the same job id again. User decision of 01.12.2026 (stage 1).
+
+- **The worker repeats the whole call, the playbook still reads once.**
+  `deploy_worker_create_poll_unit()` asks the same job id again up to
+  `VIRTUSPHERE_CREATE_STATUS_MAX_RETRIES` (3) times after the pauses of
+  `VIRTUSPHERE_CREATE_RETRY_PAUSES_SECONDS`. Each retry is a `POLL` line with
+  the cause of the broken call. After the last one the unit ends
+  `uncertain`/`protocol_error` as before, with the cause of the last call.
+- **Why it is safe.** The Status call reads the async state file and the live
+  inventory and mutates nothing on ESXi, so asking again cannot do more than the
+  first call. Nothing is reconstructed from the output of a broken call.
+- **Which answers count.** Every call whose result carries no accepted marker,
+  which includes a doubled, malformed or foreign one. A call with a marker sets
+  the count back; a transport loss neither counts nor sets it back. A `rejected`
+  marker and a denied host identity stay `uncertain` at once.
+- **Claim, cancel and budget come first**, at every round of the loop as before;
+  a budget spent during the retries ends the unit `job_timeout`.
+
+Playbooks, markers, error codes and transitions are unchanged; Prepare and
+Launch are not affected. Verification: `CreateStatusMarkerRetryTest`,
+`DeployCreateConstantsContractTest`.
