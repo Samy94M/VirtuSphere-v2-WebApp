@@ -114,10 +114,16 @@ function Get-ManagedNetworkState {
     return (Get-ItemProperty -Path $key -ErrorAction Stop)
 }
 
+$managedValueNames = @('Mode', 'Ip', 'Prefix', 'Gateway', 'Dns')
+
 function Set-ManagedNetworkState {
     param([string]$Mac, [string]$Mode, [string]$Ip = '', [int]$Prefix = 0, [string]$Gateway = '', [string[]]$Dns = @())
     $key = Join-Path (Join-Path $statusBase 'staticip\Managed') ($Mac -replace ':', '')
-    New-Item -Path $key -Force -ErrorAction Stop | Out-Null
+    # Nur anlegen, wenn der Schluessel fehlt: New-Item -Force leert einen
+    # vorhandenen Schluessel, und scheitert danach ein Wert, fehlte der alte
+    # Nachweis (AU11-B3). Ein halb geschriebener Stand stellt der Rueckweg
+    # aus $previous wieder her (Restore-ManagedNetworkState).
+    if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force -ErrorAction Stop | Out-Null }
     foreach ($pair in @(
         @{ Name = 'Mode'; Value = $Mode },
         @{ Name = 'Ip'; Value = $Ip },
@@ -126,6 +132,27 @@ function Set-ManagedNetworkState {
         @{ Name = 'Dns'; Value = (@($Dns) -join ',') }
     )) {
         New-ItemProperty -Path $key -Name $pair.Name -Value $pair.Value -PropertyType String -Force -ErrorAction Stop | Out-Null
+    }
+}
+
+# Setzt den Verwaltungsnachweis exakt auf den vor dem Lauf gelesenen Stand
+# zurueck. Ohne frueheren Nachweis wird ein in diesem Lauf angelegter entfernt:
+# ein nicht erreichter Zielstand darf nie als verwaltet stehen bleiben, sonst
+# entfernt der naechste Lauf eine Adresse, die VirtuSphere nie gesetzt hat.
+function Restore-ManagedNetworkState {
+    param([string]$Mac, $Previous)
+    $key = Join-Path (Join-Path $statusBase 'staticip\Managed') ($Mac -replace ':', '')
+    if ($null -eq $Previous) {
+        if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction Stop }
+        return
+    }
+    if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force -ErrorAction Stop | Out-Null }
+    foreach ($name in $managedValueNames) {
+        if ($Previous.PSObject.Properties[$name]) {
+            New-ItemProperty -Path $key -Name $name -Value ([string]$Previous.$name) -PropertyType String -Force -ErrorAction Stop | Out-Null
+        } elseif ($null -ne (Get-Item -LiteralPath $key -ErrorAction Stop).GetValue($name, $null)) {
+            Remove-ItemProperty -LiteralPath $key -Name $name -Force -ErrorAction Stop
+        }
     }
 }
 
@@ -170,6 +197,7 @@ foreach ($item in @($plan.Items)) {
     $writtenDns = @()
     $oldDhcp = ''
     $previous = $null
+    $managedWriteStarted = $false
 
     try {
         $previous = Get-ManagedNetworkState -Mac $mac
@@ -245,6 +273,7 @@ foreach ($item in @($plan.Items)) {
                 $liveDns = @((Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses)
                 if (-not (Test-StringArrayEqual -Left $liveDns -Right $item.Dns)) { throw 'DNS-Server entsprechen nach der Umstellung nicht dem Soll.' }
             }
+            $managedWriteStarted = $true
             Set-ManagedNetworkState -Mac $mac -Mode 'static' -Ip $cfg.Ip -Prefix $prefix -Gateway $cfg.Gateway -Dns $item.Dns
             Write-VsClientLog "Adapter '$($cfg.Name)' ($mac), Ziel $modeStatic : IP $($cfg.Ip)/$prefix gesetzt und geprueft."
             $appliedStatic++
@@ -291,6 +320,7 @@ foreach ($item in @($plan.Items)) {
             if ($liveInterface.Dhcp -ne 'Enabled') {
                 throw "Schnittstelle steht nach der Umstellung weiterhin auf Dhcp=$($liveInterface.Dhcp)."
             }
+            $managedWriteStarted = $true
             Set-ManagedNetworkState -Mac $mac -Mode 'dhcp'
             Write-VsClientLog "Adapter '$($cfg.Name)' ($mac), Ziel $modeDhcp : auf DHCP zurueckgestellt und geprueft."
             $appliedDhcp++
@@ -303,6 +333,13 @@ foreach ($item in @($plan.Items)) {
         # Best effort in umgekehrter Reihenfolge. Jeder Rueckfall greift nur,
         # wenn der aktuelle Wert noch dem in diesem Lauf gesetzten Wert
         # entspricht; zwischenzeitliche Fremdaenderungen werden nicht entfernt.
+        # Jeder Schritt laeuft fuer sich (AU11-B6): scheitert einer, laufen die
+        # uebrigen trotzdem, und alle Fehler stehen gesammelt in einer Meldung.
+        # Der Lauf bleibt rot ($failed ist bereits erhoeht).
+        $rollbackErrors = New-Object System.Collections.Generic.List[string]
+        try {
+            if ($managedWriteStarted) { Restore-ManagedNetworkState -Mac $mac -Previous $previous }
+        } catch { $rollbackErrors.Add('Nachweis: ' + $_.Exception.Message) }
         try {
             if ($dnsChanged) {
                 $currentDns = @((Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses)
@@ -311,18 +348,28 @@ foreach ($item in @($plan.Items)) {
                     else { Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ResetServerAddresses -ErrorAction Stop }
                 }
             }
+        } catch { $rollbackErrors.Add('DNS: ' + $_.Exception.Message) }
+        try {
             if ($addedRoute -and @(Get-NetRoute -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -NextHop $cfg.Gateway -ErrorAction SilentlyContinue).Count -gt 0) {
                 Remove-NetRoute -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -NextHop $cfg.Gateway -Confirm:$false -ErrorAction Stop
             }
+        } catch { $rollbackErrors.Add('neue Route: ' + $_.Exception.Message) }
+        try {
             if ($addedAddress -and @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -IPAddress $cfg.Ip -ErrorAction SilentlyContinue).Count -gt 0) {
                 Remove-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -IPAddress $cfg.Ip -Confirm:$false -ErrorAction Stop
             }
+        } catch { $rollbackErrors.Add('neue Adresse: ' + $_.Exception.Message) }
+        try {
             if ($removedAddress -and $previous -and @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -IPAddress ([string]$previous.Ip) -ErrorAction SilentlyContinue).Count -eq 0) {
                 New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress ([string]$previous.Ip) -PrefixLength ([int]$previous.Prefix) -Confirm:$false -ErrorAction Stop | Out-Null
             }
+        } catch { $rollbackErrors.Add('alte Adresse: ' + $_.Exception.Message) }
+        try {
             if ($removedRoute -and $previous -and [string]$previous.Gateway -and @(Get-NetRoute -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -NextHop ([string]$previous.Gateway) -ErrorAction SilentlyContinue).Count -eq 0) {
                 New-NetRoute -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -NextHop ([string]$previous.Gateway) -ErrorAction Stop | Out-Null
             }
+        } catch { $rollbackErrors.Add('alte Route: ' + $_.Exception.Message) }
+        try {
             if ($dhcpChanged) {
                 $currentDhcp = [string](Get-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop).Dhcp
                 $ourDhcp = if ($item.Mode -eq $modeStatic) { 'Disabled' } else { 'Enabled' }
@@ -330,14 +377,17 @@ foreach ($item in @($plan.Items)) {
                     Set-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -Dhcp $oldDhcp -ErrorAction Stop
                 }
             }
+        } catch { $rollbackErrors.Add('DHCP: ' + $_.Exception.Message) }
+        try {
             if ($renamed) {
                 $currentAdapter = Get-NetAdapter -InterfaceIndex $adapter.ifIndex -ErrorAction Stop
                 if ([string]$currentAdapter.Name -eq [string]$cfg.Name) {
                     Rename-NetAdapter -InputObject $currentAdapter -NewName $oldName -Confirm:$false -ErrorAction Stop
                 }
             }
-        } catch {
-            Write-VsClientLog -Level WARN "Begrenzter Rueckfall fuer Adapter $mac unvollstaendig: $($_.Exception.Message)"
+        } catch { $rollbackErrors.Add('Name: ' + $_.Exception.Message) }
+        if ($rollbackErrors.Count -gt 0) {
+            Write-VsClientLog -Level WARN ("Begrenzter Rueckfall fuer Adapter {0} unvollstaendig ({1} Schritt(e) gescheitert): {2}" -f $mac, $rollbackErrors.Count, ($rollbackErrors -join ' | '))
         }
     }
 }

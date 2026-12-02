@@ -1411,7 +1411,7 @@ while ($true) {
                         Add-CMDeviceCollectionDirectMembershipRule -CollectionId $collectionId -ResourceId $resourceId -ErrorAction Stop | Out-Null
                         Set-VsMembershipJournalState -Path $membershipJournalPath -OperationId $journalEntry.operation_id -State remote_confirmed
                         Write-VsDeviceLog -Context $deviceName -Message ("Mitgliedschaft gesetzt: '{0}' ({1})." -f $target.name, $collectionId)
-                        $collectionsToUpdate[$target.name] = $true
+                        $collectionsToUpdate[$collectionId] = [string]$target.name
                         $appliedMembershipAdds.Add(@{ collection_id = $collectionId; collection_name = [string]$target.name })
                         $membershipReport.Add(@{ operation_id = $journalEntry.operation_id; collection_id = $collectionId; collection_name = [string]$target.name; type = [string]$target.type; change = 'added' })
                     } catch {
@@ -1438,7 +1438,7 @@ while ($true) {
                         Set-VsMembershipJournalEntry -Path $membershipJournalPath -Entry $journalEntry
                         Remove-CMDeviceCollectionDirectMembershipRule -CollectionId $rule.collection_id -ResourceId $resourceId -Force -ErrorAction Stop
                         Set-VsMembershipJournalState -Path $membershipJournalPath -OperationId $journalEntry.operation_id -State remote_confirmed
-                        $collectionsToUpdate[$rule.collection_name] = $true
+                        $collectionsToUpdate[[string]$rule.collection_id] = [string]$rule.collection_name
                         $membershipReport.Add(@{ operation_id = $journalEntry.operation_id; collection_id = [string]$rule.collection_id; collection_name = [string]$rule.collection_name; type = [string]$rule.type; change = 'removed' })
                         Write-VsDeviceLog -Context $deviceName -Message ("Eigene, nicht mehr zugewiesene Regel entfernt: '{0}' ({1})." -f $rule.collection_name, $rule.collection_id)
                     } catch {
@@ -1511,9 +1511,22 @@ while ($true) {
                         # noch ResourceID des NEUEN Rollouts schreiben. Fehlt sie
                         # (Portal vor dem Cutover), laesst der Server sie nur fuer
                         # Revision 1 ohne Tombstone durch.
+                        # Die Eintraege sind Hashtabellen. Select-Object liest
+                        # unter Windows PowerShell 5.1 keine Schluessel, nur
+                        # Eigenschaften, und lieferte vier Nullwerte: der Server
+                        # lehnte jeden Bericht mit 400 ab (AU11-B1). Die vier
+                        # Wire-Felder werden deshalb ausdruecklich uebernommen;
+                        # operation_id bleibt lokal.
                         $membershipBody = @{
                             deviceid    = $device.id
-                            memberships = @($membershipReport | Select-Object collection_id, collection_name, type, change)
+                            memberships = @($membershipReport | ForEach-Object {
+                                    [ordered]@{
+                                        collection_id   = [string]$_['collection_id']
+                                        collection_name = [string]$_['collection_name']
+                                        type            = [string]$_['type']
+                                        change          = [string]$_['change']
+                                    }
+                                })
                         }
                         if ($rolloutRevision) { $membershipBody['rollout_revision'] = [int]$rolloutRevision }
                         $membershipResponse = Invoke-VsApi -Config $config -Path '/mecm_updateid.php?action=reportMembership' -Method POST -Body $membershipBody
@@ -1585,10 +1598,14 @@ while ($true) {
             # Die letzte VM des Durchgangs abschliessen (Sperrzustand und Puffer).
             Complete-VsPendingDeviceBlock -Causes $causes -ItemFailures $itemFailures -DataWarnings $dataWarnings -BlockStates $deviceBlockStates -StatePath $deviceBlockStatePath -DeviceCauses $deviceCauses
 
-            # Collection-Updates gesammelt anstossen (einmal je geaenderter Collection)
-            foreach ($name in $collectionsToUpdate.Keys) {
-                try { Invoke-CMCollectionUpdate -Name $name -ErrorAction Stop | Out-Null } catch {
-                    Write-VsLog -Level WARN -Context $name -Message ("Collection-Update nicht angestossen (Mitgliedschaft greift erst beim naechsten MECM-Zyklus): {0}" -f $_.Exception.Message)
+            # Collection-Updates gesammelt anstossen (einmal je geaenderter
+            # Collection). Ueber die exakte CollectionID, nie ueber den
+            # Portalnamen (AU14): die ID ist die, an der die Regel gerade
+            # gesetzt oder entfernt wurde; der Name dient nur der Meldung.
+            foreach ($collectionId in @($collectionsToUpdate.Keys)) {
+                $name = [string]$collectionsToUpdate[$collectionId]
+                try { Invoke-CMCollectionUpdate -CollectionId $collectionId -ErrorAction Stop | Out-Null } catch {
+                    Write-VsLog -Level WARN -Context $name -Message ("Collection-Update fuer {0} nicht angestossen (Mitgliedschaft greift erst beim naechsten MECM-Zyklus): {1}" -f $collectionId, $_.Exception.Message)
                     $dataWarnings++
                     Add-VsRunCause -Causes $causes -Cause 'collection_update_failed' -Collection $name
                 }

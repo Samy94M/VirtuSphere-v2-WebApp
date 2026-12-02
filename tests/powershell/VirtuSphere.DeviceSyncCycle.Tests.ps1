@@ -146,7 +146,13 @@ BeforeAll {
             [void]$script:Site.Rules.Remove($key)
             if ($fault -eq 'wirksam') { Write-Error 'eingespielt: remove meldet Fehler, wirkte aber' }
         }
-        'Invoke-CMCollectionUpdate' = { [CmdletBinding()] param($Name) Add-VsEvent "collupdate $Name"; if (Test-CmFault 'collupdate' $Name) { Write-Error 'eingespielt: collupdate' } }
+        # Nur ueber die exakte CollectionID (AU14): -Name traegt den Portalnamen.
+        'Invoke-CMCollectionUpdate' = {
+            [CmdletBinding()] param($Name, $CollectionId)
+            if ($PSBoundParameters.ContainsKey('Name')) { throw 'Invoke-CMCollectionUpdate -Name: Portalname statt exakter CollectionID' }
+            Add-VsEvent "collupdate $CollectionId"
+            if (Test-CmFault 'collupdate' $CollectionId) { Write-Error 'eingespielt: collupdate' }
+        }
     }
 
     $script:OnWindowsRun = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
@@ -220,9 +226,9 @@ BeforeAll {
         }
     }
     # Prozessstarts bis zur Bedingung. Wie viele es braucht, ist nicht der
-    # Pruefgegenstand: die Provenienz-Meldung desselben Laufs kommt unter 5.1
-    # mit leeren Feldern an und wird erst ueber das Journal nachgeholt (Befund
-    # AU11-B1 im Register). Die Faelle gelten vor und nach dessen Behebung.
+    # Pruefgegenstand. Bis AU14 kam die Provenienz-Meldung desselben Laufs unter
+    # 5.1 mit leeren Feldern an und wurde erst ueber das Journal nachgeholt
+    # (Befund AU11-B1); den gesendeten Koerper prueft jetzt ein eigener Fall.
     function Invoke-SyncUntil {
         param([Parameter(Mandatory)][scriptblock]$Condition, [int]$MaxRuns = 6)
         $script:AllEvents = New-Object System.Collections.Generic.List[string]
@@ -265,7 +271,7 @@ Describe 'mecm_new-device-sync im Zyklus (AU11 T-03)' -Skip:(-not $script:OnWind
                 'journal C-M1:added:remote_confirmed,C-OS:added:remote_confirmed,C-P1:added:intent', 'add C-P1', 'journal C-M1:added:remote_confirmed,C-OS:added:remote_confirmed,C-P1:added:remote_confirmed'
                 'reportMembership 1'
             )
-            @($script:VsEvents | Where-Object { $_ -like 'collupdate *' } | Sort-Object) | Should -Be @('collupdate Mission1', 'collupdate OS-A', 'collupdate PKG-1')
+            @($script:VsEvents | Where-Object { $_ -like 'collupdate *' } | Sort-Object) | Should -Be @('collupdate C-M1', 'collupdate C-OS', 'collupdate C-P1')
             (Get-FinalReport).summary.imported | Should -Be 1
             if (@($script:Portal.Queue).Count -gt 0) { Invoke-SyncUntilEmpty; Get-AllRuleChanges | Should -Be @() }
             $script:OwnedAtUpdate | Should -Be @('C-M1', 'C-OS', 'C-P1') -Because 'die ResourceID geht erst nach vollstaendig angenommener Provenienz'
@@ -276,6 +282,42 @@ Describe 'mecm_new-device-sync im Zyklus (AU11 T-03)' -Skip:(-not $script:OnWind
             Get-OwnedIds $script:Vm1 | Should -Be @('C-M1', 'C-OS', 'C-P1')
             Get-JournalEntries | Should -Be @()
             (Get-FinalReport).outcome | Should -Be 'ok'
+        }
+
+        It 'meldet die Provenienz im selben Lauf mit allen vier Feldern und gibt die VM frei (AU14, B1)' {
+            # Unter Windows PowerShell 5.1 lieferte Select-Object auf den
+            # Hashtabellen des Berichts nur Nullwerte; der Server lehnte mit 400 ab.
+            (Invoke-SyncRun).Message | Should -Be ''
+
+            $reports = @($script:Portal.Posts | Where-Object { $_.Action -eq 'reportMembership' })
+            $reports | Should -HaveCount 1
+            @($reports[0].Data.memberships | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.collection_id, $_.collection_name, $_.type, $_.change } | Sort-Object) |
+                Should -Be @('C-M1|Mission1|mission|added', 'C-OS|OS-A|os|added', 'C-P1|PKG-1|package|added')
+            @($reports[0].Data.memberships | ForEach-Object { @($_.PSObject.Properties.Name | Sort-Object) -join ',' } | Select-Object -Unique) |
+                Should -Be @('change,collection_id,collection_name,type') -Because 'die Betriebsnummer des Journals bleibt lokal'
+            $script:VsEvents | Should -Contain 'updateDevice 1'
+            Get-QueueIds | Should -Be @()
+            Get-OwnedIds $script:Vm1 | Should -Be @('C-M1', 'C-OS', 'C-P1')
+            Get-JournalEntries | Should -Be @()
+            (Get-FinalReport).outcome | Should -Be 'ok'
+        }
+
+        It 'stoesst das Update je Collection ueber die CollectionID an, auch fuer entfernte Regeln (AU14)' {
+            $script:Portal.Queue = @($script:Vm2)
+            (Invoke-SyncRun).Message | Should -Be ''
+            @($script:VsEvents | Where-Object { $_ -like 'collupdate *' } | Sort-Object) | Should -Be @('collupdate C-ALT', 'collupdate C-M1', 'collupdate C-P1')
+        }
+
+        It 'meldet ein gescheitertes Collection-Update mit dem Collectionnamen und gibt die VM trotzdem frei (AU14)' {
+            $script:CmFault = @{ Op = 'collupdate'; Target = 'C-OS'; Kind = 'error' }
+            (Invoke-SyncRun).Message | Should -Be ''
+            @($script:VsEvents | Where-Object { $_ -like 'collupdate *' } | Sort-Object) | Should -Be @('collupdate C-M1', 'collupdate C-OS', 'collupdate C-P1')
+            $script:VsEvents | Should -Contain 'updateDevice 1'
+            $report = Get-FinalReport
+            $report.outcome | Should -Be 'warning'
+            $report.summary.data_warnings | Should -Be 1
+            $report.detail | Should -BeLike '*collection_update_failed*OS-A*'
+            @($script:SyncLog | Where-Object { $_.Level -eq 'WARN' -and $_.Message -like '*Collection-Update fuer C-OS nicht angestossen*eingespielt: collupdate*' }) | Should -HaveCount 1
         }
 
         It 'entfernt nur die eigene, nicht mehr gewuenschte Regel und laesst fremde und manuelle stehen' {

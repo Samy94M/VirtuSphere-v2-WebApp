@@ -221,8 +221,11 @@ BeforeAll {
         $script:VsWriteRoots = @($script:TestKey)
         $script:VsWriteHook = {
             param($Name, $Targets, $Named)
-            if ($script:Fault.Step -eq 'nachweis' -and $Name -eq 'New-ItemProperty' -and [string]$Targets[0] -like ('*\Managed\' + $script:FaultMac) -and [string]$Named['Name'] -eq 'Ip') { throw 'eingespielt: Registry gesperrt' }
+            # Einmal: der Rueckweg schreibt den alten Nachweis ueber dasselbe
+            # Cmdlet. Kind 'dauerhaft' trifft auch den Rueckweg.
+            if ($script:Fault.Step -eq 'nachweis' -and ($script:Fault.Kind -eq 'dauerhaft' -or -not $script:NachweisFired) -and $Name -eq 'New-ItemProperty' -and [string]$Targets[0] -like ('*\Managed\' + $script:FaultMac) -and [string]$Named['Name'] -eq 'Ip') { $script:NachweisFired = $true; throw 'eingespielt: Registry gesperrt' }
         }
+        $script:NachweisFired = $false
         $script:FaultMac = $script:Mac1 -replace ':', ''
         # Karte 1: bisher verwaltet statisch, jemand hat DHCP wieder eingeschaltet
         # und eine fremde Adresse ergaenzt. Karte 2: DHCP.
@@ -347,18 +350,55 @@ Describe 'client_staticip im Lauf (AU11 T-04)' -Skip:(-not $script:OnWindows) {
             Assert-Failed -Result $result -Message $Message -Detail 'applied=1 (static=1 dhcp=0) failed=1 targets=2'
             Get-NetSnapshot 11 | Should -Be $before
             @($script:ClientLog | Where-Object { $_.Message -like '*Rueckfall*' }) | Should -Be @()
-            # Scheitert der Nachweis selbst, ist sein Inhalt nicht Gegenstand
-            # dieses Falls (Befund AU11-B3 im Register).
-            if ($Step -ne 'nachweis') { Get-Managed $script:Mac1 | Should -Be $managed }
+            # Auch wenn der Nachweis selbst scheitert, steht danach der alte
+            # (AU14, Befund AU11-B3).
+            Get-Managed $script:Mac1 | Should -Be $managed
             Get-NetSnapshot 12 | Should -Be 'name=Backup dhcp=Disabled dns= addr=192.0.2.230/28 gw='
 
-            # Ohne den Fehler kommt der naechste Lauf ans Ziel.
-            if ($Step -ne 'nachweis') {
-                $script:Fault = @{ Step = ''; Index = -1; Kind = ''; Text = '' }
-                (Invoke-StaticIp).ExitCode | Should -Be 0
-                Get-NetSnapshot 11 | Should -Be 'name=LAN dhcp=Disabled dns=192.0.2.151,192.0.2.152 addr=192.0.2.130/25,192.0.2.200/24 gw=192.0.2.129'
-                Get-NetSteps -Index 12 | Should -Be @()
-            }
+            # Ohne den Fehler kommt der naechste Lauf ans Ziel und nimmt die
+            # alte eigene Adresse weg: keine zwei Adressen, keine zwei Gateways.
+            $script:Fault = @{ Step = ''; Index = -1; Kind = ''; Text = '' }
+            (Invoke-StaticIp).ExitCode | Should -Be 0
+            Get-NetSnapshot 11 | Should -Be 'name=LAN dhcp=Disabled dns=192.0.2.151,192.0.2.152 addr=192.0.2.130/25,192.0.2.200/24 gw=192.0.2.129'
+            Get-NetSteps -Index 12 | Should -Be @()
+        }
+
+        It 'legt nach gescheitertem Nachweis ohne frueheren Nachweis keinen halben an (AU14, B3)' {
+            Remove-Item -LiteralPath (Join-Path $script:TestKey ('staticip\Managed\' + $script:FaultMac)) -Recurse -Force
+            $script:Fault = @{ Step = 'nachweis'; Index = 11; Kind = 'error'; Text = '' }
+            $result = Invoke-StaticIp
+            Assert-Failed -Result $result -Message '*eingespielt: Registry gesperrt*' -Detail 'applied=1 (static=1 dhcp=0) failed=1 targets=2'
+            Get-Managed $script:Mac1 | Should -Be '' -Because 'ein nicht erreichter Zielstand wird nie als verwaltet festgeschrieben'
+            @($script:ClientLog | Where-Object { $_.Message -like '*Rueckfall*' }) | Should -Be @()
+        }
+
+        It 'leert den alten Nachweis nicht, auch wenn die Registry auch im Rueckweg gesperrt bleibt (AU14, B3)' {
+            $before = Get-NetSnapshot 11
+            $managed = Get-Managed $script:Mac1
+            $script:Fault = @{ Step = 'nachweis'; Index = 11; Kind = 'dauerhaft'; Text = '' }
+            Assert-Failed -Result (Invoke-StaticIp) -Message '*eingespielt: Registry gesperrt*' -Detail 'applied=1 (static=1 dhcp=0) failed=1 targets=2'
+            Get-Managed $script:Mac1 | Should -Be $managed -Because 'ein vorhandener Nachweis wird nie vorab geleert'
+            Get-NetSnapshot 11 | Should -Be $before
+            $warn = @($script:ClientLog | Where-Object { $_.Level -eq 'WARN' -and $_.Message -like '*Rueckfall*' })
+            $warn | Should -HaveCount 1
+            $warn[0].Message | Should -BeLike '*(1 Schritt(e) gescheitert): Nachweis: eingespielt: Registry gesperrt'
+        }
+
+        It 'stellt nach gescheitertem Nachweis den alten wieder her, auch wenn der Rueckweg sonst scheitert (AU14, B3/B6)' {
+            # Hinweg scheitert am Nachweis, im Rueckweg scheitern Route und Name.
+            $standIns = $script:StandIns.Clone()
+            $standIns['Remove-NetRoute'] = { [CmdletBinding()] param($InterfaceIndex, $AddressFamily, $DestinationPrefix, $NextHop, [bool]$Confirm = $true) if ($NextHop -eq '192.0.2.129') { Write-Error 'eingespielt: Rueckweg Route'; return }; (Find-Net $InterfaceIndex).Gateways = @((Find-Net $InterfaceIndex).Gateways | Where-Object { $_ -ne $NextHop }) }
+            $script:Fault = @{ Step = 'nachweis'; Index = 11; Kind = 'error'; Text = '' }
+            $standIns['Rename-NetAdapter'] = { [CmdletBinding()] param($InputObject, $NewName, [bool]$Confirm = $true) if ($NewName -eq 'Ethernet0') { Write-Error 'eingespielt: Rueckweg Name'; return }; Add-VsEvent ('rename {0} {1}' -f $InputObject.ifIndex, $NewName); (Find-Net $InputObject.ifIndex).Name = $NewName }
+            $original = $script:StandIns
+            $script:StandIns = $standIns
+            try { $result = Invoke-StaticIp } finally { $script:StandIns = $original }
+            Assert-Failed -Result $result -Message '*eingespielt: Registry gesperrt*' -Detail 'applied=1 (static=1 dhcp=0) failed=1 targets=2'
+            Get-Managed $script:Mac1 | Should -Be 'static 192.0.2.10/24 gw=192.0.2.1 dns=192.0.2.53'
+            Get-NetSnapshot 11 | Should -Be 'name=LAN dhcp=Enabled dns=192.0.2.53 addr=192.0.2.10/24,192.0.2.200/24 gw=192.0.2.1,192.0.2.129'
+            $warn = @($script:ClientLog | Where-Object { $_.Level -eq 'WARN' -and $_.Message -like '*Rueckfall*' })
+            $warn | Should -HaveCount 1
+            $warn[0].Message | Should -BeLike '*(2 Schritt(e) gescheitert)*neue Route*eingespielt: Rueckweg Route*Name*eingespielt: Rueckweg Name*'
         }
 
         It 'stellt beim reinen Praefixwechsel die alte Adresse mit ihrem Praefix wieder her' {
@@ -418,7 +458,7 @@ Describe 'client_staticip im Lauf (AU11 T-04)' -Skip:(-not $script:OnWindows) {
 
             Assert-Failed -Result $result -Message $Message -Detail 'applied=1 (static=1 dhcp=0) failed=1 targets=2'
             Get-NetSnapshot 11 | Should -Be $before
-            if ($Step -ne 'nachweis') { Get-Managed $script:Mac1 | Should -Be $managed }
+            Get-Managed $script:Mac1 | Should -Be $managed
             (Find-Net 12).Name | Should -Be 'Backup'
         }
     }
