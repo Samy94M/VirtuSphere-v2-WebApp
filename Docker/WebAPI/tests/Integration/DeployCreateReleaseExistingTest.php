@@ -357,11 +357,159 @@ final class DeployCreateReleaseExistingTest extends TestCase
         self::assertStringContainsString('value="create_unit_release_existing"', $html);
         self::assertStringContainsString('name="own_vm_checked"', $html);
         self::assertStringNotContainsString('value="create_unit_release"', $html, 'exactly one of the two forms');
+    }
+
+    /**
+     * 12 (AU5 fix N2): a real POST of the action by a user without
+     * `system.config` is refused by the dispatcher before anything is written,
+     * and the refusal is audited. The same call by an admin releases (control).
+     */
+    public function test12AUserWithoutSystemConfigIsRefusedAndNothingIsWritten(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        $refused = $this->runHandler(['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_USER], $this->releasePost($jobId));
+        $this->assertRefusedFor('system.config', $refused, $jobId, $vmId);
+
+        $released = $this->runHandler(['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_ADMIN], $this->releasePost($jobId));
+        self::assertSame(0, $released['exit'], $released['stderr'] . $released['stdout']);
+        self::assertSame(VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING, (string) repo_deploy_create_results($this->db, $jobId)[0]['error_code']);
+        self::assertSame(self::LIVE_UUID, $this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    /**
+     * 12 (AU5 fix N2): the handler asks for `deploy.run` itself, after the
+     * dispatcher. No role has `system.config` without `deploy.run` and
+     * `vms.write` (admin holds `*`), so the handler is called directly with a
+     * role that holds none of them: it refuses at `deploy.run`, writes nothing.
+     * `vms.write` cannot be withheld alone in this role model; its check is
+     * asserted on the handler's source below.
+     */
+    public function test12TheHandlerRefusesWithoutDeployRunAndWritesNothing(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        $refused = $this->runHandler(['id' => $this->userId, 'role' => 'phpunit_no_permissions'], $this->releasePost($jobId), true);
+        $this->assertRefusedFor('deploy.run', $refused, $jobId, $vmId);
 
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/lib/deploy_recovery_actions.php');
         $handler = substr($source, (int) strpos($source, 'function deploy_handle_create_unit_release_existing('));
         self::assertStringContainsString("foreach (['deploy.run', 'vms.write'] as \$permission)", $handler);
-        self::assertStringContainsString("if (!can('system.config', \$user))", $source);
+    }
+
+    /**
+     * 11 (AU5 fix N2): the handler itself, not a test-made outer transaction,
+     * keeps release, binding and audit row together. Its audit insert is held
+     * by a gap lock of a second session until it times out: nothing stays,
+     * no binding either. Once the lock is gone the same POST releases.
+     */
+    public function test11TheHandlerLeavesNothingWhenItsAuditRowFails(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $admin = ['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_ADMIN];
+
+        $second = $this->secondConnection();
+        try {
+            $second->begin_transaction();
+            $last = (int) repo_scalar($second, 'SELECT COALESCE(MAX(id), 0) FROM deploy_logs');
+            // Next-key lock up to the supremum: every new audit row waits.
+            $gap = $second->prepare('SELECT id FROM deploy_logs WHERE id > ? FOR UPDATE');
+            $gap->bind_param('i', $last);
+            $gap->execute();
+            $gap->get_result()->fetch_all();
+            $failed = $this->runHandler($admin, $this->releasePost($jobId));
+        } finally {
+            $second->rollback();
+            $second->close();
+        }
+        self::assertSame(4, $failed['exit'], 'the audit insert must fail: ' . $failed['stderr'] . $failed['stdout']);
+        self::assertMatchesRegularExpression('/Lock wait timeout|could not be stored/', $failed['stderr']);
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid'], 'no binding without its audit row');
+
+        $released = $this->runHandler($admin, $this->releasePost($jobId));
+        self::assertSame(0, $released['exit'], $released['stderr'] . $released['stdout']);
+        self::assertSame(1, $this->resolutionCount($jobId));
+        self::assertSame(self::LIVE_UUID, $this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    // --- Concurrency (AU5 fix N1) ---------------------------------------------
+
+    /** 18: under the lock, the search for another carrier holds what it read. */
+    public function test18TheLockedSearchForAnotherCarrierHoldsTheOtherVms(): void
+    {
+        [$jobId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $this->otherMissionId = $this->insertMission('_other');
+        $other = $this->insertVm($this->otherMissionId, 'BETA');
+
+        $second = $this->secondConnection();
+        try {
+            repo_transaction($this->db, function () use ($jobId, $other, $second): void {
+                $decision = deploy_create_release_existing_blockers($this->db, $jobId, 1, true);
+                self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW, $decision['case']);
+                try {
+                    repo_execute($second, 'UPDATE deploy_vms SET vm_instance_uuid = ? WHERE id = ?', 'si', [self::LIVE_UUID, $other]);
+                    self::fail('A concurrent binding must wait for the release transaction.');
+                } catch (mysqli_sql_exception $error) {
+                    self::assertSame(1205, $error->getCode(), 'Require actual MySQL lock-wait evidence, not another failure.');
+                }
+            });
+        } finally {
+            $second->close();
+        }
+        self::assertNull($this->vmIdentity($other)['vm_instance_uuid']);
+    }
+
+    /**
+     * 18: a binding committed after the transaction's snapshot was taken is
+     * seen by the locked search: the release refuses instead of binding twice.
+     */
+    public function test18ABindingCommittedAfterTheSnapshotRefusesTheRelease(): void
+    {
+        [$jobId, $vmId, $other] = $this->unitWithLateCarrier();
+
+        $outcome = repo_transaction($this->db, function () use ($jobId, $other): array {
+            $this->commitCarrierAfterSnapshot($other);
+
+            return repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true);
+        });
+
+        self::assertFalse($outcome['released']);
+        self::assertSame(['existing_uuid_bound_elsewhere'], $outcome['blockers']);
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    /**
+     * 18: whichever guard sees it, the search under the lock or the re-count
+     * after the write, one instance UUID never ends up on two portal VMs.
+     */
+    public function test18OneInstanceUuidIsNeverCommittedOnTwoPortalVms(): void
+    {
+        [$jobId, $vmId, $other] = $this->unitWithLateCarrier();
+
+        try {
+            repo_transaction($this->db, function () use ($jobId, $other): void {
+                $this->commitCarrierAfterSnapshot($other);
+                repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true);
+            });
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('would be bound to 2 portal VMs', $exception->getMessage());
+        }
+
+        self::assertSame(1, (int) repo_scalar(
+            $this->db,
+            'SELECT COUNT(*) FROM deploy_vms WHERE LOWER(TRIM(vm_instance_uuid)) = LOWER(?)',
+            's',
+            [self::LIVE_UUID]
+        ));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
     }
 
     // --- Consequences ---------------------------------------------------------
@@ -534,6 +682,126 @@ final class DeployCreateReleaseExistingTest extends TestCase
         repo_execute($this->db, 'UPDATE deploy_vms SET vm_instance_uuid = ? WHERE id = ?', 'si', [strtoupper(self::LIVE_UUID), $other]);
 
         return $jobId;
+    }
+
+    /**
+     * A unit of case `new` and, in another mission, a portal VM that will carry
+     * the inventory UUID only after the release transaction took its snapshot.
+     *
+     * @return array{0:int,1:int,2:int}
+     */
+    private function unitWithLateCarrier(): array
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $this->otherMissionId = $this->insertMission('_other');
+
+        return [$jobId, $vmId, $this->insertVm($this->otherMissionId, 'BETA')];
+    }
+
+    /**
+     * Inside the caller's transaction: a plain read fixes the REPEATABLE READ
+     * snapshot, then a second session binds the UUID to the other VM and
+     * commits. A snapshot read would no longer see that binding.
+     */
+    private function commitCarrierAfterSnapshot(int $other): void
+    {
+        self::assertSame(0, (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_vms WHERE LOWER(TRIM(vm_instance_uuid)) = LOWER(?)', 's', [self::LIVE_UUID]));
+        $second = $this->secondConnection();
+        try {
+            repo_execute($second, 'UPDATE deploy_vms SET vm_instance_uuid = ?, vm_moid = ? WHERE id = ?', 'ssi', [self::LIVE_UUID, 'vm-other', $other]);
+        } finally {
+            $second->close();
+        }
+        self::assertSame(0, (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_vms WHERE LOWER(TRIM(vm_instance_uuid)) = LOWER(?)', 's', [self::LIVE_UUID]), 'the snapshot hides the late binding');
+    }
+
+    private function secondConnection(): mysqli
+    {
+        $second = new mysqli(envboot_required('DB_HOST'), envboot_required('DB_USER'), envboot_required('DB_PASS'),
+            envboot_required('DB_NAME'), (int) envboot_optional('DB_PORT', '3306'));
+        $second->set_charset('utf8mb4');
+        $second->query("SET time_zone = '+00:00'");
+        $second->query('SET SESSION innodb_lock_wait_timeout = 1');
+        self::assertNotSame($this->db->thread_id, $second->thread_id, 'The race needs two independent server sessions.');
+
+        return $second;
+    }
+
+    /** @return array<string,string> */
+    private function releasePost(int $jobId): array
+    {
+        return [
+            'job_id' => (string) $jobId,
+            'position' => '1',
+            'reason' => 'Checked on the host.',
+            'recent_tasks_checked' => '1',
+            'own_vm_checked' => '1',
+        ];
+    }
+
+    /**
+     * Runs the recovery POST in its own PHP process, because a refusal and a
+     * redirect end the request with exit. Throwables are reported with exit 4.
+     *
+     * @param array<string,mixed> $user
+     * @param array<string,string> $post
+     * @return array{exit:int,stdout:string,stderr:string,since:int}
+     */
+    private function runHandler(array $user, array $post, bool $handlerOnly = false): array
+    {
+        $root = dirname(__DIR__, 2);
+        $since = (int) repo_scalar($this->db, 'SELECT COALESCE(MAX(id), 0) FROM deploy_logs');
+        $call = $handlerOnly
+            ? 'deploy_handle_create_unit_release_existing($db, $user, (int) $_POST["job_id"], deploy_job_log_url((int) $_POST["job_id"]));'
+            : 'deploy_handle_recovery_action($db, $user, "create_unit_release_existing");';
+        $code = 'require ' . var_export($root . '/lib/db.php', true) . ';'
+            . 'require ' . var_export($root . '/lib/layout.php', true) . ';'
+            . 'require ' . var_export($root . '/lib/deploy_recovery_actions.php', true) . ';'
+            . 'if (session_status() !== PHP_SESSION_ACTIVE) { $_SESSION = []; @session_start(); }'
+            . '$_POST = json_decode($argv[1], true, 512, JSON_THROW_ON_ERROR);'
+            . '$user = json_decode($argv[2], true, 512, JSON_THROW_ON_ERROR);'
+            . '$db = db(true); $db->query("SET SESSION innodb_lock_wait_timeout = 1");'
+            . 'try { ' . $call . ' } catch (Throwable $e) { fwrite(STDERR, get_class($e) . ": " . $e->getMessage()); exit(4); }'
+            . 'fwrite(STDERR, "the handler returned instead of ending the request"); exit(3);';
+        $process = proc_open(
+            [PHP_BINARY, '-r', $code, json_encode($post, JSON_THROW_ON_ERROR), json_encode($user, JSON_THROW_ON_ERROR)],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        self::assertIsResource($process);
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+
+        return ['exit' => proc_close($process), 'stdout' => $stdout, 'stderr' => $stderr, 'since' => $since];
+    }
+
+    /** @param array{exit:int,stdout:string,stderr:string,since:int} $run */
+    private function assertRefusedFor(string $permission, array $run, int $jobId, int $vmId): void
+    {
+        self::assertSame(0, $run['exit'], $run['stderr'] . $run['stdout']);
+        self::assertSame(__t('portal.forbidden'), $run['stdout'], $run['stderr']);
+        $denied = repo_fetch_one(
+            $this->db,
+            'SELECT context_json FROM deploy_logs WHERE id > ? AND event_code = ? AND user_id = ? ORDER BY id DESC LIMIT 1',
+            'isi',
+            [$run['since'], VIRTUSPHERE_AUDIT_EVENT_AUTH_ACCESS_DENIED, $this->userId]
+        );
+        self::assertNotNull($denied);
+        $context = json_decode((string) $denied['context_json'], true);
+        self::assertIsArray($context);
+        self::assertSame($permission, $context['permission'] ?? null);
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+        self::assertSame(0, (int) repo_scalar(
+            $this->db,
+            'SELECT COUNT(*) FROM deploy_logs WHERE id > ? AND event_code = ? AND object_id = ?',
+            'iss',
+            [$run['since'], VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING, (string) $jobId]
+        ), 'a refused request writes no release audit row');
     }
 
     private function freshInventory(string $uuid): void

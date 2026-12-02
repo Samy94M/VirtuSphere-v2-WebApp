@@ -219,7 +219,7 @@ function deploy_create_release_existing_specific(mysqli $db, int $missionId, int
     if (!deploy_create_release_existing_launch_evidenced($db, $unit)) {
         $blockers[] = 'existing_launch_not_evidenced';
     }
-    if (deploy_create_release_existing_uuid_bound_elsewhere($db, $entry['instance_uuid'], (int) $vm['id'])) {
+    if (deploy_create_release_existing_uuid_bound_elsewhere($db, $entry['instance_uuid'], (int) $vm['id'], $lock)) {
         $blockers[] = 'existing_uuid_bound_elsewhere';
     }
 
@@ -282,12 +282,22 @@ function deploy_create_release_existing_launch_evidenced(mysqli $db, array $unit
     ) > 0;
 }
 
-/** Whether another portal VM, in any mission, already carries this instance UUID. */
-function deploy_create_release_existing_uuid_bound_elsewhere(mysqli $db, string $instanceUuid, int $vmId): bool
+/**
+ * Whether another portal VM, in any mission, already carries this instance UUID.
+ *
+ * Under the lock this is a locking read (`FOR SHARE`): it sees the latest
+ * committed bindings rather than the transaction's older snapshot, and it holds
+ * what it read until the release commits. The column has no index, so InnoDB
+ * share-locks every row it scans and the gaps between them; a concurrent binding
+ * of any portal VM waits for this short transaction (AU5 fix N1). The release
+ * re-counts after binding (repo_deploy_create_release_existing_assert_sole()).
+ */
+function deploy_create_release_existing_uuid_bound_elsewhere(mysqli $db, string $instanceUuid, int $vmId, bool $lock = false): bool
 {
     return (int) repo_scalar(
         $db,
-        'SELECT COUNT(*) FROM deploy_vms WHERE id <> ? AND LOWER(TRIM(vm_instance_uuid)) = LOWER(?)',
+        'SELECT COUNT(*) FROM deploy_vms WHERE id <> ? AND LOWER(TRIM(vm_instance_uuid)) = LOWER(?)'
+        . ($lock ? ' FOR SHARE' : ''),
         'is',
         [$vmId, trim($instanceUuid)]
     ) > 0;

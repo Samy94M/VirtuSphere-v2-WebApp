@@ -447,7 +447,9 @@ once). The inventory finding excludes the two releases from each other.
 - **What it writes** (`repo_deploy_create_release_existing_unit()`, one
   transaction with the audit row `deploy.create_released_existing`): the
   resolution with a fingerprint over case, both UUIDs, MOID and both
-  statements; in case `new` the binding; the unit `uncertain -> failed` with
+  statements; in case `new` the binding, after which a locking read re-counts
+  the carriers of that UUID and rolls everything back unless there is exactly
+  one; the unit `uncertain -> failed` with
   `operator_released_existing`, never `succeeded` and no outcome or UUID in the
   create row. Nothing on ESXi or the Ansible host, no lifecycle or MECM state,
   no line in the terminal job's log. The code is not auto-retryable and not an
@@ -458,8 +460,12 @@ once). The inventory finding excludes the two releases from each other.
   `identity_conflict` without a mutation.
 - **Excluded:** the IDR-P02 replacement (stored UUID proven absent, a new VM
   created, unit unresolved) refuses with `existing_stored_uuid_differs`; the
-  help (`create_progress_p3_c`) names the way out (Recent Tasks, delete the new
-  VM on the host, inventory pull, release as not created, run again). A failed
+  help (`create_progress_p3_c`) names the way out for exactly that case, while
+  the stored UUID is no longer in the inventory (Recent Tasks, delete the new
+  VM on the host, inventory pull, release as not created, run again). If the
+  stored UUID is still listed under another name, the bound VM was renamed and
+  the namesake is another VM: the help forbids that deletion and points to the
+  name collision instead. A failed
   unit that left a VM behind, a late poll of the old async job, any statement
   about finished hardware, unbound legacy VMs and batch releases stay out.
 

@@ -144,8 +144,12 @@ adoption" in `tests/e2e/specs/deploy-actions.spec.js`.
 User decision of 01.12.2026. "An unbound portal VM is bound only by its own
 create" gains exactly one exception: the operator release of an unresolved
 create unit **of that very create** as existing, in its case `new`
-(ADR-0041 amendment of 2026-12-02). It binds only when all of this holds under
-the lock of mission, job, unit and VM:
+(ADR-0041 amendment of 2026-12-02). It binds only when all of this holds,
+decided again in the release transaction once mission, job, unit and VM are
+locked. The search for another carrier of the UUID is a locking read
+(`FOR SHARE`) and is repeated after the write; anything but exactly one carrier
+rolls the release back. The inventory is read as the evidence of its pull, not
+locked:
 
 - the portal VM carries no instance UUID and still has the unit's name;
 - the job's own Prepare did not find the name right before the launch

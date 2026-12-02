@@ -21,7 +21,9 @@ require_once __DIR__ . '/helpers.php';
  *  - in case `new` only, the binding of the portal VM through the one binding
  *    owner, repo_deploy_vm_write_binding(): MOID, instance UUID, the job's ESXi
  *    access and its current host. No report generation, no MACs: those belong
- *    to the success commit's replacement, which this release refuses;
+ *    to the success commit's replacement, which this release refuses. After
+ *    the write a current read re-counts the carriers of that UUID: anything but
+ *    exactly one throws and rolls the whole release back;
  *  - the unit's transition `uncertain -> failed` with
  *    `operator_released_existing`. Never `succeeded`, never an outcome or a UUID
  *    in the create row (deploy_create_result_no_false_outcome_check).
@@ -128,6 +130,7 @@ function repo_deploy_create_release_existing_unit(
                 $decision['credential_id'] > 0 ? (int) $decision['credential_id'] : null,
                 false
             );
+            repo_deploy_create_release_existing_assert_sole($db, $inventoryUuid);
             $detail .= ' Bound instance UUID ' . $inventoryUuid . '.';
         }
 
@@ -147,4 +150,27 @@ function repo_deploy_create_release_existing_unit(
 
         return ['released' => true, 'blockers' => [], 'resolution_id' => $resolutionId, 'case' => $case];
     });
+}
+
+/**
+ * The check after the binding, in the same transaction (AU5 fix N1): exactly one
+ * portal VM carries the instance UUID that was just bound. The decision already
+ * refused another carrier under a locking read; this current read re-counts
+ * after the write, so a binding that slipped past the decision is never
+ * committed. Anything else throws, and the caller's transaction rolls back the
+ * binding, the resolution and the audit row together.
+ */
+function repo_deploy_create_release_existing_assert_sole(mysqli $db, string $instanceUuid): void
+{
+    $carriers = (int) repo_scalar(
+        $db,
+        'SELECT COUNT(*) FROM deploy_vms WHERE LOWER(TRIM(vm_instance_uuid)) = LOWER(?) FOR SHARE',
+        's',
+        [trim($instanceUuid)]
+    );
+    if ($carriers !== 1) {
+        throw new RuntimeException(
+            'Instance UUID ' . $instanceUuid . ' would be bound to ' . $carriers . ' portal VMs; the release was rolled back.'
+        );
+    }
 }
