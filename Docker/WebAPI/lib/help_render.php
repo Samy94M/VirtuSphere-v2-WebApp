@@ -100,7 +100,9 @@ function help_render_text_segment(string $escaped): string
     preg_match_all(VIRTUSPHERE_HELP_COMMAND_PATTERN, $text, $commands, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
     foreach ($commands as $command) {
         $out .= help_render_paths(substr($text, $offset, $command[0][1] - $offset));
-        $out .= portal_copy_value(trim($command[1][0]), __t('common.command'), true);
+        // Group 1 holds the command in both quote styles (branch reset); the
+        // static analysis cannot see that, hence the fallback.
+        $out .= portal_copy_value(trim($command[1][0] ?? ''), __t('common.command'), true);
         $offset = $command[0][1] + strlen($command[0][0]);
     }
 
