@@ -24,9 +24,9 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <h2><?php echo h(__t('help_deploy.requirements_heading')); ?></h2>
             <p><?php echo h(__t('help_deploy.deploy_requirements_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_requirements_p2')); ?></p>
-            <h3><?php echo h(__t('help_deploy.credentials_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.credentials_heading'); ?>
             <p><?php echo h(__t('help_deploy.credentials_p1')); ?> <a href="<?php echo h(settings_url(VIRTUSPHERE_SETTINGS_TAB_DEPLOY)); ?>"><?php echo h(__t('help_deploy.link_settings')); ?></a></p>
-            <h3><?php echo h(__t('help_deploy.deploy_blockers_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_blockers_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_blockers_p1')); ?></p>
             <?php $draftParams = ['minutes' => intdiv(VIRTUSPHERE_DEPLOY_DRAFT_MAX_AGE_SECONDS, 60)]; ?>
             <p><?php echo h(__t('help_deploy.deploy_blockers_p2', $draftParams)); ?></p>
@@ -103,9 +103,9 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_mode_retry_p1_b', $modeRetryParams)); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_uncreated_vm_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_mode_p2')); ?></p>
-            <h3><?php echo h(__t('help_deploy.deploy_powercycle_wait_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_powercycle_wait_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_powercycle_wait_p1', ['modes' => deploy_mode_label_list(ansible_modes_using_powercycle())])); ?></p>
-            <h3><?php echo h(__t('help_deploy.deploy_start_wait_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_start_wait_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_start_wait_p1', [
                 'default' => VIRTUSPHERE_START_WAIT_SECONDS_DEFAULT,
             ])); ?></p>
@@ -118,7 +118,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
                 'idle' => VIRTUSPHERE_SSH_IDLE_TIMEOUT_SECONDS,
                 'modes' => deploy_mode_label_list(ansible_modes_using_start()),
             ])); ?></p>
-            <h3><?php echo h(__t('help_deploy.deploy_identity_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_identity_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_identity_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p1_b')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p2')); ?></p>
@@ -131,7 +131,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_identity_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p4')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p4_b')); ?></p>
-            <h3><?php echo h(__t('help_deploy.deploy_transport_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_transport_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_transport_p1', [
                 'sftp_operation' => VIRTUSPHERE_SFTP_OP_TIMEOUT_SECONDS,
                 'sftp_total' => VIRTUSPHERE_SFTP_TOTAL_TIMEOUT_SECONDS,
@@ -154,12 +154,12 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <h3 id="help-deploy-job-states" tabindex="-1"><?php echo h(__t('help_deploy_figures.job_states_heading')); ?></h3>
             <p><?php echo h(__t('help_deploy_figures.job_states_intro')); ?></p>
             <?php echo help_deploy_job_states_figure(); ?>
-            <h3><?php echo h(__t('help_deploy.deploy_terminal_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_terminal_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_terminal_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_terminal_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_terminal_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_terminal_p3_b')); ?></p>
-            <h3><?php echo h(__t('help_deploy.deploy_state_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_state_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_state_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_state_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_state_p3')); ?></p>
@@ -229,7 +229,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <h3 id="help-deploy-verbose" tabindex="-1"><?php echo h(__t('help_deploy.deploy_verbose_heading')); ?></h3>
             <p><?php echo h(__t('help_deploy.deploy_verbose_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_verbose_p2')); ?></p>
-            <h3><?php echo h(__t('help_deploy.deploy_output_limits_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.deploy_output_limits_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_output_limits_p1', [
                 'line_bytes' => VIRTUSPHERE_DEPLOY_OUTPUT_LINE_MAX_BYTES,
                 'job_bytes' => VIRTUSPHERE_DEPLOY_OUTPUT_JOB_MAX_BYTES,
@@ -286,14 +286,14 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
         <section class="panel" id="help-autostart">
             <h2><?php echo h(__t('help_deploy.autostart_heading')); ?></h2>
             <p><?php echo h(__t('help_deploy.autostart_p1')); ?></p>
-            <h3><?php echo h(__t('help_deploy.autostart_inherit_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.autostart_inherit_heading'); ?>
             <p><?php echo h(__t('help_deploy.autostart_inherit_p1', ['seconds' => VIRTUSPHERE_AUTOSTART_DELAY_DEFAULT])); ?></p>
             <p><?php echo h(__t('help_deploy.autostart_inherit_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.autostart_delays_p1')); ?></p>
-            <h3><?php echo h(__t('help_deploy.autostart_heartbeat_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.autostart_heartbeat_heading'); ?>
             <p><?php echo h(__t('help_deploy.autostart_heartbeat_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.autostart_heartbeat_p2')); ?></p>
-            <h3><?php echo h(__t('help_deploy.autostart_limits_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.autostart_limits_heading'); ?>
             <ul>
                 <li><?php echo h(__t('help_deploy.autostart_limit_license')); ?></li>
                 <li><?php echo h(__t('help_deploy.autostart_limit_ha')); ?></li>
@@ -301,7 +301,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
                 <li><?php echo h(__t('help_deploy.autostart_limit_order')); ?></li>
                 <li><?php echo h(__t('help_deploy.autostart_limit_shared_host')); ?></li>
             </ul>
-            <h3><?php echo h(__t('help_deploy.autostart_run_heading')); ?></h3>
+            <?php echo help_subheading('help_deploy.autostart_run_heading'); ?>
             <p><?php echo h(__t('help_deploy.autostart_run_p1b')); ?></p>
             <p><?php echo h(__t('help_deploy.autostart_run_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.autostart_run_p2')); ?></p>

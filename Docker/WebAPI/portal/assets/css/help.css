@@ -1,0 +1,242 @@
+/* Help page (AU8), loaded on help.php only (layout_style_registry()).
+   Search above the tabs, the tab row and the contents column that stay in
+   view, the hit mark, warning boxes and the print view. Every rule is scoped
+   to .help-page, so no other page can change through this file.
+   --help-topbar and --help-sticky are set by help.js from the measured heights
+   (the tab row wraps into one to three lines depending on the width); the
+   fallbacks are the measured values at 1440 px. */
+
+.help-page {
+    --help-topbar: 76px;
+    --help-sticky: 166px;
+}
+
+/* The search box sits above the tab row and is no tab of its own. */
+
+.help-search {
+    display: grid;
+    gap: 8px;
+}
+
+.help-search[hidden] {
+    display: none;
+}
+
+.help-search label {
+    font-weight: 700;
+}
+
+.help-search input[type="search"] {
+    max-width: 40rem;
+}
+
+.help-search-status:empty {
+    display: none;
+}
+
+.help-search-results {
+    display: grid;
+    gap: 10px;
+    max-height: min(60vh, 36rem);
+    overflow: auto;
+}
+
+.help-search-results[hidden] {
+    display: none;
+}
+
+.help-search-results h2.help-search-tab {
+    margin: 6px 0 0;
+    font-size: 1rem;
+}
+
+.help-search-results ol {
+    margin: 0;
+    padding-left: 1.4rem;
+    display: grid;
+    gap: 6px;
+}
+
+.help-search-results li {
+    max-width: none;
+}
+
+.help-search-results a {
+    display: grid;
+    gap: 2px;
+    text-decoration: none;
+}
+
+.help-search-results a:hover strong,
+.help-search-results a:focus-visible strong {
+    text-decoration: underline;
+}
+
+.help-search-excerpt {
+    color: var(--text);
+}
+
+.help-page mark {
+    background: color-mix(in srgb, var(--warning) 28%, transparent);
+    color: inherit;
+    border-radius: 2px;
+}
+
+/* The block a search hit landed on keeps a mark beside it until the next search. */
+
+.help-page .help-hit-block {
+    outline: 2px solid color-mix(in srgb, var(--warning) 55%, transparent);
+    outline-offset: 4px;
+    border-radius: 2px;
+}
+
+/* Panels sit in a block box, not in the .stack grid: a panel that is
+   hidden="until-found" keeps a box (it must, or the browser's find could not
+   search it), and in a grid every such box would add a row gap. */
+
+.help-panels > [data-tab-panel]:not([hidden]) ~ [data-tab-panel]:not([hidden]) {
+    margin-top: 18px;
+}
+
+/* panels.css hides [data-tab-panel][hidden] with display:none, which would
+   also hide the until-found state from the browser's find. The UA rule for
+   until-found (content-visibility: hidden) keeps it out of sight instead. */
+
+.help-panels > [data-tab-panel][hidden="until-found"] {
+    display: block;
+}
+
+/* The tab row stays in view below the topbar while the topbar is sticky
+   (wider than 860 px, layout.css). */
+
+@media (min-width: 861px) {
+    .help-page > .tab-list {
+        position: sticky;
+        top: var(--help-topbar, 76px);
+        z-index: 1;
+        background: var(--bg);
+        padding-top: 8px;
+    }
+
+    .help-page [data-tab-panel] [id] {
+        scroll-margin-top: calc(var(--help-sticky, 166px) + 12px);
+    }
+
+    .help-page [data-tab-panel] {
+        scroll-margin-top: calc(var(--help-sticky, 166px) + 12px);
+    }
+}
+
+/* Contents column: beside the text where the card used to leave about 40 %
+   empty, above it on a narrow screen. */
+
+.help-panel-layout {
+    display: grid;
+    gap: 18px;
+}
+
+.help-panel-body {
+    min-width: 0;
+}
+
+.help-toc ol {
+    margin: 0;
+    padding-left: 1.3rem;
+}
+
+.help-toc ol ol {
+    padding-left: 1.1rem;
+    font-size: 0.92em;
+}
+
+.help-toc li {
+    margin: 2px 0;
+}
+
+.help-toc a[aria-current="location"] {
+    font-weight: 700;
+    color: var(--accent-strong);
+}
+
+.help-toc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 0;
+}
+
+@media (min-width: 1100px) {
+    .help-panel-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+        align-items: start;
+    }
+
+    .help-panel-layout > .help-toc {
+        grid-column: 2;
+        grid-row: 1;
+        position: sticky;
+        top: calc(var(--help-sticky, 166px) + 12px);
+        max-height: calc(100vh - var(--help-sticky, 166px) - 24px);
+        overflow: auto;
+    }
+
+    .help-panel-layout > .help-panel-body {
+        grid-column: 1;
+        grid-row: 1;
+    }
+}
+
+/* Warning boxes inside the help text keep the reading measure of the prose. */
+
+.help-page .help-note {
+    max-width: calc(78ch + 32px);
+}
+
+.help-page .help-note p {
+    margin: 0;
+}
+
+/* Print: the help text of the open tab, nothing of the portal around it. */
+
+@media print {
+    .sidebar,
+    .topbar,
+    .skip-link,
+    .help-search,
+    .help-page > .tab-list,
+    .help-toc,
+    .copy-button,
+    .copy-status,
+    .modal {
+        display: none !important;
+    }
+
+    .app-shell,
+    .content {
+        display: block;
+        margin: 0;
+        padding: 0;
+    }
+
+    .help-panel-layout {
+        display: block;
+    }
+
+    .help-page .panel {
+        box-shadow: none;
+        border: 0;
+        padding: 0 0 12px;
+        break-inside: auto;
+    }
+
+    .help-page h2,
+    .help-page h3,
+    .help-page h4 {
+        break-after: avoid;
+    }
+
+    .help-page .help-hit-block {
+        outline: 0;
+    }
+}

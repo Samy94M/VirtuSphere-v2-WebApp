@@ -10,6 +10,8 @@ require_once __DIR__ . '/repo/log.php';
 require_once __DIR__ . '/users_page.php';
 require_once __DIR__ . '/system_status_verdict.php';
 require_once __DIR__ . '/portal_controls.php';
+// help_url() for the card's link to its help section (AU8).
+require_once __DIR__ . '/help_page.php';
 
 /**
  * Read-only AD overview (plan section 15.1). Gated on users.manage like the
@@ -54,7 +56,7 @@ function system_status_render_directory(mysqli $db, array $user, ?array $data = 
     ?>
     <section class="panel status-section" id="<?php echo h(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_DIRECTORY); ?>">
         <div class="section-heading-actions">
-            <div><h2><?php echo h(__t('system_status.directory_heading')); ?></h2><p><?php echo h(__t('system_status.directory_hint')); ?></p></div>
+            <div><h2><?php echo h(__t('system_status.directory_heading')); ?></h2><p><?php echo h(__t('system_status.directory_hint')); ?> <a href="<?php echo h(help_url('system-status', 'help-status-directory')); ?>"><?php echo h(__t('help.link_status_directory')); ?></a></p></div>
             <?php echo directory_state_badge($snapshot['overall']); ?>
         </div>
         <?php echo system_status_verdict(status_tone_for('directory', (string) $snapshot['overall'])); ?>

@@ -189,6 +189,15 @@ final class HelpAccuracyContractTest extends TestCase
             'de' => [['uncreated VM(s) skipped'], ['Ergebnis und Protokoll nennen']],
             'en' => [['uncreated VM(s) skipped'], ['The result and log report']],
         ],
+        // AU8 (AU7-B7): the sentence on numeric versions fell away when the
+        // config.json rules moved to the catalog. It is back in the form the
+        // version model AV-R01 to AV-R03 holds: compared part by part as numbers,
+        // and only a HIGHER version creates an application ("a changed version
+        // can create" was the former claim).
+        'help_packages.packages_p1_li1' => [
+            'de' => [['Teil für Teil als Zahl', '1.10 ist höher als 1.9', '1.0 gleicht 1.0.0', 'nur eine höhere Version erzeugt'], ['geänderte Version kann']],
+            'en' => [['part by part as numbers', '1.10 is higher than 1.9', '1.0 equals 1.0.0', 'only a higher version creates'], ['changed version can']],
+        ],
     ];
 
     /**
@@ -229,6 +238,21 @@ final class HelpAccuracyContractTest extends TestCase
         'pyvmomi' => ['help_credentials.credentials_tests_checks'],
         '*, ?, [' => ['help_packages.packages_p1_li1', 'help_packages.packages_p1_li3'],
     ];
+
+    /**
+     * The comparison the catalog states (1.10 above 1.9, 1.0 equal to 1.0.0) is
+     * the autoimporter's own: a longer part is the larger number, a missing part
+     * counts as 0. If the owner changes its comparison, this fails before the
+     * help states an order the autoimporter no longer uses.
+     */
+    public function testTheVersionComparisonTheHelpStatesIsTheAutoimportersOwn(): void
+    {
+        $common = (string) file_get_contents(self::ROOT . '/../../Powershell-MECM/mecm/VirtuSphere-Common.ps1');
+        self::assertSame(1, preg_match('~function Compare-VsPackageVersion \{(.*?)\n\}~s', $common, $body), 'Compare-VsPackageVersion not found');
+        self::assertStringContainsString("else { '0' }", $body[1], 'a missing part must count as 0 (1.0 equals 1.0.0)');
+        self::assertStringContainsString('if ($l.Length -lt $r.Length) { return -1 }', $body[1], 'a longer part must be the larger number (1.10 above 1.9)');
+        self::assertStringContainsString('^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))*$', $common, 'versions are digits and dots without a leading zero');
+    }
 
     public function testEveryCorrectedClauseStandsInBothLocales(): void
     {

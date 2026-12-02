@@ -15,4 +15,25 @@ return [
     'tab_users' => 'Rollen und Benutzer',
     'tab_settings' => 'Einstellungen',
     'tab_stack' => 'Architektur',
+    // AU8: Suche, Inhaltsverzeichnis und Druck der Hilfeseite.
+    'search_label' => 'Hilfe durchsuchen',
+    'search_placeholder' => 'Auftrag abbrechen',
+    'search_results_one' => ':count Treffer',
+    'search_results_many' => ':count Treffer',
+    'search_none' => 'Keine Treffer für „:query“.',
+    'search_more' => 'Weitere :count Treffer sind nicht aufgeführt. Grenzen Sie die Suche mit einem weiteren Wort ein.',
+    // Suchwörter, nie angezeigt: Gruppen durch Semikolon, Wörter durch Komma.
+    // Wer das Wort eines anderen Werkzeugs tippt, findet das Wort des Portals.
+    'search_synonyms' => 'Job, Auftrag; VLAN, Portgruppe; Log, Protokoll',
+    'toc_top' => 'Nach oben',
+    'toc_print' => 'Diesen Reiter drucken',
+    'code_path' => 'Pfad',
+    // AU8: Sprunglinks von Portalseiten auf ihren Hilfeabschnitt.
+    'link_vm_phase' => 'Hilfe zu Phase, Befund und Abzeichen',
+    'link_log_texts' => 'Hilfe zum Lesen der Protokolltexte',
+    'link_package_reports' => 'Hilfe zum Lesen der Paketberichte',
+    'link_status_host' => 'Hilfe zu Host und Backup',
+    'link_status_directory' => 'Hilfe zum AD-Status',
+    'link_status_esxi' => 'Hilfe zum ESXi-Inventar',
+    'link_status_deploy' => 'Hilfe zum Bereitstellungsdienst',
 ];

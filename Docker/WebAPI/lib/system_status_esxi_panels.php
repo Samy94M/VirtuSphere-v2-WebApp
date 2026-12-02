@@ -219,7 +219,7 @@ function system_status_render_esxi(array $snapshot, array $user, int $selectedId
     $claimState = (string) ($snapshot['esxi']['claim_state'] ?? VIRTUSPHERE_DEPLOY_CLAIM_ACCEPTING);
     ?>
     <section class="panel status-section" id="<?php echo h(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_ESXI); ?>">
-        <div class="section-heading-actions"><div><h2><?php echo h(__t('system_status.inv_heading')); ?></h2><p class="muted"><?php echo h(__t('system_status.inv_hint')); ?></p><?php echo system_status_verdict(status_tone_for('esxi', (string) ($snapshot['esxi']['state'] ?? 'unknown'))); ?></div>
+        <div class="section-heading-actions"><div><h2><?php echo h(__t('system_status.inv_heading')); ?></h2><p class="muted"><?php echo h(__t('system_status.inv_hint')); ?> <a href="<?php echo h(help_url('system-status', 'help-status-esxi')); ?>"><?php echo h(__t('help.link_status_esxi')); ?></a></p><?php echo system_status_verdict(status_tone_for('esxi', (string) ($snapshot['esxi']['state'] ?? 'unknown'))); ?></div>
         <?php if (can('deploy.run', $user) && $snapshot['esxi']['rows'] !== []) { ?><form method="post" action="system_status.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="refresh_inventory"><button class="button" type="submit" data-busy-label="<?php echo h(__t('system_status.refreshing')); ?>"><?php echo h(__t('system_status.inv_refresh_all')); ?></button></form><?php } ?></div>
         <?php if ($snapshot['esxi']['rows'] === []) { ?>
             <div class="empty-state"><p><?php echo h(__t('system_status.inv_empty')); ?></p><?php if (can('credentials.manage', $user)) { ?><a class="button button-secondary" href="credentials.php"><?php echo h(__t('system_status.inv_configure_credentials')); ?></a><?php } ?></div>

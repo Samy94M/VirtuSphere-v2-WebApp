@@ -26,10 +26,10 @@ require_once __DIR__ . '/../system_status.php';
             <p><?php echo h(__t('help_system_status.system_status_p1')); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_p2')); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_p3')); ?></p>
-            <h3><?php echo h(__t('help_system_status.system_status_roles_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.system_status_roles_heading'); ?>
             <p><?php echo h(__t('help_system_status.system_status_roles_p1')); ?></p>
             <p><?php echo h(__t('help_system_status.system_status_single_site')); ?></p>
-            <h3><?php echo h(__t('help_system_status.system_status_sources_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.system_status_sources_heading'); ?>
             <ul>
                 <li><?php echo h(__t('help_system_status.system_status_source_1')); ?></li>
                 <li><?php echo h(__t('help_system_status.system_status_source_2')); ?></li>
@@ -43,7 +43,7 @@ require_once __DIR__ . '/../system_status.php';
                 </li>
                 <li><?php echo h(__t('help_system_status.system_status_source_5')); ?></li>
             </ul>
-            <h3><?php echo h(__t('help_system_status.system_status_signals_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.system_status_signals_heading'); ?>
             <ul>
                 <li><?php echo h(__t('help_system_status.system_status_signal_heartbeat')); ?></li>
                 <li><?php echo h(__t('help_system_status.system_status_signal_combination')); ?></li>
@@ -142,14 +142,14 @@ require_once __DIR__ . '/../system_status.php';
             <p><?php echo h(__t('help_system_status.system_status_identity_p2', ['days' => VIRTUSPHERE_DEVICE_SYNC_CAUSE_RETENTION_DAYS])); ?></p>
             <?php // One entry per result category of a sync run, from the list the
                   // report endpoint accepts, with the label the card shows. ?>
-            <h3><?php echo h(__t('help_system_status.system_status_run_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.system_status_run_heading'); ?>
             <p><?php echo h(__t('help_system_status.system_status_run_p1')); ?></p>
             <ul>
                 <?php foreach (VIRTUSPHERE_RUN_SYNC_ERROR_CATEGORIES as $runCategory) { ?>
                     <li><strong><?php echo h(__t('system_status.err_' . $runCategory)); ?></strong>: <?php echo h(__t('help_system_status.system_status_run_' . $runCategory)); ?></li>
                 <?php } ?>
             </ul>
-            <h3><?php echo h(__t('help_system_status.system_status_work_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.system_status_work_heading'); ?>
             <p><?php echo h(__t('help_system_status.system_status_work_0')); ?></p>
             <ol>
                 <li><?php echo h(__t('help_system_status.system_status_work_1')); ?></li>
@@ -157,7 +157,7 @@ require_once __DIR__ . '/../system_status.php';
                 <li><?php echo h(__t('help_system_status.system_status_work_3')); ?></li>
                 <li><?php echo h(__t('help_system_status.system_status_work_4')); ?></li>
             </ol>
-            <h3><?php echo h(__t('help_system_status.system_status_fix_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.system_status_fix_heading'); ?>
             <ul>
                 <li>
                     <p><?php echo h(__t('help_system_status.system_status_fix_1')); ?></p>
@@ -250,7 +250,7 @@ require_once __DIR__ . '/../system_status.php';
                   // blocker that actually stops the pull (esxi_inventory_automation_blocker());
                   // this says why the named one is the one to fix first. ?>
             <p><?php echo h(__t('help_system_status.esxi_inv_cadence')); ?></p>
-            <h3><?php echo h(__t('help_system_status.esxi_inv_rights_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_inv_rights_heading'); ?>
             <ul>
                 <li><?php echo h(__t('help_system_status.esxi_inv_rights_read')); ?></li>
                 <li><?php echo h(__t('help_system_status.esxi_inv_rights_deploy')); ?></li>
@@ -263,7 +263,7 @@ require_once __DIR__ . '/../system_status.php';
                 'hours' => intdiv(VIRTUSPHERE_ESXI_DATACENTER_DERIVATION_MAX_AGE_SECONDS, 3600),
             ])); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_refresh_pause')); ?></p>
-            <h3><?php echo h(__t('help_system_status.esxi_inv_ampel_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_inv_ampel_heading'); ?>
             <p><?php
                 // The legend interpolates the same constants the code uses, so
                 // text and behaviour cannot drift (ADR-0016 idea).
@@ -275,7 +275,7 @@ require_once __DIR__ . '/../system_status.php';
             ?></p>
             <?php system_status_legend_items('esxi'); ?>
 
-            <h3><?php echo h(__t('help_system_status.esxi_cap_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_cap_heading'); ?>
             <p><?php echo h(__t('help_system_status.esxi_cap_p1')); ?></p>
             <ul>
                 <li><?php echo portal_badge('warning', __t('system_status.cap_license_free')); ?> <?php echo h(__t('system_status.cap_legend_license_free')); ?></li>
@@ -285,7 +285,7 @@ require_once __DIR__ . '/../system_status.php';
             <p><?php echo h(__t('help_system_status.esxi_cap_unknown')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_host_facts', ['minutes' => intdiv(VIRTUSPHERE_ESXI_CLOCK_SKEW_WARN_SECONDS, 60)])); ?></p>
 
-            <h3><?php echo h(__t('help_system_status.esxi_cause_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_cause_heading'); ?>
             <p><?php echo h(__t('help_system_status.esxi_cause_p1')); ?></p>
             <div class="table-wrap"><table>
                 <thead><tr><th><?php echo h(__t('help_system_status.esxi_cause_th_cause')); ?></th><th><?php echo h(__t('help_system_status.esxi_cause_th_meaning')); ?></th><th><?php echo h(__t('help_system_status.esxi_cause_th_fix')); ?></th></tr></thead>
@@ -301,7 +301,7 @@ require_once __DIR__ . '/../system_status.php';
             </table></div>
 
             <?php // Sits after the failure table on purpose: this is the other case, a pull that succeeded and still left a category empty. ?>
-            <h3><?php echo h(__t('help_system_status.esxi_inv_zero_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_inv_zero_heading'); ?>
             <p><?php echo h(__t('help_system_status.esxi_inv_zero_p1')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_zero_p2')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_zero_p3')); ?></p>
@@ -309,7 +309,7 @@ require_once __DIR__ . '/../system_status.php';
             <p><?php echo h(__t('help_system_status.esxi_inv_zero_p4')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_zero_p5')); ?></p>
 
-            <h3><?php echo h(__t('help_system_status.esxi_inv_catalog_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_inv_catalog_heading'); ?>
             <p><?php echo h(__t('help_system_status.esxi_inv_catalog_presence')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_catalog_vlanid')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_templates')); ?></p>
@@ -319,7 +319,7 @@ require_once __DIR__ . '/../system_status.php';
             <h2><?php echo h(__t('help_system_status.esxi_test_heading')); ?></h2>
             <p><?php echo h(__t('help_system_status.esxi_test_p1')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_test_p2')); ?></p>
-            <h3><?php echo h(__t('help_system_status.esxi_test_ansible_heading')); ?></h3>
+            <?php echo help_subheading('help_system_status.esxi_test_ansible_heading'); ?>
             <p><?php echo h(__t('help_system_status.esxi_test_ansible_p1')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_test_ansible_p1_b')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_test_ansible_p1_c')); ?></p>
@@ -327,7 +327,7 @@ require_once __DIR__ . '/../system_status.php';
             <p><?php echo h(__t('help_system_status.esxi_test_ansible_p3')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_test_ansible_p3_b')); ?></p>
             <p><?php echo h(__t('ansible_test.help')); ?></p>
-            <h4><?php echo h(__t('system_status.ansible_legend_heading')); ?></h4>
+            <?php echo help_subheading('system_status.ansible_legend_heading', 'h4'); ?>
             <?php system_status_legend_items('ansible'); ?>
         </section>
 

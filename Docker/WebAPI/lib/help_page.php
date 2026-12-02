@@ -87,6 +87,9 @@ const VIRTUSPHERE_HELP_SECTIONS = [
     // System status panel to the catalog panel, next to packages and operating
     // systems: it is the third catalog an operator picks from.
     'help-vlans' => 'packages',
+    // AU8: reading a package report. The report list and a single report link
+    // here; the section heading is the catalog panel's diagnostics subheading.
+    'help-package-reports' => 'packages',
     // PR-R6: every H2 section carries an anchor, because the generated table
     // of contents (help_panel_with_toc()) links each one. These sections had
     // no anchor before; their content did not change.
@@ -175,6 +178,50 @@ function help_url(string $panel, ?string $section = null): string
 }
 
 /**
+ * AU8: the jump mark of a subheading or FAQ question, derived from its catalog
+ * key instead of written by hand. The module prefix "help_" and the suffix
+ * "_heading" drop, and a key that repeats its module name loses the repetition;
+ * a double hyphen separates module and key:
+ * help_system_status.system_status_roles_heading becomes help-system-status--roles,
+ * help_stack.stack_q4 becomes help-stack--q4. The double hyphen keeps every
+ * derived mark apart from the registered sections, which keep their written
+ * single-hyphen ids because portal pages link to them through help_url()
+ * (help_settings.settings_https_heading would otherwise have derived the id of
+ * the section around it). help_subheading() in lib/help_render.php renders it.
+ * A rename of the key moves the mark; HelpJumpTargetContractTest keeps every
+ * derived mark unique and apart from the registry.
+ */
+function help_heading_anchor(string $key): string
+{
+    $parts = explode('.', $key, 2);
+    if (count($parts) !== 2 || preg_match('~\A[a-z][a-z0-9_]*\z~', $parts[0]) !== 1 || preg_match('~\A[a-z0-9_]+\z~', $parts[1]) !== 1) {
+        throw new InvalidArgumentException('Help heading key must be module.key.');
+    }
+    $module = (string) preg_replace('~\Ahelp_~', '', $parts[0]);
+    $name = (string) preg_replace('~_heading\z~', '', $parts[1]);
+    if (str_starts_with($name, $module . '_')) {
+        $name = substr($name, strlen($module) + 1);
+    }
+
+    return 'help-' . str_replace('_', '-', $module) . '--' . str_replace('_', '-', $name);
+}
+
+/**
+ * The address of a mark read back from rendered help markup (the table of
+ * contents, AU8). A derived subheading mark is no help_url() section: portal
+ * pages link only to registered sections, so this builder serves the help page
+ * itself and refuses anything that is not a help mark.
+ */
+function help_anchor_url(string $id): string
+{
+    if (preg_match('~\Ahelp-[a-z0-9-]+\z~', $id) !== 1) {
+        throw new InvalidArgumentException('Not a help anchor.');
+    }
+
+    return 'help.php#' . $id;
+}
+
+/**
  * One top-level help section: a <section class="panel…"> whose first element is
  * its <h2>, with the section's anchor on either of the two. The table of
  * contents reads the rendered panel with this pattern and HelpTableOfContentsTest
@@ -188,15 +235,18 @@ const VIRTUSPHERE_HELP_TOC_SECTION_PATTERN = '~<section\b([^>]*\bclass="panel\b[
  * the markup the partial actually produced (never from a written list, which
  * would go stale the first time a section moves).
  *
- * @return list<array{id: string, label: string}>
+ * Each section also lists its subheadings (H3) that carry a mark, in page
+ * order: since AU8 every subheading of a partial has one (help_subheading()).
+ *
+ * @return list<array{id: string, label: string, children: list<array{id: string, label: string}>}>
  */
 function help_panel_sections(string $html): array
 {
-    preg_match_all(VIRTUSPHERE_HELP_TOC_SECTION_PATTERN, $html, $matches, PREG_SET_ORDER);
+    preg_match_all(VIRTUSPHERE_HELP_TOC_SECTION_PATTERN, $html, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
     $sections = [];
-    foreach ($matches as $match) {
+    foreach ($matches as $index => $match) {
         $id = null;
-        foreach ([$match[1], $match[2]] as $attributes) {
+        foreach ([$match[1][0], $match[2][0]] as $attributes) {
             if (preg_match('~\sid="(help-[a-z-]+)"~', $attributes, $idMatch) === 1) {
                 $id = $idMatch[1];
                 break;
@@ -205,9 +255,17 @@ function help_panel_sections(string $html): array
         if ($id === null) {
             continue;
         }
+        // The subheadings between this section's H2 and the next section.
+        $from = $match[0][1] + strlen($match[0][0]);
+        $to = isset($matches[$index + 1]) ? $matches[$index + 1][0][1] : strlen($html);
+        preg_match_all('~<h3\b[^>]*\sid="(help-[a-z0-9-]+)"[^>]*>(.*?)</h3>~s', substr($html, $from, $to - $from), $subMatches, PREG_SET_ORDER);
+        $children = [];
+        foreach ($subMatches as $sub) {
+            $children[] = ['id' => $sub[1], 'label' => trim(strip_tags($sub[2]))];
+        }
         // The heading was escaped when the partial rendered it; only markup
         // inside it (none today) is dropped, the escaped text stays escaped.
-        $sections[] = ['id' => $id, 'label' => trim(strip_tags($match[3]))];
+        $sections[] = ['id' => $id, 'label' => trim(strip_tags($match[3][0])), 'children' => $children];
     }
 
     return $sections;
@@ -215,8 +273,15 @@ function help_panel_sections(string $html): array
 
 /**
  * A rendered help panel with its table of contents placed directly after the
- * panel's opening tag: one link per top-level section, in page order. A panel
- * with fewer than two sections gets none (a list of one entry says nothing).
+ * panel's opening tag: one link per top-level section, in page order, each
+ * with its marked subheadings as a nested list. A panel with fewer than two
+ * sections gets none (a list of one entry says nothing).
+ *
+ * AU8: the contents and the sections sit in one layout box, so a wide screen
+ * shows the contents as a column beside the text that stays in view while
+ * the reader scrolls (help.css); a narrow screen keeps it above the text. The
+ * column ends with the way back to the top of the tab and, for script, the
+ * print button (help.js shows it).
  */
 function help_panel_with_toc(string $html, string $panel): string
 {
@@ -227,19 +292,35 @@ function help_panel_with_toc(string $html, string $panel): string
     $titleId = 'toc-' . $panel;
     $items = '';
     foreach ($sections as $section) {
-        $items .= '<li><a href="' . h(help_url($panel, $section['id'])) . '">' . $section['label'] . '</a></li>';
+        $children = '';
+        foreach ($section['children'] as $child) {
+            $children .= '<li><a href="' . h(help_anchor_url($child['id'])) . '">' . $child['label'] . '</a></li>';
+        }
+        $items .= '<li><a href="' . h(help_url($panel, $section['id'])) . '">' . $section['label'] . '</a>'
+            . ($children === '' ? '' : '<ol>' . $children . '</ol>') . '</li>';
     }
-    $nav = '<nav class="panel help-toc" aria-labelledby="' . h($titleId) . '">'
+    $nav = '<nav class="panel help-toc" aria-labelledby="' . h($titleId) . '" data-help-toc>'
         . '<h2 id="' . h($titleId) . '">' . h(__t('help.toc_label')) . '</h2>'
-        . '<ol>' . $items . '</ol></nav>';
+        . '<ol>' . $items . '</ol>'
+        . '<p class="help-toc-actions"><a href="' . h(help_url($panel)) . '">' . h(__t('help.toc_top')) . '</a>'
+        . ' <button type="button" class="button button-ghost" data-help-print hidden>' . h(__t('help.toc_print')) . '</button></p>'
+        . '</nav>';
 
     $opening = '~<div\b[^>]*\bid="panel-' . preg_quote($panel, '~') . '"[^>]*>~';
     if (preg_match($opening, $html, $match, PREG_OFFSET_CAPTURE) !== 1) {
         return $html;
     }
     $at = $match[0][1] + strlen($match[0][0]);
+    $closing = strrpos($html, '</div>');
+    if ($closing === false || $closing < $at) {
+        return $html;
+    }
 
-    return substr($html, 0, $at) . "\n        " . $nav . substr($html, $at);
+    return substr($html, 0, $at)
+        . "\n        " . '<div class="help-panel-layout">' . $nav . '<div class="stack help-panel-body">'
+        . substr($html, $at, $closing - $at)
+        . '</div></div>' . "\n    "
+        . substr($html, $closing);
 }
 
 /**

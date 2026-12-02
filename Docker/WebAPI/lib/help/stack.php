@@ -15,8 +15,10 @@ require_once __DIR__ . '/../copy_control.php';
             // never from a written table of counts: a new key renders without an edit here.
             $stackFaq = help_stack_faq(static fn (string $prefix): int => Lang::countNumbered($prefix));
             ?>
+            <?php // AU8: each question carries its jump mark, derived from its
+                  // catalog key; a jump or a search hit opens it (help.js). ?>
             <?php foreach ($stackFaq as $faqEntry): ?>
-                <details>
+                <details id="<?php echo h(help_heading_anchor($faqEntry['question'])); ?>" tabindex="-1">
                     <summary><?php echo h(__t($faqEntry['question'])); ?></summary>
                     <?php foreach ($faqEntry['before'] as $faqKey): ?>
                         <p><?php echo h(__t($faqKey)); ?></p>
@@ -66,14 +68,14 @@ require_once __DIR__ . '/../copy_control.php';
             <p><?php echo portal_copy_value('sudo sh scripts/install-backup-schedule.sh --schedule "0 6 * * *"', __t('common.command'), true); ?></p>
             <p><?php echo h(__t('help_stack.ops_jobs_p3')); ?></p>
 
-            <h3><?php echo h(__t('help_stack.ops_restore_heading')); ?></h3>
+            <?php echo help_subheading('help_stack.ops_restore_heading'); ?>
             <p><?php echo h(__t('help_stack.ops_restore_p1')); ?></p>
             <p><?php echo h(__t('help_stack.ops_restore_p2')); ?></p>
             <p><?php echo h(__t('help_stack.ops_restore_p3')); ?></p>
             <p><?php echo h(__t('help_stack.ops_restore_p4')); ?></p>
             <p><?php echo h(__t('help_stack.ops_restore_p4_b')); ?></p>
 
-            <h3><?php echo h(__t('help_stack.ops_backup_heading')); ?></h3>
+            <?php echo help_subheading('help_stack.ops_backup_heading'); ?>
             <ul>
                 <li><?php echo h(__t('help_stack.ops_backup_failed')); ?></li>
                 <li><?php echo h(__t('help_stack.ops_backup_stale')); ?></li>
@@ -96,7 +98,8 @@ require_once __DIR__ . '/../copy_control.php';
                 <?php endfor; ?>
             </ol>
             <p><?php echo h(__t('help_stack.app_key_p3')); ?></p>
-            <p><?php echo h(__t('help_stack.app_key_p3_b')); ?></p>
+            <?php // AU8: a backup from the rotation window is no way back. ?>
+            <?php echo help_warning('help_stack.app_key_p3_b'); ?>
             <p><?php echo h(__t('help_stack.app_key_p4')); ?></p>
         </section>
 

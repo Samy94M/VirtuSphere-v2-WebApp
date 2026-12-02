@@ -17,11 +17,11 @@ require_once __DIR__ . '/../backup_evidence.php';
 
         <section class="panel" id="help-settings-deploy">
             <h2><?php echo h(__t('settings.tab_deploy')); ?></h2>
-            <h3><?php echo h(__t('help_settings.settings_api_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_api_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_api_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_api_p2')); ?></p>
             <p><?php echo h(__t('help_settings.settings_api_p3')); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_runtime_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_runtime_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_runtime_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_deploy_test_stale')); ?></p>
         </section>
@@ -35,7 +35,7 @@ require_once __DIR__ . '/../backup_evidence.php';
             <p><?php echo h(__t('help_settings.settings_allowlist_p2')); ?></p>
             <p><?php echo h(__t('help_settings.settings_allowlist_p3')); ?></p>
             <p><?php echo h(__t('help_settings.settings_allowlist_p3_b')); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_reporting_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_reporting_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_reporting_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_reporting_p2')); ?></p>
             <p><?php echo h(__t('help_settings.settings_reporting_p3')); ?></p>
@@ -56,7 +56,7 @@ require_once __DIR__ . '/../backup_evidence.php';
             ])); ?></p>
             <p><?php echo h(__t('help_settings.settings_retire_p2')); ?></p>
             <p><?php echo h(__t('help_settings.settings_retire_p3', ['min_active' => VIRTUSPHERE_PACKAGE_RETIRE_MIN_ACTIVE])); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_esxi_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_esxi_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_esxi_p1', [
                 'max' => VIRTUSPHERE_ESXI_INVENTORY_INTERVAL_HOURS_MAX,
                 'evidence_hours' => intdiv(VIRTUSPHERE_ESXI_DATACENTER_DERIVATION_MAX_AGE_SECONDS, 3600),
@@ -72,7 +72,7 @@ require_once __DIR__ . '/../backup_evidence.php';
 
         <section class="panel" id="help-settings-https">
             <h2><?php echo h(__t('settings.tab_https')); ?></h2>
-            <h3><?php echo h(__t('help_settings.settings_https_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_https_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_https_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_https_p2', ['days' => VIRTUSPHERE_HTTPS_CERT_EXPIRY_WARN_DAYS])); ?></p>
             <p><?php echo h(__t('help_settings.settings_https_p3', [
@@ -85,12 +85,12 @@ require_once __DIR__ . '/../backup_evidence.php';
 
         <section class="panel" id="help-settings-system">
             <h2><?php echo h(__t('settings.tab_system')); ?></h2>
-            <h3><?php echo h(__t('help_settings.settings_time_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_time_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_time_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_time_p2')); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_mecm_terms_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_mecm_terms_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_mecm_terms_p1')); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_session_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_session_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_session_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_session_p2', ['warn' => intdiv(VIRTUSPHERE_SESSION_WARN_SECONDS, 60)])); ?></p>
             <p><?php echo h(__t('help_settings.settings_session_p3', [
@@ -98,16 +98,16 @@ require_once __DIR__ . '/../backup_evidence.php';
                 'max' => VIRTUSPHERE_SESSION_LIFETIME_MINUTES_MAX,
                 'default' => VIRTUSPHERE_SESSION_LIFETIME_MINUTES_DEFAULT,
             ])); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_password_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_password_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_password_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_password_p2', [
                 'min' => VIRTUSPHERE_PASSWORD_MIN_LENGTH_MIN,
                 'max' => VIRTUSPHERE_PASSWORD_MIN_LENGTH_MAX,
                 'default' => VIRTUSPHERE_PASSWORD_MIN_LENGTH_DEFAULT,
             ])); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_retention_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_retention_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_retention_p1')); ?></p>
-            <h3><?php echo h(__t('help_settings.settings_backup_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_backup_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_backup_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_p2')); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_p3')); ?></p>
@@ -130,7 +130,7 @@ require_once __DIR__ . '/../backup_evidence.php';
 
         <section class="panel" id="help-settings-version">
             <h2><?php echo h(__t('settings.tab_version')); ?></h2>
-            <h3><?php echo h(__t('help_settings.settings_version_heading')); ?></h3>
+            <?php echo help_subheading('help_settings.settings_version_heading'); ?>
             <p><?php echo h(__t('help_settings.settings_version_p1')); ?></p>
             <p><?php echo h(__t('help_settings.settings_version_p2')); ?></p>
             <p><?php echo h(__t('help_settings.settings_version_p3')); ?></p>

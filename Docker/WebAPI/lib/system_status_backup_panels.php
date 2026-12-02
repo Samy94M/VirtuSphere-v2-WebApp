@@ -371,7 +371,7 @@ function system_status_render_host_backup(array $data, array $user): void
     ?>
     <section class="panel status-section" id="<?php echo h(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_HOST_BACKUP); ?>">
         <h2><?php echo h(__t('system_status_backup.heading')); ?></h2>
-        <p class="muted"><?php echo h(__t('system_status_backup.hint')); ?></p>
+        <p class="muted"><?php echo h(__t('system_status_backup.hint')); ?> <a href="<?php echo h(help_url('system-status', 'help-status-host')); ?>"><?php echo h(__t('help.link_status_host')); ?></a></p>
         <?php echo system_status_verdict(system_status_host_overview_tone($data)); ?>
         <div class="status-list"><?php echo $rows; ?></div>
     </section>

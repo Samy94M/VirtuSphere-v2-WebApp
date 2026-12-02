@@ -11,7 +11,7 @@ declare(strict_types=1);
                 <li><?php echo h(__t('help_credentials.credentials_esxi')); ?></li>
                 <li><?php echo h(__t('help_credentials.credentials_mecm')); ?></li>
             </ul>
-            <h3><?php echo h(__t('help_credentials.credentials_ports_heading')); ?></h3>
+            <?php echo help_subheading('help_credentials.credentials_ports_heading'); ?>
             <p><?php echo h(__t('help_credentials.credentials_ports_esxi')); ?></p>
             <p><?php echo h(__t('help_credentials.credentials_ports_ansible')); ?></p>
             <p><?php echo h(__t('help_credentials.credentials_usage')); ?></p>
@@ -35,11 +35,11 @@ declare(strict_types=1);
         </section>
         <section class="panel" id="help-credentials-trust">
             <h2><?php echo h(__t('help_credentials.credentials_trust_heading')); ?></h2>
-            <h3><?php echo h(__t('help_credentials.credentials_trust_why_heading')); ?></h3>
+            <?php echo help_subheading('help_credentials.credentials_trust_why_heading'); ?>
             <p><?php echo h(__t('help_credentials.credentials_trust_why')); ?></p>
-            <h3><?php echo h(__t('help_credentials.credentials_trust_what_heading')); ?></h3>
+            <?php echo help_subheading('help_credentials.credentials_trust_what_heading'); ?>
             <p><?php echo h(__t('help_credentials.credentials_trust_what')); ?></p>
-            <h3><?php echo h(__t('help_credentials.credentials_trust_how_heading')); ?></h3>
+            <?php echo help_subheading('help_credentials.credentials_trust_how_heading'); ?>
             <p><?php echo h(__t('help_credentials.credentials_trust_how')); ?></p>
             <ol>
                 <?php for ($trustStep = 1, $trustSteps = Lang::countNumbered('help_credentials.credentials_trust_step'); $trustStep <= $trustSteps; $trustStep++): ?>
@@ -56,7 +56,7 @@ declare(strict_types=1);
             <p><?php echo h(__t('ansible_test.help')); ?></p>
             <p><?php echo h(__t('help_credentials.credentials_tests_p2')); ?></p>
             <p><?php echo h(__t('help_credentials.credentials_tests_p3')); ?></p>
-            <h3><?php echo h(__t('help_credentials.credentials_cadence_heading')); ?></h3>
+            <?php echo help_subheading('help_credentials.credentials_cadence_heading'); ?>
             <p><?php echo h(__t('help_credentials.credentials_cadence_p1')); ?></p>
             <ul>
                 <li><?php echo h(__t('help_credentials.credentials_cadence_off')); ?></li>

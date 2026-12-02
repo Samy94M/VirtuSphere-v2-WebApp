@@ -62,7 +62,10 @@ final class OnboardingDocumentationContractTest extends TestCase
             $shell = require $this->root . '/Docker/WebAPI/lang/' . $locale . '/help.php';
             foreach (array_keys($shell) as $key) {
                 // toc_: the label of the generated table of contents, page shell like the tab names (PR-R6).
-                self::assertMatchesRegularExpression('/^(title|tabs_label|tab_|toc_)/', $key, 'help.php is only the help-page shell catalog: ' . $key);
+                // AU8: search_ (the search box), code_ (the copy label of a path in the
+                // text) and link_ (the label of a portal page's jump link to its section)
+                // are page shell too: no help text lives under these prefixes.
+                self::assertMatchesRegularExpression('/^(title|tabs_label|tab_|toc_|search_|code_|link_)/', $key, 'help.php is only the help-page shell catalog: ' . $key);
             }
         }
 

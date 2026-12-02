@@ -19,7 +19,7 @@ require_once __DIR__ . '/../vm_status_live.php';
             <p><?php echo h(__t('help_missions.mission_p2')); ?></p>
             <p><?php echo h(__t('help_missions.mission_p3')); ?></p>
             <p><?php echo h(__t('help_missions.mission_p4')); ?></p>
-            <h3><?php echo h(__t('help_missions.edit_conflict_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.edit_conflict_heading'); ?>
             <p><?php echo h(__t('help_missions.edit_conflict_p1')); ?></p>
             <p><?php echo h(__t('help_missions.edit_conflict_p1_b')); ?></p>
         </section>
@@ -119,7 +119,7 @@ require_once __DIR__ . '/../vm_status_live.php';
                 <?php endfor; ?>
             </ol>
             <p><?php echo h(__t('help_missions.rollout_p3_b')); ?></p>
-            <p><?php echo h(__t('help_missions.rollout_p4')); ?></p>
+            <?php echo help_warning('help_missions.rollout_p4'); ?>
             <p><?php echo h(__t('help_missions.rollout_p4_b')); ?></p>
         </section>
 
@@ -198,9 +198,9 @@ require_once __DIR__ . '/../vm_status_live.php';
                 <?php } ?>
                 <li><?php echo h(__t('help_missions.status_template')); ?></li>
             </ul>
-            <h3><?php echo h(__t('help_missions.status_technical_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.status_technical_heading'); ?>
             <p><?php echo h(__t('help_missions.status_technical_p1')); ?></p>
-            <h3><?php echo h(__t('help_missions.status_findings_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.status_findings_heading'); ?>
             <p><?php echo h(__t('help_missions.status_findings_p1')); ?></p>
             <?php // The finding keys follow the closed kind table; each sentence takes only the
                   // placeholders its own text uses. The two overdue limits and the cause's as-of age come from their constants. ?>
@@ -215,10 +215,10 @@ require_once __DIR__ . '/../vm_status_live.php';
                     ])); ?></li>
                 <?php } ?>
             </ul>
-            <h3><?php echo h(__t('help_missions.status_history_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.status_history_heading'); ?>
             <p><?php echo h(__t('help_missions.status_history_p1', ['limit' => VIRTUSPHERE_VM_TIMELINE_LIMIT])); ?></p>
             <p><?php echo h(__t('help_missions.status_history_p2')); ?></p>
-            <h3><?php echo h(__t('help_missions.status_axes_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.status_axes_heading'); ?>
             <p><?php echo h(__t('help_missions.status_axes_p1')); ?></p>
             <ul>
                 <li><?php echo h(__t('help_missions.status_axes_mecm_not_ready')); ?></li>
@@ -227,7 +227,7 @@ require_once __DIR__ . '/../vm_status_live.php';
                 <li><?php echo h(__t('help_missions.status_axes_mecm_deploy_failed')); ?></li>
                 <li><?php echo h(__t('help_missions.status_axes_lifecycle')); ?></li>
             </ul>
-            <h3><?php echo h(__t('help_missions.status_stuck_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.status_stuck_heading'); ?>
             <ul>
                 <li><?php echo h(__t('help_missions.status_stuck_1')); ?> <a href="<?php echo h('deploy.php'); ?>"><?php echo h(__t('help_missions.link_deploy')); ?></a></li>
                 <li>
@@ -238,7 +238,7 @@ require_once __DIR__ . '/../vm_status_live.php';
                 <li><?php echo h(__t('help_missions.status_stuck_4')); ?></li>
             </ul>
             <?php // VB2: the interval is the constant the four pages poll with. ?>
-            <h3><?php echo h(__t('help_missions.status_live_heading')); ?></h3>
+            <?php echo help_subheading('help_missions.status_live_heading'); ?>
             <p><?php echo h(__t('help_missions.status_live_p1', ['seconds' => VIRTUSPHERE_VM_STATUS_LIVE_INTERVAL_SECONDS])); ?></p>
             <p><?php echo h(__t('help_missions.status_live_p1_b')); ?></p>
         </section>
@@ -262,6 +262,7 @@ require_once __DIR__ . '/../vm_status_live.php';
             <p><?php echo h(__t('help_missions.vm_delete_step1')); ?></p>
             <p><?php echo h(__t('help_missions.vm_delete_step2')); ?></p>
             <p><?php echo h(__t('help_missions.vm_delete_step3')); ?></p>
-            <p><?php echo h(__t('help_missions.vm_delete_p2')); ?></p>
+            <?php // AU8: what a forgotten step costs, as a warning box. ?>
+            <?php echo help_warning('help_missions.vm_delete_p2'); ?>
         </section>
     </div>

@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once dirname(__DIR__, 2) . '/lib/help_page.php';
+
+/**
+ * AU8: every jump target the portal points to exists, and every subheading and
+ * FAQ question of the help has a jump mark.
+ *
+ * Nothing here is a written list of links or marks. The call sites are found by
+ * reading every PHP file of the portal and lib/ with the tokenizer; the marks
+ * are derived from the catalog keys the partials render (help_heading_anchor()).
+ * A link to a section that a partial no longer renders, a new subheading
+ * without a mark, or two headings that derive the same mark fail here.
+ */
+final class HelpJumpTargetContractTest extends TestCase
+{
+    private function root(): string
+    {
+        return str_replace('\\', '/', dirname(__DIR__, 2));
+    }
+
+    /** @return list<string> every PHP file of the portal, lib/ and its subdirectories */
+    private function portalSources(): array
+    {
+        $files = [];
+        foreach (['portal', 'lib'] as $dir) {
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->root() . '/' . $dir, FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file instanceof SplFileInfo && $file->getExtension() === 'php') {
+                    $files[] = str_replace('\\', '/', $file->getPathname());
+                }
+            }
+        }
+        sort($files);
+
+        return $files;
+    }
+
+    /** @return array<string, string> panel => partial source */
+    private function partials(): array
+    {
+        $sources = [];
+        foreach (VIRTUSPHERE_HELP_PANELS as $panel => $definition) {
+            $sources[$panel] = (string) file_get_contents($this->root() . '/lib/help/' . $definition['partial']);
+        }
+
+        return $sources;
+    }
+
+    /**
+     * Every help_url() call: its literal arguments, or null where an argument is
+     * not a string literal, with the names of the parameters of the function
+     * the call sits in.
+     *
+     * @return list<array{file: string, line: int, args: list<string|null>, raw: list<string>, params: list<string>}>
+     */
+    private function helpUrlCalls(): array
+    {
+        $calls = [];
+        foreach ($this->portalSources() as $path) {
+            $tokens = token_get_all((string) file_get_contents($path));
+            $params = [];
+            $count = count($tokens);
+            for ($i = 0; $i < $count; $i++) {
+                $token = $tokens[$i];
+                if (is_array($token) && $token[0] === T_FUNCTION) {
+                    // Parameters of the function that follows, until its body opens.
+                    $params = [];
+                    for ($j = $i + 1; $j < $count && $tokens[$j] !== '{' && $tokens[$j] !== ';'; $j++) {
+                        if (is_array($tokens[$j]) && $tokens[$j][0] === T_VARIABLE) {
+                            $params[] = $tokens[$j][1];
+                        }
+                    }
+                    continue;
+                }
+                if (!is_array($token) || $token[0] !== T_STRING || $token[1] !== 'help_url') {
+                    continue;
+                }
+                $previous = $i - 1;
+                while ($previous >= 0 && is_array($tokens[$previous]) && $tokens[$previous][0] === T_WHITESPACE) {
+                    $previous--;
+                }
+                if ($previous >= 0 && is_array($tokens[$previous]) && $tokens[$previous][0] === T_FUNCTION) {
+                    continue; // the declaration itself
+                }
+                $next = $i + 1;
+                while ($next < $count && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
+                    $next++;
+                }
+                if (($tokens[$next] ?? null) !== '(') {
+                    continue; // a mention, not a call
+                }
+                $args = [];
+                $raw = [];
+                $current = '';
+                $literal = null;
+                $parts = 0;
+                $depth = 0;
+                for ($k = $next + 1; $k < $count; $k++) {
+                    $piece = $tokens[$k];
+                    $text = is_array($piece) ? $piece[1] : $piece;
+                    if ($piece === '(' || $piece === '[') {
+                        $depth++;
+                    } elseif (($piece === ')' || $piece === ']') && $depth > 0) {
+                        $depth--;
+                    } elseif ($depth === 0 && ($piece === ',' || $piece === ')')) {
+                        if (trim($current) !== '') {
+                            $args[] = $parts === 1 ? $literal : null;
+                            $raw[] = trim($current);
+                        }
+                        if ($piece === ')') {
+                            break;
+                        }
+                        $current = '';
+                        $literal = null;
+                        $parts = 0;
+                        continue;
+                    }
+                    if (is_array($piece) && $piece[0] === T_WHITESPACE) {
+                        $current .= $text;
+                        continue;
+                    }
+                    $parts++;
+                    if (is_array($piece) && $piece[0] === T_CONSTANT_ENCAPSED_STRING) {
+                        $literal = stripslashes(substr($piece[1], 1, -1));
+                    }
+                    $current .= $text;
+                }
+                $calls[] = ['file' => substr($path, strlen($this->root()) + 1), 'line' => $token[2], 'args' => $args, 'raw' => $raw, 'params' => $params];
+            }
+        }
+
+        return $calls;
+    }
+
+    /** @return array<string, list<string>> panel => every id a partial renders, written or derived */
+    private function renderedIds(): array
+    {
+        $ids = [];
+        foreach ($this->partials() as $panel => $source) {
+            preg_match_all('~\bid="(help-[a-z0-9-]+)"~', $source, $written);
+            $ids[$panel] = array_merge($written[1], array_column($this->derivedMarks($source), 'mark'));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Every help_subheading() call of one partial source with its derived mark,
+     * one entry per call: a key rendered twice appears twice.
+     *
+     * @return list<array{key: string, mark: string}>
+     */
+    private function derivedMarks(string $source): array
+    {
+        preg_match_all("~help_subheading\\(\\s*'([a-z0-9_.]+)'~", $source, $matches);
+        $marks = [];
+        foreach ($matches[1] as $key) {
+            $marks[] = ['key' => $key, 'mark' => help_heading_anchor($key)];
+        }
+
+        return $marks;
+    }
+
+    public function testEveryPortalJumpTargetIsRenderedByItsPanel(): void
+    {
+        $rendered = $this->renderedIds();
+        $literalCalls = 0;
+        foreach ($this->helpUrlCalls() as $call) {
+            $where = $call['file'] . ':' . $call['line'];
+            self::assertNotSame([], $call['args'], $where . ': help_url() needs a panel');
+            if (in_array(null, $call['args'], true)) {
+                // A computed argument is only allowed where it is handed through
+                // from the caller (layout_header(), the table of contents); the
+                // literal values then sit at the callers, which
+                // HelpAnchorContractTest and help_panel_sections() check.
+                foreach ($call['args'] as $index => $value) {
+                    if ($value === null) {
+                        self::assertMatchesRegularExpression('~\A\$[a-zA-Z_]+(\[\'[a-z]+\'\])?\z~', $call['raw'][$index], $where . ': a computed help_url() argument must be a variable');
+                        $variable = (string) preg_replace('~\[.*\z~', '', $call['raw'][$index]);
+                        self::assertTrue(
+                            in_array($variable, $call['params'], true) || $call['file'] === 'lib/help_page.php',
+                            $where . ': ' . $call['raw'][$index] . ' must be a parameter of the enclosing function'
+                        );
+                    }
+                }
+                continue;
+            }
+            $literalCalls++;
+            $panel = (string) $call['args'][0];
+            self::assertArrayHasKey($panel, VIRTUSPHERE_HELP_PANELS, $where . ': unknown help panel ' . $panel);
+            if (count($call['args']) < 2) {
+                continue;
+            }
+            $section = (string) $call['args'][1];
+            self::assertSame($panel, VIRTUSPHERE_HELP_SECTIONS[$section] ?? null, $where . ': ' . $section . ' is not a registered section of ' . $panel);
+            self::assertContains($section, $rendered[$panel], $where . ': ' . $section . ' is not rendered by the ' . $panel . ' partial');
+        }
+        self::assertGreaterThan(30, $literalCalls, 'too few help_url() calls found; the scan no longer matches the sources');
+    }
+
+    public function testEveryLayoutHeaderSectionIsRenderedByItsPanel(): void
+    {
+        $rendered = $this->renderedIds();
+        $found = 0;
+        foreach (glob($this->root() . '/portal/*.php') ?: [] as $page) {
+            preg_match_all("/layout_header\\([^;]+?,\\s*'([a-z-]+)'\\s*,\\s*'(help-[a-z0-9-]+)'\\s*\\);/", (string) file_get_contents($page), $matches, PREG_SET_ORDER);
+            foreach ($matches as $match) {
+                $found++;
+                self::assertContains($match[2], $rendered[$match[1]] ?? [], basename($page) . ': ' . $match[2] . ' is not rendered by the ' . $match[1] . ' partial');
+            }
+        }
+        self::assertGreaterThan(3, $found, 'too few topbar help sections found');
+    }
+
+    public function testEverySubheadingOfAPartialCarriesAMark(): void
+    {
+        foreach ($this->partials() as $panel => $source) {
+            preg_match_all('~<h[34]\b(?![^>]*\bid=)[^>]*>~', $source, $bare);
+            self::assertSame([], $bare[0], $panel . ': every subheading needs a jump mark (help_subheading() or a registered id)');
+        }
+    }
+
+    public function testEveryFaqQuestionCarriesAMark(): void
+    {
+        $stack = $this->partials()['stack'];
+        self::assertSame(1, preg_match_all('~<details\b~', $stack), 'the stack FAQ renders its questions in one loop');
+        self::assertStringContainsString("<details id=\"<?php echo h(help_heading_anchor(\$faqEntry['question'])); ?>\"", $stack);
+    }
+
+    public function testDerivedMarksAreUniqueAndApartFromRegisteredSections(): void
+    {
+        $all = [];
+        foreach ($this->partials() as $panel => $source) {
+            foreach ($this->derivedMarks($source) as ['key' => $key, 'mark' => $mark]) {
+                self::assertMatchesRegularExpression('~\Ahelp-[a-z0-9-]+\z~', $mark, $key);
+                self::assertArrayNotHasKey($mark, VIRTUSPHERE_HELP_SECTIONS, $panel . ': ' . $key . ' derives the registered section ' . $mark);
+                self::assertArrayNotHasKey($mark, $all, $panel . ': ' . $key . ' derives the same mark as ' . ($all[$mark] ?? ''));
+                $all[$mark] = $key;
+            }
+        }
+        // The FAQ questions, derived from the same catalog keys the loop renders.
+        $count = Lang::countNumbered('help_stack.stack_q', 'de');
+        self::assertGreaterThan(5, $count, 'no FAQ questions found');
+        for ($n = 1; $n <= $count; $n++) {
+            $mark = help_heading_anchor('help_stack.stack_q' . $n);
+            self::assertArrayNotHasKey($mark, VIRTUSPHERE_HELP_SECTIONS);
+            self::assertArrayNotHasKey($mark, $all, 'FAQ question ' . $n);
+            $all[$mark] = 'help_stack.stack_q' . $n;
+        }
+        self::assertGreaterThan(40, count($all), 'too few derived marks; help_subheading() is no longer found in the partials');
+    }
+
+    public function testTheMarkComesFromTheKey(): void
+    {
+        self::assertSame('help-system-status--roles', help_heading_anchor('help_system_status.system_status_roles_heading'));
+        self::assertSame('help-stack--q4', help_heading_anchor('help_stack.stack_q4'));
+        self::assertSame('help-deploy--credentials', help_heading_anchor('help_deploy.credentials_heading'));
+        self::assertSame('help-system-status--ansible-legend', help_heading_anchor('system_status.ansible_legend_heading'));
+        // The section around this subheading is registered as help-settings-https.
+        self::assertSame('help-settings--https', help_heading_anchor('help_settings.settings_https_heading'));
+        foreach (array_keys(VIRTUSPHERE_HELP_SECTIONS) as $section) {
+            self::assertStringNotContainsString('--', $section, 'a registered section never uses the separator of derived marks');
+        }
+        $this->expectException(InvalidArgumentException::class);
+        help_heading_anchor('not a key');
+    }
+}

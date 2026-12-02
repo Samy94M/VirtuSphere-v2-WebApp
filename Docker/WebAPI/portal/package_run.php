@@ -38,7 +38,7 @@ if ($fromList && $dateFilter['errors'] === []) {
     $returnUrl = 'package_reports.php' . ($listQuery === '' ? '' : '?' . $listQuery);
 }
 
-layout_header(__t('package_report.detail_heading'), $user, 'missions', 'packages');
+layout_header(__t('package_report.detail_heading'), $user, 'missions', 'packages', 'help-package-reports');
 if ($run === null) {
     ?>
     <section class="panel">

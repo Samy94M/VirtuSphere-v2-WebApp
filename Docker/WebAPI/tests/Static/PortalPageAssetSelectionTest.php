@@ -23,6 +23,8 @@ final class PortalPageAssetSelectionTest extends TestCase
         $expected['vm_overview.php'][] = 'assets/vm_status_live.js';
         $expected['dashboard.php'][] = 'assets/vm_status_live.js';
         $expected['deploy_log.php'][] = 'assets/deploy_log.js';
+        // AU8: search, contents and print of the help page.
+        $expected['help.php'][] = 'assets/help.js';
         $expected['deploy.php'] = [
             'assets/core.js',
             'assets/deploy_form.js',
@@ -53,6 +55,10 @@ final class PortalPageAssetSelectionTest extends TestCase
                 $expected[] = 'assets/css/tables.css';
             }
             array_push($expected, ...$commonAfter);
+            // AU8: the help page's own sheet, before status.css (never on the same page).
+            if ($page === 'help.php') {
+                $expected[] = 'assets/css/help.css';
+            }
             if (in_array($page, ['deploy_log.php', 'package_run.php', 'system_status.php'], true)) {
                 $expected[] = 'assets/css/status.css';
             }

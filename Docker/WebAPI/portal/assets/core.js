@@ -308,6 +308,13 @@
             return;
         }
 
+        // AU8: where the page opts in (help.php), an inactive panel is
+        // hidden="until-found" instead of hidden. The browser's own find
+        // (Ctrl+F) and a text fragment then search it too and fire
+        // `beforematch` before revealing a hit, which selects that panel's
+        // tab. An engine without it keeps plain `hidden`, as before.
+        var findable = root.hasAttribute('data-tabs-findable') && 'onbeforematch' in document.body;
+
         function activate(tab, focus, updateHash) {
             var target = tab.getAttribute('data-tab-target');
             tabs.forEach(function (other) {
@@ -316,7 +323,13 @@
                 other.tabIndex = selected ? 0 : -1;
             });
             panels.forEach(function (panel) {
-                panel.hidden = panel.id !== target;
+                if (panel.id === target) {
+                    panel.hidden = false;
+                } else if (findable) {
+                    panel.setAttribute('hidden', 'until-found');
+                } else {
+                    panel.hidden = true;
+                }
             });
             if (focus) {
                 tab.focus();
@@ -359,6 +372,24 @@
                 activate(tab, false, true);
             }
         });
+
+        if (findable) {
+            panels.forEach(function (panel) {
+                panel.addEventListener('beforematch', function () {
+                    // A fragment jump into this panel reveals it the same way;
+                    // its fragment already names the target and must stay, or
+                    // the jump would land on the panel top instead.
+                    var hashId = currentHashId();
+                    var hashTarget = hashId ? document.getElementById(hashId) : null;
+                    var keepHash = hashTarget !== null && panel.contains(hashTarget);
+                    tabs.forEach(function (tab) {
+                        if (tab.getAttribute('data-tab-target') === panel.id) {
+                            activate(tab, false, !keepHash);
+                        }
+                    });
+                });
+            });
+        }
 
         list.addEventListener('keydown', function (event) {
             var index = tabs.indexOf(document.activeElement);

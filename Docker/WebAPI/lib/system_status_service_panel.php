@@ -13,6 +13,8 @@ require_once __DIR__ . '/deploy_urls.php';
 require_once __DIR__ . '/system_status_service_actions.php';
 require_once __DIR__ . '/system_status_shared_panels.php';
 require_once __DIR__ . '/system_status_service_verdict.php';
+// help_url() for the card's link to its help section (AU8).
+require_once __DIR__ . '/help_page.php';
 
 /** The localized name of one availability state. */
 function deploy_service_availability_label(string $state): string
@@ -276,7 +278,7 @@ function system_status_render_deploy_service(?array $snapshot, array $user): voi
         <div class="section-heading-actions">
             <div>
                 <h2><?php echo h(__t('system_status.service_heading')); ?></h2>
-                <p class="muted"><?php echo h(__t('system_status.service_hint')); ?></p>
+                <p class="muted"><?php echo h(__t('system_status.service_hint')); ?> <a href="<?php echo h(help_url('system-status', 'help-status-deploy')); ?>"><?php echo h(__t('help.link_status_deploy')); ?></a></p>
             </div>
         </div>
         <?php echo deploy_service_verdict($snapshot); ?>

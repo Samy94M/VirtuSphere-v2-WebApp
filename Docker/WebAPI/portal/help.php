@@ -23,6 +23,8 @@ require_once __DIR__ . '/../lib/password_policy.php';
 // lives next to the importer, not in constants.php.
 require_once __DIR__ . '/../lib/mission_transfer.php';
 require_once __DIR__ . '/../lib/help_page.php';
+// AU8: commands and paths as code, and the texts of the search.
+require_once __DIR__ . '/../lib/help_render.php';
 
 /** @var mysqli $connection Provided by bootstrap.php. */
 $user = portal_require_user($connection);
@@ -32,7 +34,21 @@ $canUsers = can('users.manage', $user);
 
 layout_header(__t('help.title'), $user, 'help');
 ?>
-<div class="stack" data-tabs>
+<?php // AU8: data-help-page scopes help.css and help.js; data-tabs-findable lets
+      // the browser's own find (Ctrl+F) search the hidden tabs and open the
+      // one it found (hidden="until-found", core.js). ?>
+<div class="stack help-page" data-tabs data-tabs-findable data-help-page>
+    <?php // The search reads the text of the panels below, which are exactly the
+          // ones this reader may open; without script the field stays hidden
+          // and every tab is shown in full. ?>
+    <div class="panel help-search" role="search" data-help-search hidden>
+        <label for="help-search-input"><?php echo h(__t('help.search_label')); ?></label>
+        <input type="search" id="help-search-input" autocomplete="off" spellcheck="false" placeholder="<?php echo h(__t('help.search_placeholder')); ?>" data-help-search-input>
+        <p class="muted help-search-status" role="status" data-help-search-status></p>
+        <div class="help-search-results" data-help-search-results hidden></div>
+    </div>
+    <script type="application/json" data-help-i18n nonce="<?php echo h(virtusphere_csp_nonce()); ?>"><?php echo json_encode(help_search_island(), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR); ?></script>
+
     <div class="tab-list" role="tablist" aria-label="<?php echo h(__t('help.tabs_label')); ?>" data-tab-list hidden>
         <?php foreach ($helpTabs as $tabKey => $tabLabel): ?>
             <button type="button" class="tab" id="tab-<?php echo h($tabKey); ?>" role="tab"
@@ -41,16 +57,19 @@ layout_header(__t('help.title'), $user, 'help');
         <?php endforeach; ?>
     </div>
 
+    <div class="help-panels">
     <?php
     // Each panel renders into a buffer first: its table of contents is read
-    // from the sections it actually rendered (help_panel_with_toc()).
+    // from the sections it actually rendered (help_panel_with_toc()), and its
+    // commands and paths become code with a copy control (help_render_inline_code()).
     foreach (VIRTUSPHERE_HELP_PANELS as $panel => $definition) {
         if (help_panel_visible($panel, $user)) {
             ob_start();
             require __DIR__ . '/../lib/help/' . $definition['partial'];
-            echo help_panel_with_toc((string) ob_get_clean(), $panel);
+            echo help_panel_with_toc(help_render_inline_code((string) ob_get_clean()), $panel);
         }
     }
     ?>
+    </div>
 </div>
 <?php layout_footer(); ?>

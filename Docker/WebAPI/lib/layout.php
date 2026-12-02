@@ -107,6 +107,10 @@ function layout_style_registry(): array
         // deploy_log shares the fact grid and technical-detail treatment with
         // System status. Keeping those selectors in their current sheet avoids
         // a cascade-changing rule move; both real consumers are explicit.
+        // AU8: search, sticky contents and print view of the help page; every
+        // rule is scoped to .help-page. Before status.css, which must stay the
+        // last domain sheet (StatusSpacingContractTest); the two never meet.
+        'assets/css/help.css' => ['help.php'],
         'assets/css/status.css' => ['deploy_log.php', 'package_run.php', 'system_status.php'],
         // Last on purpose: its rules are specificity-equal with the component
         // defaults they hand back to the user agent, and they win only on
@@ -173,6 +177,7 @@ function layout_script_registry(): array
         'assets/vm-disk-label.js' => ['vm_edit.php'],
         // The live VM status (VB2): the four pages that render its line.
         'assets/vm_status_live.js' => ['dashboard.php', 'vm_edit.php', 'vm_overview.php', 'vms.php'],
+        'assets/help.js' => ['help.php'],
     ];
 }
 

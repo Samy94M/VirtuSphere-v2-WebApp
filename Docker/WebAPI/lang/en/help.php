@@ -15,4 +15,25 @@ return [
     'tab_users' => 'Roles and users',
     'tab_settings' => 'Settings',
     'tab_stack' => 'Architecture',
+    // AU8: search, contents and printing of the help page.
+    'search_label' => 'Search help',
+    'search_placeholder' => 'cancel job',
+    'search_results_one' => ':count match',
+    'search_results_many' => ':count matches',
+    'search_none' => 'No matches for ":query".',
+    'search_more' => ':count more matches are not listed. Narrow the search with another word.',
+    // Search words, never shown: groups separated by semicolons, words by commas.
+    // A reader who types another tool's word finds the portal's word.
+    'search_synonyms' => 'task, job; VLAN, port group; protocol, log',
+    'toc_top' => 'Back to top',
+    'toc_print' => 'Print this tab',
+    'code_path' => 'Path',
+    // AU8: jump links from portal pages to their help section.
+    'link_vm_phase' => 'Help with phase, finding and badges',
+    'link_log_texts' => 'Help with reading the log texts',
+    'link_package_reports' => 'Help with reading package reports',
+    'link_status_host' => 'Help with host and backup',
+    'link_status_directory' => 'Help with the AD status',
+    'link_status_esxi' => 'Help with the ESXi inventory',
+    'link_status_deploy' => 'Help with the deploy service',
 ];

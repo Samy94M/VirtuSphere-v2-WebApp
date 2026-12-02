@@ -252,7 +252,7 @@ foreach ($rows as $vmRow) {
     }
 }
 
-layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission')) . ': ' . (string) $mission['mission_name'], $user, $isTemplate ? 'templates' : 'missions', 'missions');
+layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission')) . ': ' . (string) $mission['mission_name'], $user, $isTemplate ? 'templates' : 'missions', 'missions', 'help-vm-status');
 ?>
 <div class="stack">
     <?php // The mission navigation, current entry here (lib/mission_nav.php), above
@@ -284,6 +284,8 @@ layout_header(($isTemplate ? __t('vms.title_template') : __t('vms.title_mission'
     <?php } ?>
 
     <section class="panel">
+        <?php // AU8: what the phase, finding and badge columns mean is in the help. ?>
+        <p class="muted"><a href="<?php echo h(help_url('missions', 'help-vm-status')); ?>"><?php echo h(__t('help.link_vm_phase')); ?></a></p>
         <div class="table-wrap" tabindex="0">
             <?php // The one table with a pinned action column (tables.css): up to
                   // twelve columns (checkbox, location and network are optional),

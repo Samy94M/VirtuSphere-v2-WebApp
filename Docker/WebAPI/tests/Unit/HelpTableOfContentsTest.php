@@ -70,33 +70,35 @@ final class HelpTableOfContentsTest extends TestCase
     public function testTheTableListsExactlyTheH2SectionsInOrder(): void
     {
         // Two real sections of one panel, one anchored on the section, one on
-        // its heading, plus an anchored H3 that must stay out of the table.
+        // its heading, plus an anchored H3. AU8: the H3 is listed nested under
+        // its section (it was left out before), an H3 without a mark is not,
+        // and contents and sections share one layout box.
         $stack = array_keys(array_filter(VIRTUSPHERE_HELP_SECTIONS, static fn (string $owner): bool => $owner === 'stack'));
         self::assertContains('help-stack-faq', $stack);
         self::assertContains('help-app-key', $stack);
         self::assertContains('help-backup', $stack);
         $html = '<div class="stack" id="panel-stack" role="tabpanel" data-tab-panel>'
             . '<section class="panel faq" id="help-stack-faq"><h2>Fragen &amp; Antworten</h2>'
-            . '<h3 id="help-backup" tabindex="-1">Backup</h3></section>'
+            . '<h3 id="help-backup" tabindex="-1">Backup</h3><h3>Ohne Marke</h3></section>'
             . '<section class="panel"><h2 id="help-app-key" tabindex="-1">APP_KEY</h2><p>x</p></section>'
             . '</div>';
 
         $out = help_panel_with_toc($html, 'stack');
 
-        self::assertSame(1, substr_count($out, '<nav class="panel help-toc" aria-labelledby="toc-stack">'));
+        self::assertSame(1, substr_count($out, '<nav class="panel help-toc" aria-labelledby="toc-stack" data-help-toc>'));
         self::assertSame(1, substr_count($out, '<h2 id="toc-stack">'));
-        self::assertMatchesRegularExpression('~^<div[^>]*id="panel-stack"[^>]*>\s*<nav~', $out, 'the table opens the panel');
-        preg_match('~<ol>(.*?)</ol>~s', $out, $list);
-        preg_match_all('~<li><a href="([^"]+)">(.*?)</a></li>~', $list[1] ?? '', $items, PREG_SET_ORDER);
-        self::assertSame(
-            [
-                [h(help_url('stack', 'help-stack-faq')), 'Fragen &amp; Antworten'],
-                [h(help_url('stack', 'help-app-key')), 'APP_KEY'],
-            ],
-            array_map(static fn (array $item): array => [$item[1], $item[2]], $items),
-            'the table lists every H2 in order, keeps the escaped label and leaves the H3 out'
+        self::assertMatchesRegularExpression('~^<div[^>]*id="panel-stack"[^>]*>\s*<div class="help-panel-layout"><nav~', $out, 'the table opens the panel');
+        self::assertStringContainsString(
+            '<ol><li><a href="' . h(help_url('stack', 'help-stack-faq')) . '">Fragen &amp; Antworten</a>'
+            . '<ol><li><a href="help.php#help-backup">Backup</a></li></ol></li>'
+            . '<li><a href="' . h(help_url('stack', 'help-app-key')) . '">APP_KEY</a></li></ol>',
+            $out,
+            'the table lists every H2 in order with its marked H3 nested, keeps the escaped label and leaves an unmarked H3 out'
         );
-        self::assertStringEndsWith(substr($html, strpos($html, '<section')), $out, 'the panel content follows unchanged');
+        self::assertStringContainsString('<a href="' . h(help_url('stack')) . '">', $out, 'the contents end with the way back to the top of the tab');
+        $content = substr($html, (int) strpos($html, '<section'), (int) strrpos($html, '</div>') - (int) strpos($html, '<section'));
+        self::assertStringContainsString('<div class="stack help-panel-body">' . $content . '</div></div>', $out, 'the panel content follows unchanged inside the layout box');
+        self::assertStringEndsWith('</div>', $out, 'the panel stays closed');
     }
 
     public function testAPanelWithOneSectionGetsNoTable(): void

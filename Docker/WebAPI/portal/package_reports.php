@@ -45,7 +45,7 @@ $todayUrl = 'package_reports.php?' . package_report_filter_query($filter, [
     'from' => $today, 'to' => $today, 'before_at' => null, 'before_id' => null,
 ]);
 
-layout_header(__t('package_report.list_heading'), $user, 'packages', 'packages');
+layout_header(__t('package_report.list_heading'), $user, 'packages', 'packages', 'help-package-reports');
 ?>
 <div class="stack">
     <section class="panel">
@@ -119,7 +119,7 @@ layout_header(__t('package_report.list_heading'), $user, 'packages', 'packages')
         <?php if ($usable) { ?>
             <p><?php echo h(__t('package_report.counts', [
                 'runs' => $result['run_count'], 'devices' => $result['vm_count'],
-            ])); ?></p>
+            ])); ?> <a href="<?php echo h(help_url('packages', 'help-package-reports')); ?>"><?php echo h(__t('help.link_package_reports')); ?></a></p>
             <?php if ($result['rows'] === []) { ?>
                 <p class="muted"><?php echo h(__t('package_report.no_matches')); ?></p>
             <?php } else { ?>
