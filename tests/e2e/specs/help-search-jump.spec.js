@@ -106,6 +106,8 @@ test('the browser find reaches a hidden tab where the engine supports it', async
     hidden: document.querySelector('#panel-system-status').getAttribute('hidden'),
   }));
   testInfo.annotations.push({ type: 'until-found', description: JSON.stringify(support) });
+  // The measurement per engine goes to the run log as well.
+  console.log(`until-found ${testInfo.project.name} ${JSON.stringify(support)}`);
   if (!support.beforematch) {
     // The engine lacks it: the inactive tab stays plainly hidden, as before AU8.
     expect(support.hidden).toBe('');
@@ -127,14 +129,29 @@ test('the browser find reaches a hidden tab where the engine supports it', async
   await expect(page.locator('#panel-system-status')).toBeVisible();
   await expect(page.locator('#panel-overview')).toHaveAttribute('hidden', 'until-found');
 
+  // The engine's own path: a fragment jump to an element inside a hidden tab
+  // makes the browser reveal it and fire beforematch itself, as its find does.
+  // Chromium supports it fully and must; Firefox and WebKit are recorded
+  // (MDN BCD lists them as partial).
+  const engineFired = await page.evaluate(async () => {
+    const panel = document.querySelector('#panel-stack');
+    if (panel.getAttribute('hidden') !== 'until-found') {
+      return 'panel-not-until-found';
+    }
+    let fired = false;
+    panel.addEventListener('beforematch', () => { fired = true; }, { once: true });
+    window.location.hash = 'help-stack--q4';
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return fired;
+  });
+  console.log(`until-found ${testInfo.project.name} engine-beforematch=${engineFired}`);
+  testInfo.annotations.push({ type: 'until-found-engine', description: String(engineFired) });
   if (testInfo.project.name === 'chromium') {
-    // The real path in Chromium: a text fragment searches the hidden tab and
-    // fires beforematch itself. Chromium applies a text fragment only when a
-    // document loads, so the jump comes from another page.
-    await page.goto('dashboard.php');
-    await page.goto('help.php#:~:text=package_version_not_higher');
-    await expect(page.locator('#tab-system-status')).toHaveAttribute('aria-selected', 'true');
+    expect(engineFired).toBe(true);
   }
+  // Either way the jump lands: core.js selects the tab on the hash change.
+  await expect(page.locator('#tab-stack')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#help-stack--q4')).toHaveAttribute('open', '');
 });
 
 test('every subheading and FAQ question carries a jump mark, and a jump opens the answer', async ({ page }) => {
