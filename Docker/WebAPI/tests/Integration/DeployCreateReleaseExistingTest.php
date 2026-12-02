@@ -755,9 +755,13 @@ final class DeployCreateReleaseExistingTest extends TestCase
         $call = $handlerOnly
             ? 'deploy_handle_create_unit_release_existing($db, $user, (int) $_POST["job_id"], deploy_job_log_url((int) $_POST["job_id"]));'
             : 'deploy_handle_recovery_action($db, $user, "create_unit_release_existing");';
-        $code = 'require ' . var_export($root . '/lib/db.php', true) . ';'
-            . 'require ' . var_export($root . '/lib/layout.php', true) . ';'
-            . 'require ' . var_export($root . '/lib/deploy_recovery_actions.php', true) . ';'
+        // The PHPUnit bootstrap loads the locale; request.php is what the portal
+        // bootstrap supplies to every page before its POST handler runs.
+        $code = 'require_once ' . var_export($root . '/tests/bootstrap.php', true) . ';'
+            . 'require_once ' . var_export($root . '/lib/request.php', true) . ';'
+            . 'require_once ' . var_export($root . '/lib/db.php', true) . ';'
+            . 'require_once ' . var_export($root . '/lib/layout.php', true) . ';'
+            . 'require_once ' . var_export($root . '/lib/deploy_recovery_actions.php', true) . ';'
             . 'if (session_status() !== PHP_SESSION_ACTIVE) { $_SESSION = []; @session_start(); }'
             . '$_POST = json_decode($argv[1], true, 512, JSON_THROW_ON_ERROR);'
             . '$user = json_decode($argv[2], true, 512, JSON_THROW_ON_ERROR);'
