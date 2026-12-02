@@ -115,6 +115,9 @@ const VIRTUSPHERE_CREATE_ERROR_JOB_TIMEOUT = 'job_timeout';
 const VIRTUSPHERE_CREATE_ERROR_PROTOCOL_ERROR = 'protocol_error';
 const VIRTUSPHERE_CREATE_ERROR_OWNERSHIP_LOST = 'ownership_lost';
 const VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED = 'operator_released';
+// AU5: an operator recorded that the VM exists on the host. Never a success:
+// the next run checks the VM live and aligns it while it is powered off.
+const VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING = 'operator_released_existing';
 // DF-E1: the launch found the existing own VM no longer powered off. Never
 // stored as a failure: the worker concludes the unit as verified, unchanged.
 const VIRTUSPHERE_CREATE_ERROR_VM_NOT_POWERED_OFF = 'vm_not_powered_off';
@@ -132,6 +135,7 @@ const VIRTUSPHERE_CREATE_ERROR_CODES = [
     VIRTUSPHERE_CREATE_ERROR_PROTOCOL_ERROR,
     VIRTUSPHERE_CREATE_ERROR_OWNERSHIP_LOST,
     VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED,
+    VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING,
     VIRTUSPHERE_CREATE_ERROR_VM_NOT_POWERED_OFF,
 ];
 
@@ -141,9 +145,10 @@ const VIRTUSPHERE_CREATE_ERROR_CODES = [
 // outcome has to be established, by a resumed poll or by an operator, before
 // anything starts again. module_failed is the one code whose async job is
 // proven finished and whose failure came from the module itself, as when ESXi
-// answered 503 for a moment (prod job 1527). operator_released is NOT here: a
-// release happens after its job ended, and the operator's "run again" is the
-// path that re-creates such a unit, never an automatic one.
+// answered 503 for a moment (prod job 1527). operator_released and
+// operator_released_existing are NOT here: a release happens after its job
+// ended, and the operator's "run again" is the path that re-creates or aligns
+// such a unit, never an automatic one.
 const VIRTUSPHERE_CREATE_AUTO_RETRYABLE_ERROR_CODES = [
     VIRTUSPHERE_CREATE_ERROR_MODULE_FAILED,
 ];

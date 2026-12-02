@@ -316,10 +316,11 @@ final class AnsibleCreateProtocolTest extends TestCase
 
     /**
      * AN-10: the closed error codes are written once in the emitter and once in
-     * PHP. Both sets must be equal, with one explicit exception:
+     * PHP. Both sets must be equal, with two explicit exceptions:
      * host_identity_rejected is a worker-only code. The worker refuses a host
      * identity before any create unit has a marker, so the emitter never emits
-     * it and must not know it.
+     * it and must not know it. operator_released_existing (AU5) is portal-only
+     * for the same reason.
      */
     public function testTheClosedErrorCodesMatchThePythonEmitterExceptTheWorkerOnlyCode(): void
     {
@@ -334,7 +335,13 @@ final class AnsibleCreateProtocolTest extends TestCase
         self::assertNotSame([], $python, 'the ERROR_CODES tuple names no code');
         self::assertSame(array_values(array_unique($python)), $python, 'the emitter lists a code twice');
 
-        $workerOnly = [VIRTUSPHERE_CREATE_ERROR_HOST_IDENTITY_REJECTED];
+        // AU5: operator_released_existing is written only by the portal release
+        // of an unresolved unit, never by a marker, so the emitter must not
+        // know it either.
+        $workerOnly = [
+            VIRTUSPHERE_CREATE_ERROR_HOST_IDENTITY_REJECTED,
+            VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING,
+        ];
         self::assertSame(
             $workerOnly,
             array_values(array_diff(VIRTUSPHERE_CREATE_ERROR_CODES, $python)),

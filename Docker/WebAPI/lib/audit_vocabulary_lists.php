@@ -11,6 +11,7 @@ require_once __DIR__ . '/remote_execution_constants.php';
 require_once __DIR__ . '/mac_import_constants.php';
 require_once __DIR__ . '/ssh.php';
 require_once __DIR__ . '/deploy_create_release.php';
+require_once __DIR__ . '/deploy_create_release_existing.php';
 require_once __DIR__ . '/repo/deploy_supervisor_contract.php';
 require_once __DIR__ . '/repo/deploy_job_vm_states.php';
 require_once __DIR__ . '/permissions.php';
@@ -55,7 +56,8 @@ function audit_code_vocabularies(): array
         )),
         'claim_state' => VIRTUSPHERE_DEPLOY_CLAIM_STATES,
         'resolution_code' => VIRTUSPHERE_RECOVERY_RESOLUTION_CODES,
-        'create_blocker' => VIRTUSPHERE_CREATE_RELEASE_BLOCKERS,
+        // Both releases of an unresolved create unit (AU5) refuse with one list.
+        'create_blocker' => [...VIRTUSPHERE_CREATE_RELEASE_BLOCKERS, ...VIRTUSPHERE_CREATE_RELEASE_EXISTING_BLOCKERS],
         // NF2: the process shape a switch names; the German word keeps the token.
         'supervisor_contract' => VIRTUSPHERE_SUPERVISOR_CONTRACTS,
         'supervisor_blocker' => VIRTUSPHERE_SUPERVISOR_SWITCH_BLOCKERS,

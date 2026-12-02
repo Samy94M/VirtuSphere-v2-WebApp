@@ -264,6 +264,20 @@ final class FormRequiredFieldsTest extends TestCase
         sort($refused);
         self::assertSame(self::listed('create_release'), $refused);
 
+        // AU5: the release as existing refuses reason and Recent Tasks before it
+        // touches the database; the binding statement is refused exactly where
+        // the lock decides case `new`, by the same function.
+        $_POST = ['position' => '1', 'reason' => '', 'reference' => ''];
+        $refused = self::refused(static fn () => deploy_handle_create_unit_release_existing($db, $admin, 5, 'deploy_log.php?id=5'));
+        self::assertSame(self::listed('create_release_existing'), $refused);
+        $refused = array_keys(deploy_create_release_existing_missing(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW, '', false, false));
+        sort($refused);
+        self::assertSame(self::listed('create_release_existing_new'), $refused);
+        self::assertSame(
+            self::listed('create_release_existing'),
+            array_values(array_diff(self::listed('create_release_existing_new'), ['own_vm_checked']))
+        );
+
         $refused = self::refused(static fn () => repo_deploy_record_external_review($db, 5, null, 1, VIRTUSPHERE_RECOVERY_RESOLUTION_CODES[0], ''));
         try {
             repo_deploy_record_external_review($db, 5, null, 1, '', 'checked');

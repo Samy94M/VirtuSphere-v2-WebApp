@@ -8,14 +8,18 @@ use PHPUnit\Framework\TestCase;
 final class DeployRecoveryHelpContractTest extends TestCase
 {
     private const REQUIRED = [
+        // AU5: an existing VM now has its own release; the boundary is that the
+        // two releases follow the inventory and that nothing is deleted as repair.
         'de' => [
-            'vorhandene VM weder als nicht angelegt freigeben noch als allgemeine Reparatur löschen',
+            '„Als nicht angelegt freigeben“, wenn die VM auf dem Host fehlt, und „Als vorhanden freigeben“, wenn sie dort steht',
+            'Löschen Sie eine vorhandene VM nicht als allgemeine Reparatur',
             'erfolgreicher VM-Inventarabruf',
             'neuer als Auftrag und Einheit',
             'Recent Tasks',
         ],
         'en' => [
-            'neither release an existing VM as not created nor delete it as a general repair',
+            '"Release as not created" when the VM is missing on the host, and "Release as existing" when it is there',
+            'Do not delete an existing VM as a general repair',
             'successful VM inventory pull',
             'newer than both the job and the unit',
             'Recent Tasks',

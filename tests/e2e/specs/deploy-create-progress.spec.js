@@ -16,6 +16,7 @@
 const { test, expect } = require('../lib/test');
 const { ROLES } = require('../lib/auth');
 const { runPhp, phpJson } = require('../lib/php');
+const { submitAndWaitForNavigation } = require('../lib/navigation');
 
 test.use({ storageState: ROLES.admin.storageState });
 
@@ -36,6 +37,13 @@ $cleanupStmt->bind_param('s', $payloadPattern);
 $cleanupStmt->execute();
 $missionPattern = '${MARK}%';
 $cleanupStmt = $db->prepare('DELETE FROM deploy_missions WHERE mission_name LIKE ?');
+$cleanupStmt->bind_param('s', $missionPattern);
+$cleanupStmt->execute();
+// AU5: the ESXi access of the release scenarios; its inventory rows cascade.
+$cleanupStmt = $db->prepare('DELETE FROM deploy_esxi_inventory_state WHERE credential_id IN (SELECT id FROM deploy_credentials WHERE name LIKE ?)');
+$cleanupStmt->bind_param('s', $missionPattern);
+$cleanupStmt->execute();
+$cleanupStmt = $db->prepare('DELETE FROM deploy_credentials WHERE name LIKE ?');
 $cleanupStmt->bind_param('s', $missionPattern);
 $cleanupStmt->execute();
 echo 'CLEANED';
@@ -288,6 +296,156 @@ echo 'JSON' . json_encode(['job' => $job]) . 'JSON';
   const rows = page.locator('[data-deploy-log-body] [data-log-seq]');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('FAIL create');
+});
+
+/**
+ * AU5: one unresolved create unit whose VM IS in a fresh inventory pull of the
+ * job's own ESXi access. `bound`: the portal VM already carries the UUID the
+ * pull reports and the attempt aligned it. `new`: the portal VM carries none,
+ * the job's Prepare did not find the name, and the launch is recorded.
+ */
+function seedReleaseExisting(kase) {
+  const label = `${MARK}-rex-${kase}`;
+  return phpJson(`
+$db = db();
+$label = '${label}';
+$bound = '${kase}' === 'bound';
+$mission = repo_create_mission($db, [
+    'mission_name' => $label,
+    'hypervisor_datastorage' => 'QA-Datastore',
+    'hypervisor_datacenter' => 'QA-Datacenter',
+    'domain' => 'qa.invalid',
+], false, null);
+$type = 'esxi';
+$host = 'esxi-rex.qa.invalid';
+$user = 'svc';
+$secret = 'ciphertext';
+$port = 443;
+$stmt = $db->prepare('INSERT INTO deploy_credentials (type, name, host, port, username, secret_ciphertext) VALUES (?, ?, ?, ?, ?, ?)');
+$stmt->bind_param('sssiss', $type, $label, $host, $port, $user, $secret);
+$stmt->execute();
+$esxi = (int) $db->insert_id;
+$vmName = strtoupper($label);
+$stmt = $db->prepare('INSERT INTO deploy_vms (mission_id, vm_name, vm_hostname) VALUES (?, ?, ?)');
+$stmt->bind_param('iss', $mission, $vmName, $vmName);
+$stmt->execute();
+$vm = (int) $db->insert_id;
+$uuid = '5001e2e0-0000-4000-8000-' . substr(md5($label), 0, 12);
+if ($bound) {
+    $stmt = $db->prepare("UPDATE deploy_vms SET vm_instance_uuid = ?, vm_moid = 'vm-rex-old' WHERE id = ?");
+    $stmt->bind_param('si', $uuid, $vm);
+    $stmt->execute();
+}
+$payload = json_encode(['mode' => 'create', 'fixture' => '${MARK}', 'vm_ids' => [$vm]], JSON_THROW_ON_ERROR);
+$status = 'partial';
+$stmt = $db->prepare('INSERT INTO deploy_jobs (mission_id, status, payload_json, credential_esxi_id, updated_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP() - INTERVAL 10 MINUTE)');
+$stmt->bind_param('issi', $mission, $status, $payload, $esxi);
+$stmt->execute();
+$job = (int) $db->insert_id;
+$existed = $bound ? 1 : 0;
+$precheck = $bound ? $uuid : null;
+$precheckMoid = $bound ? 'vm-rex-old' : null;
+$stmt = $db->prepare(
+    'INSERT INTO deploy_create_vm_results (job_id, vm_id, vm_name, position, total, action, status, existed_before,'
+    . ' precheck_moid, precheck_instance_uuid, async_jid, async_deadline_at, error_code, error_detail, started_at, finished_at, updated_at)'
+    . " VALUES (?, ?, ?, 1, 1, 'create', 'uncertain', ?, ?, ?, '123456789012.9', UTC_TIMESTAMP(), 'job_timeout', 'fixture: unresolved',"
+    . ' UTC_TIMESTAMP() - INTERVAL 10 MINUTE, UTC_TIMESTAMP() - INTERVAL 10 MINUTE, UTC_TIMESTAMP() - INTERVAL 10 MINUTE)'
+);
+$stmt->bind_param('iisiss', $job, $vm, $vmName, $existed, $precheckMoid, $precheck);
+$stmt->execute();
+$now = gmdate('Y-m-d H:i:s');
+$freshness = json_encode(['vm' => $now], JSON_THROW_ON_ERROR);
+$stmt = $db->prepare('INSERT INTO deploy_esxi_inventory_state (credential_id, last_success_at, kind_freshness_json) VALUES (?, ?, ?)');
+$stmt->bind_param('iss', $esxi, $now, $freshness);
+$stmt->execute();
+$meta = json_encode(['moid' => 'vm-rex-live', 'instance_uuid' => $uuid], JSON_THROW_ON_ERROR);
+$kind = 'vm';
+$stmt = $db->prepare('INSERT INTO deploy_esxi_inventory (credential_id, kind, name, meta_json) VALUES (?, ?, ?, ?)');
+$stmt->bind_param('isss', $esxi, $kind, $vmName, $meta);
+$stmt->execute();
+echo 'JSON' . json_encode(['job' => $job, 'vm' => $vm, 'mission' => $mission, 'name' => $vmName, 'uuid' => $uuid]) . 'JSON';
+`, ['lib/repo/missions.php', 'lib/repo/deploy_jobs.php']);
+}
+
+function releaseState(seed) {
+  return phpJson(`
+$db = db();
+$unit = repo_deploy_create_results($db, ${Number(seed.job)})[0];
+$vm = repo_fetch_one($db, 'SELECT vm_instance_uuid, vm_moid FROM deploy_vms WHERE id = ?', 'i', [${Number(seed.vm)}]);
+$findings = array_column(deploy_create_retry_findings($db, ${Number(seed.mission)}, 'create', repo_deploy_create_results($db, ${Number(seed.job)})), 'code');
+$resolutions = (int) repo_scalar($db, 'SELECT COUNT(*) FROM deploy_recovery_resolutions WHERE job_id = ?', 'i', [${Number(seed.job)}]);
+$audit = (int) repo_scalar($db, "SELECT COUNT(*) FROM deploy_logs WHERE event_code = 'deploy.create_released_existing' AND object_id = ? AND result = 'success'", 's', [(string) ${Number(seed.job)}]);
+echo 'JSON' . json_encode([
+    'status' => (string) $unit['status'],
+    'error_code' => (string) ($unit['error_code'] ?? ''),
+    'uuid' => (string) ($vm['vm_instance_uuid'] ?? ''),
+    'unresolved' => in_array('retry_create_unresolved', $findings, true),
+    'resolutions' => $resolutions,
+    'audit' => $audit,
+]) . 'JSON';
+`, ['lib/repo/deploy_create_results.php', 'lib/repo/deploy_job_retry.php']);
+}
+
+async function releaseExisting(page, seed, kase) {
+  await page.goto(`deploy_log.php?id=${seed.job}`);
+  const box = page.locator('[data-create-release="existing"]');
+  await expect(box, 'the box offers the release as existing, not as not created').toBeVisible();
+  await expect(page.locator('[data-create-release="not_created"]')).toHaveCount(0);
+  const form = box.locator(`form[data-create-release-case="${kase}"]`);
+  await expect(form).toBeVisible();
+  await form.locator('textarea[name="reason"]').fill('Seen on the host by the e2e suite.');
+  await form.locator('input[name="recent_tasks_checked"]').check();
+  const own = form.locator('input[name="own_vm_checked"]');
+  if (kase === 'new') {
+    await expect(own, 'the binding statement names the VM').toBeVisible();
+    await own.check();
+  } else {
+    await expect(own, 'case bound binds nothing and asks no second statement').toHaveCount(0);
+  }
+
+  const dialog = page.locator('[data-confirm-dialog]');
+  const submit = form.locator('button[type="submit"]');
+  await submit.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('[data-confirm-msg]'), 'the dialog names the VM').toContainText(seed.name);
+  await dialog.locator('button[value="cancel"]').click();
+  await expect(dialog).toBeHidden();
+  const untouched = releaseState(seed);
+  expect(untouched.status, 'dismissing the dialog changes nothing').toBe('uncertain');
+  expect(untouched.resolutions).toBe(0);
+  expect(untouched.unresolved).toBe(true);
+
+  await submit.click();
+  await expect(dialog).toBeVisible();
+  await submitAndWaitForNavigation(page, dialog.locator('[data-confirm-accept]'), 'deploy.php');
+  await expect(page.locator('.alert-success').first()).toContainText(kase === 'new' ? 'recorded as existing and bound' : 'recorded as existing');
+  await expect(page.locator('[data-create-release]'), 'the unit is no longer unresolved, so the box is gone').toHaveCount(0);
+  await expect(page.locator('[data-deploy-create-outcome] li').first()).toContainText('An operator recorded that the VM exists on the host');
+  return releaseState(seed);
+}
+
+// e2e-covers: deploy.php:create_unit_release_existing
+// e2e-covers-cancel: deploy.php:create_unit_release_existing
+test('release as existing, case new: Cancel changes nothing, Confirm binds the VM and lifts the retry block', async ({ page }) => {
+  const seed = seedReleaseExisting('new');
+  const after = await releaseExisting(page, seed, 'new');
+  expect(after.status).toBe('failed');
+  expect(after.error_code).toBe('operator_released_existing');
+  expect(after.uuid, 'case new binds the UUID of the fresh pull').toBe(seed.uuid);
+  expect(after.unresolved, 'another run is possible again').toBe(false);
+  expect(after.resolutions).toBe(1);
+  expect(after.audit).toBe(1);
+});
+
+test('release as existing, case bound: Confirm records the VM without a second statement', async ({ page }) => {
+  const seed = seedReleaseExisting('bound');
+  const after = await releaseExisting(page, seed, 'bound');
+  expect(after.status).toBe('failed');
+  expect(after.error_code).toBe('operator_released_existing');
+  expect(after.uuid, 'the existing binding stays').toBe(seed.uuid);
+  expect(after.unresolved, 'another run is possible again').toBe(false);
+  expect(after.resolutions).toBe(1);
+  expect(after.audit).toBe(1);
 });
 
 test('a job without a create section shows no card at all', async ({ page }) => {

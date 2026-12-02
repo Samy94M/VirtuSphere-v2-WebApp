@@ -138,3 +138,32 @@ readable. The consequence above about "explicit adoption" no longer applies:
 an unbound portal VM is bound only by its own create. The adoption Playwright
 scenario named under Verification became "identity conflict: links instead of
 adoption" in `tests/e2e/specs/deploy-actions.spec.js`.
+
+## Amendment (2026-12-02): one exception to "bound only by its own create" (AU5)
+
+User decision of 01.12.2026. "An unbound portal VM is bound only by its own
+create" gains exactly one exception: the operator release of an unresolved
+create unit **of that very create** as existing, in its case `new`
+(ADR-0041 amendment of 2026-12-02). It binds only when all of this holds under
+the lock of mission, job, unit and VM:
+
+- the portal VM carries no instance UUID and still has the unit's name;
+- the job's own Prepare did not find the name right before the launch
+  (`existed_before = 0`), and the launch is evidenced (async job id of the row
+  or the durable launch intent of the VM journal);
+- a successful inventory pull of the job's ESXi access, strictly newer than job
+  and unit, lists exactly that name with a complete identity, and no other
+  portal VM in any mission carries that UUID;
+- the operator states, as a second required statement besides Recent Tasks,
+  that this VM is the one the job created and exists once on the host.
+
+The binding goes through the one writer `repo_deploy_vm_write_binding()`, the
+same statement the success commit uses (K17 host and credential included), and
+never rotates the report generation or forgets MACs. "Adopt identity" stays
+removed: there is no adoption of VMs the portal did not try to create, no
+choice among namesakes, and no replacement of an existing binding; a stored
+UUID that differs from the inventory's, including an IDR-P02 replacement, is
+refused. The cost of a false statement is a binding to a foreign VM that the
+next run aligns while it is powered off; that is why every condition above is
+evidence and only the origin is the operator's word. Verification:
+`DeployCreateReleaseExistingTest`.

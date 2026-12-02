@@ -200,6 +200,10 @@ function audit_event_description(string $eventCode, string $objectType, ?string 
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED => $result === VIRTUSPHERE_AUDIT_RESULT_SUCCESS
             ? audit_t($locale, 'create_released', ['position' => (string) ($context['position'] ?? 0), 'id' => $id, 'resolution_id' => (string) ($context['resolution_id'] ?? 0)])
             : audit_t($locale, 'create_refused', ['position' => (string) ($context['position'] ?? 0), 'id' => $id, 'blocker' => audit_code_label($locale, 'create_blocker', (string) ($context['blocker'] ?? $unknown))]),
+        // AU5: the same sentence shape for the release as existing.
+        VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING => $result === VIRTUSPHERE_AUDIT_RESULT_SUCCESS
+            ? audit_t($locale, 'create_released_existing', ['position' => (string) ($context['position'] ?? 0), 'id' => $id, 'resolution_id' => (string) ($context['resolution_id'] ?? 0)])
+            : audit_t($locale, 'create_refused_existing', ['position' => (string) ($context['position'] ?? 0), 'id' => $id, 'blocker' => audit_code_label($locale, 'create_blocker', (string) ($context['blocker'] ?? $unknown))]),
         // Etappe 14C. A refusal names the ONE condition it stopped at, because
         // that condition is the operator's next task; "not ready" would not be.
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_SUPERVISOR_CONTRACT => $result === VIRTUSPHERE_AUDIT_RESULT_SUCCESS

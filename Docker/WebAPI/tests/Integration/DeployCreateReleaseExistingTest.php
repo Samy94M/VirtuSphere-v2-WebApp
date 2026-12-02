@@ -1,0 +1,646 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+require_once dirname(__DIR__, 2) . '/lib/db.php';
+require_once dirname(__DIR__, 2) . '/lib/layout.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/deploy_jobs.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/deploy_create_results.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/deploy_create_identity.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/deploy_create_fence.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/deploy_create_release_existing_unit.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/deploy_job_retry.php';
+require_once dirname(__DIR__, 2) . '/lib/repo/vm_identity.php';
+require_once dirname(__DIR__, 2) . '/lib/deploy_create_release_existing.php';
+require_once dirname(__DIR__, 2) . '/lib/deploy_log_create_release.php';
+
+/**
+ * The release of an unresolved create unit as existing (AU5) against a real
+ * MySQL server: the two cases, every refusal of the closed list, the shared
+ * refusals, what the write does and does not touch, and what a retry sees
+ * afterwards. Numbers in the test names refer to section 11 of the AU5 draft.
+ */
+final class DeployCreateReleaseExistingTest extends TestCase
+{
+    private const LIVE_UUID = '5001aa00-0000-4000-8000-00000000au51';
+    private const LIVE_MOID = 'vm-501';
+
+    private mysqli $db;
+    private string $prefix;
+    private int $missionId;
+    private int $otherMissionId = 0;
+    private int $userId;
+    private int $esxiId;
+    private int $ansibleId;
+
+    protected function setUp(): void
+    {
+        try {
+            $this->db = db(true);
+        } catch (Throwable $exception) {
+            self::markTestSkipped('Database is not reachable: ' . $exception->getMessage());
+        }
+        $this->prefix = 'phpunit_au5_' . bin2hex(random_bytes(4));
+        $this->userId = (int) repo_scalar($this->db, 'SELECT id FROM deploy_users ORDER BY id LIMIT 1');
+        $this->esxiId = $this->insertCredential(VIRTUSPHERE_CREDENTIAL_TYPE_ESXI, 443);
+        $this->ansibleId = $this->insertCredential(VIRTUSPHERE_CREDENTIAL_TYPE_ANSIBLE, 22);
+        $this->missionId = $this->insertMission('_mission');
+    }
+
+    protected function tearDown(): void
+    {
+        if (!isset($this->db)) {
+            return;
+        }
+        foreach ([$this->missionId, $this->otherMissionId] as $missionId) {
+            if ($missionId > 0) {
+                repo_execute($this->db, 'DELETE FROM deploy_missions WHERE id = ?', 'i', [$missionId]);
+            }
+        }
+        foreach ([$this->esxiId, $this->ansibleId] as $credentialId) {
+            repo_execute($this->db, 'DELETE FROM deploy_esxi_inventory WHERE credential_id = ?', 'i', [$credentialId]);
+            repo_execute($this->db, 'DELETE FROM deploy_esxi_inventory_state WHERE credential_id = ?', 'i', [$credentialId]);
+            repo_execute($this->db, 'DELETE FROM deploy_credentials WHERE id = ?', 'i', [$credentialId]);
+        }
+    }
+
+    // --- Decision -----------------------------------------------------------
+
+    public function test01BoundCaseIsEligible(): void
+    {
+        [$jobId] = $this->boundUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        $decision = deploy_create_release_existing_blockers($this->db, $jobId, 1);
+        self::assertTrue($decision['eligible'], implode(',', $decision['blockers']));
+        self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_BOUND, $decision['case']);
+    }
+
+    public function test02NewCaseIsEligibleWithAnAsyncJobId(): void
+    {
+        [$jobId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        $decision = deploy_create_release_existing_blockers($this->db, $jobId, 1);
+        self::assertTrue($decision['eligible'], implode(',', $decision['blockers']));
+        self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW, $decision['case']);
+    }
+
+    public function test02NewCaseIsEligibleWithOnlyTheLaunchIntent(): void
+    {
+        [$jobId] = $this->unit(['async_jid' => '', 'intent' => true]);
+        $this->freshInventory(self::LIVE_UUID);
+
+        $decision = deploy_create_release_existing_blockers($this->db, $jobId, 1);
+        self::assertTrue($decision['eligible'], implode(',', $decision['blockers']));
+        self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW, $decision['case']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function blockerCodes(): iterable
+    {
+        foreach (VIRTUSPHERE_CREATE_RELEASE_EXISTING_BLOCKERS as $code) {
+            yield $code => [$code];
+        }
+    }
+
+    /** 3: each reason of the closed list, produced alone. */
+    #[DataProvider('blockerCodes')]
+    public function test03EachReasonIsProducedAlone(string $code): void
+    {
+        $jobId = match ($code) {
+            'existing_vm_not_in_inventory' => $this->arrange(fn () => $this->newUnit(), null),
+            'existing_bound_vm_renamed_on_host' => $this->arrange(fn () => $this->boundUnit(), self::LIVE_UUID, $this->prefix . '_ELSEWHERE'),
+            'existing_inventory_identity_incomplete' => $this->arrange(fn () => $this->newUnit(), self::LIVE_UUID, null, ''),
+            'existing_portal_vm_changed' => $this->arrangeRenamedPortalVm(),
+            'existing_stored_uuid_differs' => $this->arrange(fn () => $this->boundUnit(), '5001ffff-0000-4000-8000-000000000000'),
+            'existing_evidence_contradictory' => $this->arrange(fn () => $this->unit(['stored' => self::LIVE_UUID, 'existed_before' => 0]), self::LIVE_UUID),
+            'existing_launch_not_evidenced' => $this->arrange(fn () => $this->unit(['async_jid' => '', 'intent' => false]), self::LIVE_UUID),
+            'existing_uuid_bound_elsewhere' => $this->arrangeBoundElsewhere(),
+            default => throw new LogicException('no arrangement for ' . $code),
+        };
+
+        $decision = deploy_create_release_existing_blockers($this->db, $jobId, 1);
+        self::assertFalse($decision['eligible']);
+        self::assertSame([$code], $decision['blockers']);
+    }
+
+    public function test03AnUnboundUnitThatFoundTheNameBeforeTheLaunchIsContradictory(): void
+    {
+        [$jobId] = $this->unit(['existed_before' => 1, 'precheck' => self::LIVE_UUID]);
+        $this->freshInventory(self::LIVE_UUID);
+
+        self::assertSame(['existing_evidence_contradictory'], deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+    }
+
+    public function test03ABoundUnitWithAnotherPrecheckUuidIsContradictory(): void
+    {
+        [$jobId] = $this->unit(['stored' => self::LIVE_UUID, 'existed_before' => 1, 'precheck' => '5001eeee-0000-4000-8000-000000000000']);
+        $this->freshInventory(self::LIVE_UUID);
+
+        self::assertSame(['existing_evidence_contradictory'], deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+    }
+
+    public function test04TheSharedReasonsRefuseThisReleaseToo(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+
+        $decision = deploy_create_release_existing_blockers($this->db, $jobId, 1);
+        self::assertContains('release_inventory_never_succeeded', $decision['blockers']);
+        self::assertContains('release_inventory_vm_kind_unanswered', $decision['blockers']);
+
+        $this->writeInventoryState('-1 hour', true);
+        $this->writeInventoryRow($this->vmName($vmId), self::LIVE_UUID, self::LIVE_MOID);
+        self::assertSame(['release_inventory_stale'], deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+
+        $this->writeInventoryState('+2 minutes', false);
+        self::assertSame(['release_inventory_vm_kind_unanswered'], deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+
+        // Job active and mission busy are reasons of their own.
+        $this->writeInventoryState('+2 minutes', true);
+        repo_execute($this->db, 'UPDATE deploy_jobs SET status = ? WHERE id = ?', 'si', [VIRTUSPHERE_DEPLOY_STATUS_RUNNING, $jobId]);
+        $blockers = deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers'];
+        self::assertContains('release_job_active', $blockers);
+        self::assertContains('release_mission_busy', $blockers);
+        repo_execute($this->db, 'UPDATE deploy_jobs SET status = ? WHERE id = ?', 'si', [VIRTUSPHERE_DEPLOY_STATUS_PARTIAL, $jobId]);
+
+        // A unit that is no longer unresolved.
+        repo_execute($this->db, "UPDATE deploy_create_vm_results SET status = 'failed' WHERE job_id = ?", 'i', [$jobId]);
+        self::assertContains('release_unit_not_uncertain', deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+    }
+
+    public function test04APullInTheSameSecondAsTheUnitStaysStale(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->writeInventoryRow($this->vmName($vmId), self::LIVE_UUID, self::LIVE_MOID);
+        $notBefore = (string) repo_scalar(
+            $this->db,
+            'SELECT GREATEST(j.updated_at, r.updated_at) FROM deploy_jobs j JOIN deploy_create_vm_results r ON r.job_id = j.id WHERE j.id = ?',
+            'i',
+            [$jobId]
+        );
+        $this->writeInventoryStateAt($notBefore, true);
+
+        self::assertSame(['release_inventory_stale'], deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+    }
+
+    public function test05TheSameInventoryNeverAllowsBothReleases(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->writeInventoryState('+2 minutes', true);
+
+        // Name absent: only the not-created release.
+        self::assertTrue(deploy_create_release_blockers($this->db, $jobId, 1)['eligible']);
+        self::assertFalse(deploy_create_release_existing_blockers($this->db, $jobId, 1)['eligible']);
+
+        // Name present: only the release as existing.
+        $this->writeInventoryRow($this->vmName($vmId), self::LIVE_UUID, self::LIVE_MOID);
+        self::assertFalse(deploy_create_release_blockers($this->db, $jobId, 1)['eligible']);
+        self::assertTrue(deploy_create_release_existing_blockers($this->db, $jobId, 1)['eligible']);
+    }
+
+    public function test06ANameThatDiffersOnlyInCaseIsAnotherVm(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->writeInventoryState('+2 minutes', true);
+        $this->writeInventoryRow(strtolower($this->vmName($vmId)), self::LIVE_UUID, self::LIVE_MOID);
+
+        self::assertSame(['existing_vm_not_in_inventory'], deploy_create_release_existing_blockers($this->db, $jobId, 1)['blockers']);
+    }
+
+    // --- Write ----------------------------------------------------------------
+
+    public function test07BoundCaseWritesResolutionAndTransitionAndLeavesTheVmAlone(): void
+    {
+        [$jobId, $vmId] = $this->boundUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $before = $this->vmIdentity($vmId);
+        $logLines = (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_job_logs WHERE job_id = ?', 'i', [$jobId]);
+
+        $outcome = repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Seen on the host.', 'TICKET-5', true, false);
+        self::assertTrue($outcome['released']);
+        self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_BOUND, $outcome['case']);
+
+        $row = repo_deploy_create_results($this->db, $jobId)[0];
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_FAILED, (string) $row['status']);
+        self::assertSame(VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING, (string) $row['error_code']);
+        self::assertNull($row['outcome']);
+        self::assertNull($row['vm_instance_uuid']);
+        self::assertStringNotContainsString('Bound instance UUID', (string) $row['error_detail']);
+        self::assertSame($before, $this->vmIdentity($vmId), 'case bound binds nothing');
+
+        $resolution = $this->resolution((int) $outcome['resolution_id']);
+        self::assertSame(VIRTUSPHERE_RECOVERY_RESOLUTION_SCOPE_CREATE_UNIT, (string) $resolution['resolution_scope']);
+        self::assertSame(VIRTUSPHERE_RECOVERY_RESOLUTION_CONFIRMED_APPLIED, (string) $resolution['resolution_code']);
+        self::assertSame((int) $row['id'], (int) $resolution['create_result_id']);
+        self::assertSame('Seen on the host.', (string) $resolution['reason']);
+        self::assertSame('TICKET-5', (string) $resolution['reference']);
+        self::assertSame($logLines, (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_job_logs WHERE job_id = ?', 'i', [$jobId]), 'no line in the terminal job log');
+
+        // A second release finds an established unit.
+        $again = repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'again', null, true, false);
+        self::assertFalse($again['released']);
+        self::assertContains('release_unit_not_uncertain', $again['blockers']);
+    }
+
+    public function test08NewCaseBindsTheInventoryIdentityAndNothingElse(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        repo_execute($this->db, "INSERT INTO deploy_interfaces (vm_id,ip,subnet,gateway,vlan,mac) VALUES (?,'','','','WDS','00:50:56:aa:bb:01')", 'i', [$vmId]);
+        $this->freshInventory(self::LIVE_UUID);
+        $generation = $this->reportGeneration($vmId);
+
+        $outcome = repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true);
+        self::assertTrue($outcome['released']);
+        self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW, $outcome['case']);
+
+        $vm = $this->vmIdentity($vmId);
+        self::assertSame(self::LIVE_UUID, $vm['vm_instance_uuid']);
+        self::assertSame(self::LIVE_MOID, $vm['vm_moid']);
+        self::assertSame($this->esxiId, (int) $vm['vm_bound_credential_id']);
+        self::assertSame('esxi.example.invalid', (string) $vm['vm_bound_esxi_host']);
+        self::assertSame($generation, $this->reportGeneration($vmId), 'no report generation rotation');
+        self::assertSame('00:50:56:aa:bb:01', (string) repo_scalar($this->db, 'SELECT mac FROM deploy_interfaces WHERE vm_id = ?', 'i', [$vmId]));
+
+        $row = repo_deploy_create_results($this->db, $jobId)[0];
+        self::assertSame(VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING, (string) $row['error_code']);
+        self::assertStringEndsWith(' Bound instance UUID ' . self::LIVE_UUID . '.', (string) $row['error_detail']);
+        self::assertNull($row['vm_instance_uuid'], 'no UUID in the create row of a failed unit');
+    }
+
+    public function test09TheLockDecidesAgainAndAChangedInventoryWritesNothing(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        self::assertTrue(deploy_create_release_existing_blockers($this->db, $jobId, 1)['eligible']);
+
+        // Between the page and the submit the VM vanished from a newer pull.
+        repo_execute($this->db, 'DELETE FROM deploy_esxi_inventory WHERE credential_id = ?', 'i', [$this->esxiId]);
+        $outcome = repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true);
+        self::assertFalse($outcome['released']);
+        self::assertSame(['existing_vm_not_in_inventory'], $outcome['blockers']);
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    public function test10StatementsAndReasonAreRequired(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        foreach ([['  ', true, true, 'reason'], ['Ours.', false, true, 'recent_tasks_checked'], ['Ours.', true, false, 'own_vm_checked']] as [$reason, $tasks, $own, $field]) {
+            try {
+                repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, $reason, null, $tasks, $own);
+                self::fail($field . ' was not required');
+            } catch (ValidationException $exception) {
+                self::assertSame([$field], array_keys($exception->errors()));
+            }
+        }
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    public function test10TheBindingStatementIsNotRequiredForCaseBound(): void
+    {
+        [$jobId] = $this->boundUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        self::assertTrue(repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, false)['released']);
+    }
+
+    /** 11: the caller's audit row shares the transaction, so its failure undoes everything. */
+    public function test11AFailureAfterTheReleaseRollsTheBindingBack(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        $refused = null;
+        try {
+            repo_transaction($this->db, function () use ($jobId): void {
+                self::assertTrue(repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true)['released']);
+                throw new RuntimeException('audit row refused');
+            });
+        } catch (RuntimeException $exception) {
+            $refused = $exception->getMessage();
+        }
+        self::assertSame('audit row refused', $refused, 'the outer failure propagates');
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    /** 12: the box needs all three permissions; the handler asks for each. */
+    public function test12TheBoxNeedsAllThreePermissions(): void
+    {
+        [$jobId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $job = repo_fetch_one($this->db, 'SELECT * FROM deploy_jobs WHERE id = ?', 'i', [$jobId]);
+        self::assertNotNull($job);
+        // The form is CSRF-protected; the portal bootstrap normally supplies the session.
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            $_SESSION = [];
+            session_start();
+        }
+
+        ob_start();
+        deploy_log_render_create_release($this->db, $job, ['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_USER]);
+        self::assertSame('', trim((string) ob_get_clean()), 'vms.write and deploy.run without system.config');
+
+        ob_start();
+        deploy_log_render_create_release($this->db, $job, ['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_ADMIN]);
+        $html = (string) ob_get_clean();
+        self::assertStringContainsString('data-create-release="existing"', $html);
+        self::assertStringContainsString('value="create_unit_release_existing"', $html);
+        self::assertStringContainsString('name="own_vm_checked"', $html);
+        self::assertStringNotContainsString('value="create_unit_release"', $html, 'exactly one of the two forms');
+
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/lib/deploy_recovery_actions.php');
+        $handler = substr($source, (int) strpos($source, 'function deploy_handle_create_unit_release_existing('));
+        self::assertStringContainsString("foreach (['deploy.run', 'vms.write'] as \$permission)", $handler);
+        self::assertStringContainsString("if (!can('system.config', \$user))", $source);
+    }
+
+    // --- Consequences ---------------------------------------------------------
+
+    /** 14: after the release, a retry is no longer blocked by this unit. */
+    public function test14TheReleaseLiftsTheRetryBlockAndTheIdentityConflict(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $codes = static fn (array $findings): array => array_column($findings, 'code');
+
+        self::assertContains('retry_create_unresolved', $codes(deploy_create_retry_findings($this->db, $this->missionId, 'create', repo_deploy_create_results($this->db, $jobId))));
+        self::assertNotSame([], repo_deploy_create_fence_conflicts($this->db, $this->missionId, $this->esxiId, [$vmId]));
+        self::assertNotSame([], repo_vm_identity_conflicts($this->db, $this->missionId, $this->esxiId, [$vmId]));
+
+        self::assertTrue(repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true)['released']);
+
+        self::assertNotContains('retry_create_unresolved', $codes(deploy_create_retry_findings($this->db, $this->missionId, 'create', repo_deploy_create_results($this->db, $jobId))));
+        self::assertSame([], repo_deploy_create_fence_conflicts($this->db, $this->missionId, $this->esxiId, [$vmId]));
+        self::assertSame([], repo_vm_identity_conflicts($this->db, $this->missionId, $this->esxiId, [$vmId]));
+    }
+
+    /** 17: the fingerprint covers the case, both UUIDs and both statements. */
+    public function test17TheFingerprintCoversCaseUuidsAndStatements(): void
+    {
+        [$jobId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+
+        $outcome = repo_deploy_create_release_existing_unit($this->db, $jobId, 1, $this->userId, 'Ours.', null, true, true);
+        $resolution = $this->resolution((int) $outcome['resolution_id']);
+        $state = json_decode((string) $resolution['previous_state'], true);
+        self::assertIsArray($state);
+        self::assertSame(VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW, $state['case']);
+        self::assertSame(self::LIVE_UUID, $state['inventory_instance_uuid']);
+        self::assertSame(self::LIVE_MOID, $state['inventory_moid']);
+        self::assertSame('', $state['stored_instance_uuid']);
+        self::assertTrue($state['recent_tasks_checked']);
+        self::assertTrue($state['own_vm_checked']);
+        self::assertSame(0, $state['existed_before']);
+        // MySQL stores JSON with its own key order, so the hash is checked over
+        // the state put back into the order the release encoded it in.
+        $order = ['create_result_id', 'position', 'vm_name', 'status', 'error_code', 'async_jid', 'existed_before',
+            'precheck_instance_uuid', 'inventory', 'case', 'vm_id', 'inventory_instance_uuid', 'inventory_moid',
+            'stored_instance_uuid', 'recent_tasks_checked', 'own_vm_checked'];
+        self::assertEqualsCanonicalizing($order, array_keys($state));
+        $encoded = [];
+        foreach ($order as $key) {
+            $encoded[$key] = $state[$key];
+        }
+        self::assertIsArray($state['inventory']);
+        $inventory = [];
+        foreach (['blockers', 'pull_at', 'vm_kind_at', 'not_before'] as $key) {
+            $inventory[$key] = $state['inventory'][$key];
+        }
+        $encoded['inventory'] = $inventory;
+        self::assertSame(hash('sha256', json_encode($encoded, JSON_THROW_ON_ERROR)), (string) $resolution['evidence_fingerprint']);
+
+        // A different statement is a different fingerprint: the hash covers it.
+        $encoded['own_vm_checked'] = false;
+        self::assertNotSame(hash('sha256', json_encode($encoded, JSON_THROW_ON_ERROR)), (string) $resolution['evidence_fingerprint']);
+    }
+
+    // --- Fixtures -------------------------------------------------------------
+
+    /** @return array{0:int,1:int} */
+    private function boundUnit(): array
+    {
+        return $this->unit(['stored' => self::LIVE_UUID, 'existed_before' => 1, 'precheck' => self::LIVE_UUID]);
+    }
+
+    /** @return array{0:int,1:int} */
+    private function newUnit(): array
+    {
+        return $this->unit([]);
+    }
+
+    /**
+     * An unresolved unit of a terminal, unlocked job.
+     *
+     * @param array{stored?:string,existed_before?:int,precheck?:string,async_jid?:string,intent?:bool} $options
+     * @return array{0:int,1:int}
+     */
+    private function unit(array $options): array
+    {
+        $vmId = $this->insertVm($this->missionId, 'ALPHA');
+        $stored = $options['stored'] ?? '';
+        if ($stored !== '') {
+            repo_execute($this->db, 'UPDATE deploy_vms SET vm_instance_uuid = ?, vm_moid = ? WHERE id = ?', 'ssi', [$stored, 'vm-old', $vmId]);
+        }
+        $jobId = repo_create_deploy_job($this->db, $this->missionId, $this->userId, $this->esxiId, $this->ansibleId, [
+            'mode' => 'create',
+            'vm_ids' => [$vmId],
+        ]);
+        $fence = ['worker_id' => 'phpunit-worker', 'lock_token' => bin2hex(random_bytes(16)), 'worker_epoch' => 1];
+        repo_execute(
+            $this->db,
+            'UPDATE deploy_jobs SET status = ?, locked_by = ?, lock_token = ?, worker_epoch = ? WHERE id = ?',
+            'sssii',
+            [VIRTUSPHERE_DEPLOY_STATUS_RUNNING, $fence['worker_id'], $fence['lock_token'], $fence['worker_epoch'], $jobId]
+        );
+        $existedBefore = $options['existed_before'] ?? 0;
+        $prepared = ['existed_before' => $existedBefore];
+        if (isset($options['precheck'])) {
+            $prepared['precheck_moid'] = 'vm-pre';
+            $prepared['precheck_instance_uuid'] = $options['precheck'];
+        }
+        self::assertTrue(repo_deploy_create_transition($this->db, $jobId, 1, VIRTUSPHERE_CREATE_RESULT_STATUS_PENDING, VIRTUSPHERE_CREATE_RESULT_STATUS_PREPARED, $prepared, $fence));
+        $asyncJid = $options['async_jid'] ?? '123456789012.1';
+        $from = VIRTUSPHERE_CREATE_RESULT_STATUS_PREPARED;
+        if ($asyncJid !== '') {
+            self::assertTrue(repo_deploy_create_transition($this->db, $jobId, 1, $from, VIRTUSPHERE_CREATE_RESULT_STATUS_RUNNING, [
+                'async_jid' => $asyncJid,
+                'async_deadline_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+            ], $fence));
+            $from = VIRTUSPHERE_CREATE_RESULT_STATUS_RUNNING;
+        }
+        self::assertTrue(repo_deploy_create_transition($this->db, $jobId, 1, $from, VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, [
+            'error_code' => VIRTUSPHERE_CREATE_ERROR_JOB_TIMEOUT,
+            'error_detail' => 'fixture: the budget was reached while this VM was still being created',
+        ], $fence));
+        if (array_key_exists('intent', $options)) {
+            repo_execute(
+                $this->db,
+                "INSERT INTO deploy_job_vm_states (job_id, vm_id, lifecycle_before, mecm_before, create_launch_intent) VALUES (?, ?, 'planned', 'none', ?)"
+                . ' ON DUPLICATE KEY UPDATE create_launch_intent = VALUES(create_launch_intent)',
+                'iii',
+                [$jobId, $vmId, $options['intent'] ? 1 : 0]
+            );
+        }
+        repo_execute(
+            $this->db,
+            'UPDATE deploy_jobs SET status = ?, locked_by = NULL, lock_token = NULL, worker_epoch = NULL WHERE id = ?',
+            'si',
+            [VIRTUSPHERE_DEPLOY_STATUS_PARTIAL, $jobId]
+        );
+
+        return [$jobId, $vmId];
+    }
+
+    /**
+     * @param callable(): array{0:int,1:int} $unit
+     */
+    private function arrange(callable $unit, ?string $uuid, ?string $name = null, string $moid = self::LIVE_MOID): int
+    {
+        [$jobId, $vmId] = $unit();
+        $this->writeInventoryState('+2 minutes', true);
+        if ($uuid !== null) {
+            $this->writeInventoryRow($name ?? $this->vmName($vmId), $uuid, $moid);
+        }
+
+        return $jobId;
+    }
+
+    private function arrangeRenamedPortalVm(): int
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        repo_execute($this->db, 'UPDATE deploy_vms SET vm_name = ? WHERE id = ?', 'si', [$this->vmName($vmId) . '_NEW', $vmId]);
+
+        return $jobId;
+    }
+
+    private function arrangeBoundElsewhere(): int
+    {
+        [$jobId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $this->otherMissionId = $this->insertMission('_other');
+        $other = $this->insertVm($this->otherMissionId, 'BETA');
+        // Another mission, other casing: still the same identity.
+        repo_execute($this->db, 'UPDATE deploy_vms SET vm_instance_uuid = ? WHERE id = ?', 'si', [strtoupper(self::LIVE_UUID), $other]);
+
+        return $jobId;
+    }
+
+    private function freshInventory(string $uuid): void
+    {
+        $vmName = (string) repo_scalar($this->db, 'SELECT vm_name FROM deploy_vms WHERE mission_id = ? ORDER BY id DESC LIMIT 1', 'i', [$this->missionId]);
+        $this->writeInventoryState('+2 minutes', true);
+        $this->writeInventoryRow($vmName, $uuid, self::LIVE_MOID);
+    }
+
+    private function vmName(int $vmId): string
+    {
+        return (string) repo_scalar($this->db, 'SELECT vm_name FROM deploy_vms WHERE id = ?', 'i', [$vmId]);
+    }
+
+    /** @return array<string,mixed> */
+    private function vmIdentity(int $vmId): array
+    {
+        return (array) repo_fetch_one(
+            $this->db,
+            'SELECT vm_moid, vm_instance_uuid, vm_bound_credential_id, vm_bound_esxi_host, updated_at FROM deploy_vms WHERE id = ?',
+            'i',
+            [$vmId]
+        );
+    }
+
+    private function reportGeneration(int $vmId): string
+    {
+        return (string) repo_scalar($this->db, 'SELECT HEX(package_report_generation) FROM deploy_vms WHERE id = ?', 'i', [$vmId]);
+    }
+
+    /** @return array<string,mixed> */
+    private function resolution(int $id): array
+    {
+        return (array) repo_fetch_one($this->db, 'SELECT * FROM deploy_recovery_resolutions WHERE id = ?', 'i', [$id]);
+    }
+
+    private function resolutionCount(int $jobId): int
+    {
+        return (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_recovery_resolutions WHERE job_id = ?', 'i', [$jobId]);
+    }
+
+    private function writeInventoryState(string $offset, bool $vmKindAnswered): void
+    {
+        $this->writeInventoryStateAt(gmdate('Y-m-d H:i:s', strtotime($offset) ?: time()), $vmKindAnswered);
+    }
+
+    private function writeInventoryStateAt(string $at, bool $vmKindAnswered): void
+    {
+        $freshness = json_encode($vmKindAnswered ? [VIRTUSPHERE_INVENTORY_KIND_VM => $at] : ['datastore' => $at], JSON_THROW_ON_ERROR);
+        repo_execute(
+            $this->db,
+            'INSERT INTO deploy_esxi_inventory_state (credential_id, last_success_at, kind_freshness_json) VALUES (?, ?, ?)'
+            . ' ON DUPLICATE KEY UPDATE last_success_at = VALUES(last_success_at), kind_freshness_json = VALUES(kind_freshness_json)',
+            'iss',
+            [$this->esxiId, $at, $freshness]
+        );
+    }
+
+    private function writeInventoryRow(string $name, string $instanceUuid, string $moid): void
+    {
+        $meta = json_encode(['moid' => $moid, 'instance_uuid' => $instanceUuid], JSON_THROW_ON_ERROR);
+        repo_execute(
+            $this->db,
+            'INSERT INTO deploy_esxi_inventory (credential_id, kind, name, meta_json) VALUES (?, ?, ?, ?)'
+            . ' ON DUPLICATE KEY UPDATE meta_json = VALUES(meta_json)',
+            'isss',
+            [$this->esxiId, VIRTUSPHERE_INVENTORY_KIND_VM, $name, $meta]
+        );
+    }
+
+    private function insertMission(string $suffix): int
+    {
+        $name = $this->prefix . $suffix;
+        $active = 'active';
+        $dc = 'DC1';
+        $ds = 'DS1';
+        $wds = 'WDS';
+        $stmt = $this->db->prepare(
+            'INSERT INTO deploy_missions (mission_name, mission_status, hypervisor_datacenter, hypervisor_datastorage, wds_vlan) '
+            . 'VALUES (?, ?, ?, ?, ?)'
+        );
+        $stmt->bind_param('sssss', $name, $active, $dc, $ds, $wds);
+        $stmt->execute();
+
+        return (int) $this->db->insert_id;
+    }
+
+    private function insertVm(int $missionId, string $suffix): int
+    {
+        $name = strtoupper($this->prefix . '_' . $suffix);
+        $stmt = $this->db->prepare('INSERT INTO deploy_vms (mission_id, vm_name, vm_hostname) VALUES (?, ?, ?)');
+        $stmt->bind_param('iss', $missionId, $name, $name);
+        $stmt->execute();
+
+        return (int) $this->db->insert_id;
+    }
+
+    private function insertCredential(string $type, int $port): int
+    {
+        $name = $this->prefix . '_' . $type;
+        $host = $type . '.example.invalid';
+        $user = 'svc';
+        $secret = 'ciphertext';
+        $stmt = $this->db->prepare('INSERT INTO deploy_credentials (type, name, host, port, username, secret_ciphertext) VALUES (?, ?, ?, ?, ?, ?)');
+        $stmt->bind_param('sssiss', $type, $name, $host, $port, $user, $secret);
+        $stmt->execute();
+
+        return (int) $this->db->insert_id;
+    }
+}

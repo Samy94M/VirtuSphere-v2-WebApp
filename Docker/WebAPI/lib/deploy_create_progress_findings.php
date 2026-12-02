@@ -29,6 +29,7 @@ const VIRTUSPHERE_CREATE_ERROR_REASON_KEYS = [
     VIRTUSPHERE_CREATE_ERROR_PROTOCOL_ERROR => 'deploy.create_progress_reason_invalid_evidence',
     VIRTUSPHERE_CREATE_ERROR_IDENTITY_RESULT_INVALID => 'deploy.create_progress_reason_invalid_evidence',
     VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED => 'deploy.create_progress_reason_operator_released',
+    VIRTUSPHERE_CREATE_ERROR_OPERATOR_RELEASED_EXISTING => 'deploy.create_progress_reason_operator_released_existing',
     VIRTUSPHERE_CREATE_ERROR_LAUNCH_UNCONFIRMED => 'deploy.create_progress_reason_unresolved_observation',
     VIRTUSPHERE_CREATE_ERROR_ASYNC_STATE_MISSING => 'deploy.create_progress_reason_unresolved_observation',
     VIRTUSPHERE_CREATE_ERROR_TRANSPORT_LOST => 'deploy.create_progress_reason_unresolved_observation',

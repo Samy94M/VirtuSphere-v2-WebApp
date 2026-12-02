@@ -115,6 +115,7 @@ return [
     'eventcode_deploy_claim_resumed' => 'Auftragsannahme fortgesetzt',
     'eventcode_deploy_convergence_sweep' => 'Abschluss verwaister VMs gelaufen',
     'eventcode_deploy_create_released' => 'Sperre beim Anlegen freigegeben',
+    'eventcode_deploy_create_released_existing' => 'Vorhandene VM beim Anlegen freigegeben',
     'eventcode_deploy_inventory_refresh_requested' => 'Inventarabruf für ESXi-Ziele angefordert',
     'eventcode_deploy_inventory_requested' => 'Inventarabruf für einen Zugang angefordert',
     'eventcode_deploy_outcome' => 'Auftragsergebnis',

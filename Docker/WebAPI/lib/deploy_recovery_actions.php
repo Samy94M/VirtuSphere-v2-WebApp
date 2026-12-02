@@ -17,9 +17,15 @@ require_once __DIR__ . '/remote_execution_constants.php';
 require_once __DIR__ . '/repo/deploy_jobs.php';
 require_once __DIR__ . '/repo/log.php';
 require_once __DIR__ . '/repo/deploy_create_identity.php';
+require_once __DIR__ . '/repo/deploy_create_release_existing_unit.php';
 
 /** The actions this module owns, dispatched from deploy_handle_post(). */
-const VIRTUSPHERE_DEPLOY_RECOVERY_ACTIONS = ['remote_cleanup_retry', 'remote_review_document', 'create_unit_release'];
+const VIRTUSPHERE_DEPLOY_RECOVERY_ACTIONS = [
+    'remote_cleanup_retry',
+    'remote_review_document',
+    'create_unit_release',
+    'create_unit_release_existing',
+];
 
 /**
  * Handles one per-job recovery action and redirects back to the job log.
@@ -75,6 +81,9 @@ function deploy_handle_recovery_action(mysqli $connection, array $user, string $
 
     if ($action === 'create_unit_release') {
         deploy_handle_create_unit_release($connection, $user, $jobId, $target);
+    }
+    if ($action === 'create_unit_release_existing') {
+        deploy_handle_create_unit_release_existing($connection, $user, $jobId, $target);
     }
 
     $resolutionId = repo_transaction($connection, static function () use ($connection, $jobId, $executionId, $actorId): int {
@@ -174,6 +183,66 @@ function deploy_handle_create_unit_release(mysqli $connection, array $user, int 
     flash_set(
         $outcome['released'] ? 'success' : 'warning',
         __t($outcome['released'] ? 'deploy.create_release_flash_done' : 'deploy.create_release_flash_refused')
+    );
+    redirect_to($target);
+}
+
+/**
+ * The operator release of an unresolved create unit as existing (AU5).
+ *
+ * The same three permissions as the not-created release, and `vms.write` now
+ * carries one more reason: in case `new` the release sets the identity of a
+ * portal VM. The case is decided under the lock, never taken from the form;
+ * the audit row names it, the operator's words stay in the resolution.
+ *
+ * @param array<string,mixed> $user
+ */
+function deploy_handle_create_unit_release_existing(mysqli $connection, array $user, int $jobId, string $target): void
+{
+    foreach (['deploy.run', 'vms.write'] as $permission) {
+        if (!can($permission, $user)) {
+            portal_forbid($connection, $user, $permission);
+        }
+    }
+    $position = request_int($_POST, 'position');
+    $actorId = (int) ($user['id'] ?? 0);
+
+    $outcome = repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
+        $outcome = repo_deploy_create_release_existing_unit(
+            $connection,
+            $jobId,
+            $position,
+            $actorId,
+            request_string($_POST, 'reason'),
+            request_trimmed($_POST, 'reference') === '' ? null : mb_substr(request_trimmed($_POST, 'reference'), 0, 255),
+            request_string($_POST, 'recent_tasks_checked') === '1',
+            request_string($_POST, 'own_vm_checked') === '1'
+        );
+        $context = ['position' => $position];
+        if ($outcome['released']) {
+            $context['resolution_id'] = (int) $outcome['resolution_id'];
+            $context['release_case'] = (string) $outcome['case'];
+        } else {
+            $context['blocker'] = (string) ($outcome['blockers'][0] ?? 'release_unit_not_uncertain');
+        }
+        audit_event_required(
+            $connection,
+            VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING,
+            'deploy_job',
+            $jobId,
+            $outcome['released'] ? VIRTUSPHERE_AUDIT_RESULT_SUCCESS : VIRTUSPHERE_AUDIT_RESULT_FAILURE,
+            $context,
+            $actorId
+        );
+
+        return $outcome;
+    });
+    $done = $outcome['case'] === VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW
+        ? 'deploy.create_release_existing_flash_done_new'
+        : 'deploy.create_release_existing_flash_done_bound';
+    flash_set(
+        $outcome['released'] ? 'success' : 'warning',
+        __t($outcome['released'] ? $done : 'deploy.create_release_flash_refused')
     );
     redirect_to($target);
 }

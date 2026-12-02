@@ -419,3 +419,52 @@ asked the same job id again. User decision of 01.12.2026 (stage 1).
 Playbooks, markers, error codes and transitions are unchanged; Prepare and
 Launch are not affected. Verification: `CreateStatusMarkerRetryTest`,
 `DeployCreateConstantsContractTest`.
+
+## Amendment (2026-12-02): operator release of an existing VM (AU5)
+
+An `uncertain` unit whose VM is in a fresh inventory pull had no way out: the
+release of 14B-F refuses on a present name, and adoption was removed (ADR-0036,
+WM-E2a). User decision of 01.12.2026: a second release, "Release as existing",
+in the same box of the job log. The box shows exactly one of three versions:
+the not-created form, the existing form, or the open reasons (the shared ones
+once). The inventory finding excludes the two releases from each other.
+
+- **Shared with the first release:** `system.config`, `deploy.run` and
+  `vms.write`; unit `uncertain`, job terminal, no other active job of the
+  mission; a successful pull of the job's ESXi access whose VM list answered,
+  strictly newer than job and unit; the Recent-Tasks statement and a reason in
+  the append-only resolution (`create_unit`, here `confirmed_applied`).
+- **Two cases** (`deploy_create_release_existing_blockers()`). `bound`: the
+  stored UUID equals the inventory UUID under the unit's name, and the row says
+  `existed_before = 1` with that precheck UUID. Nothing is bound. `new`: no
+  stored UUID, `existed_before = 0`, an async job id or launch intent, and the
+  UUID bound to no other portal VM; the release binds it (ADR-0036 amendment of
+  2026-12-02) after a second operator statement.
+- **Closed refusals** (`VIRTUSPHERE_CREATE_RELEASE_EXISTING_BLOCKERS`): name
+  absent, bound VM renamed on the host, incomplete inventory identity, portal
+  VM renamed or removed, stored UUID differs, contradictory row evidence, no
+  launch evidenced, UUID bound elsewhere.
+- **What it writes** (`repo_deploy_create_release_existing_unit()`, one
+  transaction with the audit row `deploy.create_released_existing`): the
+  resolution with a fingerprint over case, both UUIDs, MOID and both
+  statements; in case `new` the binding; the unit `uncertain -> failed` with
+  `operator_released_existing`, never `succeeded` and no outcome or UUID in the
+  create row. Nothing on ESXi or the Ansible host, no lifecycle or MECM state,
+  no line in the terminal job's log. The code is not auto-retryable and not an
+  emitter code.
+- **What the next run does:** unchanged. Prepare finds the name once with the
+  matching UUID (`existed_before = 1`); a powered-off VM is aligned through its
+  UUID, any other is concluded unchanged (DF-E1). Two namesakes by then end
+  `identity_conflict` without a mutation.
+- **Excluded:** the IDR-P02 replacement (stored UUID proven absent, a new VM
+  created, unit unresolved) refuses with `existing_stored_uuid_differs`; the
+  help (`create_progress_p3_c`) names the way out (Recent Tasks, delete the new
+  VM on the host, inventory pull, release as not created, run again). A failed
+  unit that left a VM behind, a late poll of the old async job, any statement
+  about finished hardware, unbound legacy VMs and batch releases stay out.
+
+Verification: `DeployCreateReleaseExistingTest`,
+`DeployCreateReleaseExistingContractTest`, `FormRequiredFieldsTest`, the two
+release scenarios in `tests/e2e/specs/deploy-create-progress.spec.js`, and the
+existing `prepare-bound-present` case of gate `ansible-create-async` for the
+next run's Prepare.

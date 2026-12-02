@@ -205,14 +205,14 @@ function repo_deploy_create_commit_success(
         // K17: the identity was just proven through this job's access, so the
         // binding records that access and its current target with it.
         $credentialId = $row['credential_esxi_id'] === null ? null : (int) $row['credential_esxi_id'];
-        repo_execute(
+        repo_deploy_vm_write_binding(
             $db,
-            'UPDATE deploy_vms SET vm_moid = ?, vm_instance_uuid = ?, '
-            . ($replacement ? 'package_report_generation = UUID_TO_BIN(UUID()), ' : '')
-            . "vm_bound_credential_id = ?, vm_bound_esxi_host = (SELECT c.host FROM deploy_credentials c WHERE c.id = ? AND c.type = 'esxi'), "
-            . 'updated_at = NOW() WHERE id = ? AND mission_id = ?',
-            'ssiiii',
-            [$liveMoid, ($stored === '' || $replacement) ? $liveInstanceUuid : $stored, $credentialId, $credentialId, $vmId, $missionId]
+            $vmId,
+            $missionId,
+            $liveMoid,
+            ($stored === '' || $replacement) ? $liveInstanceUuid : $stored,
+            $credentialId,
+            $replacement
         );
         if ($replacement) {
             repo_vm_network_forget_observed_macs($db, $vmId);
@@ -246,6 +246,36 @@ function repo_deploy_create_commit_success(
 
         return $answer;
     });
+}
+
+/**
+ * The one statement that writes a portal VM's ESXi binding (R22).
+ *
+ * Two callers and no third: the success commit above, and the operator release
+ * of an existing VM in case `new` (AU5, ADR-0036 amendment to WM-E2a). Both hold
+ * the VM row FOR UPDATE under mission, job and unit before they call it. K17:
+ * the binding records the job's ESXi access and that access's current target.
+ * Only the success commit's IDR-P02 replacement rotates the report generation
+ * (ADR-0044); it forgets the imported MACs itself.
+ */
+function repo_deploy_vm_write_binding(
+    mysqli $db,
+    int $vmId,
+    int $missionId,
+    string $moid,
+    string $instanceUuid,
+    ?int $credentialId,
+    bool $rotateReportGeneration
+): void {
+    repo_execute(
+        $db,
+        'UPDATE deploy_vms SET vm_moid = ?, vm_instance_uuid = ?, '
+        . ($rotateReportGeneration ? 'package_report_generation = UUID_TO_BIN(UUID()), ' : '')
+        . "vm_bound_credential_id = ?, vm_bound_esxi_host = (SELECT c.host FROM deploy_credentials c WHERE c.id = ? AND c.type = 'esxi'), "
+        . 'updated_at = NOW() WHERE id = ? AND mission_id = ?',
+        'ssiiii',
+        [$moid, $instanceUuid, $credentialId, $credentialId, $vmId, $missionId]
+    );
 }
 
 /**

@@ -99,6 +99,8 @@ function audit_context_field_registry(): array
         // release was refused when it was. The reason they typed is NOT here;
         // it lives in the append-only resolution behind system.config.
         'position' => $int, 'blocker' => $id,
+        // AU5: the case the lock decided for a release as existing (`bound`, `new`).
+        'release_case' => $id,
         // Etappe 14C. Both are closed contract tokens, so `identifier` is the
         // right type: a value outside VIRTUSPHERE_SUPERVISOR_CONTRACTS cannot
         // reach here through the switch, and the type stops anything else.

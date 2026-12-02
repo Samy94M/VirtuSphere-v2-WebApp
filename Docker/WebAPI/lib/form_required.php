@@ -51,6 +51,10 @@ const VIRTUSPHERE_FORM_REQUIRED_FIELDS = [
     'vlan_reassign' => ['vlan_from', 'vlan_to'],
     'host_identity' => ['host_fingerprint'],
     'create_release' => ['reason', 'recent_tasks_checked'],
+    // AU5: the release as existing shows its binding statement only in case
+    // `new`, and the server requires it exactly when the lock decides `new`.
+    'create_release_existing' => ['reason', 'recent_tasks_checked'],
+    'create_release_existing_new' => ['reason', 'recent_tasks_checked', 'own_vm_checked'],
     'recovery_document' => ['resolution_code', 'reason'],
 ];
 

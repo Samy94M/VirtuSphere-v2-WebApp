@@ -171,6 +171,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.create_progress_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_p3_b')); ?></p>
+            <p><?php echo h(__t('help_deploy.create_progress_p3_c')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_release')); ?></p>
             <ol>
                 <?php for ($releaseStep = 1, $releaseSteps = Lang::countNumbered('help_deploy.create_progress_release_step'); $releaseStep <= $releaseSteps; $releaseStep++): ?>

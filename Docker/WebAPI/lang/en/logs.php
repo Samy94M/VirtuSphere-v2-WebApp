@@ -114,6 +114,7 @@ return [
     'eventcode_deploy_claim_resumed' => 'Job claiming resumed',
     'eventcode_deploy_convergence_sweep' => 'Closing of orphaned VMs run',
     'eventcode_deploy_create_released' => 'Creation lock released',
+    'eventcode_deploy_create_released_existing' => 'Existing VM released at create',
     'eventcode_deploy_inventory_refresh_requested' => 'Inventory refresh for ESXi targets requested',
     'eventcode_deploy_inventory_requested' => 'Inventory pull for a credential requested',
     'eventcode_deploy_outcome' => 'Job outcome',

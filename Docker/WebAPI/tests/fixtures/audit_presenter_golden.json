@@ -58,6 +58,8 @@
     "deploy_convergence_sweep_no_ids": "[maintenance-worker] convergence sweep marked 1 VM(s) of mission id 12 as failed: worker restarted: job 812 lost",
     "deploy_create_refused_blocker": "refused to release create unit 2 of deploy job id 812: vm_still_present",
     "deploy_create_refused_no_blocker": "refused to release create unit 3 of deploy job id 812: unknown",
+    "deploy_create_released_existing_new": "released create unit 2 of deploy job id 812 as existing (resolution 9)",
+    "deploy_create_released_existing_refused": "refused to release create unit 2 of deploy job id 812 as existing: existing_uuid_bound_elsewhere",
     "deploy_create_released_with_resolution": "released create unit 2 of deploy job id 812 as not created (resolution 9)",
     "deploy_create_released_without_resolution": "released create unit 1 of deploy job id 812 as not created (resolution 0)",
     "deploy_inventory_refresh_counts": "requested ESXi inventory refresh targets [5,7] jobs [812,813] (2 queued, 1 open, 0 paused, 0 failed)",

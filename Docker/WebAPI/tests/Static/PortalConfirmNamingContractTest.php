@@ -43,6 +43,10 @@ final class PortalConfirmNamingContractTest extends TestCase
         // decided. Confirming it for the wrong row would record that a VM
         // nobody looked at was not created.
         'deploy.create_release_confirm',
+        // AU5: the release as existing names the VM it records, and in case
+        // `new` the VM it binds.
+        'deploy.create_release_existing_confirm_bound',
+        'deploy.create_release_existing_confirm_new',
         'deploy.confirm_retry',
         'deploy.confirm_retry_create',
         'deploy.confirm_retry_external',

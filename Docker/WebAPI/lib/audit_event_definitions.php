@@ -92,6 +92,10 @@ const VIRTUSPHERE_AUDIT_EVENT_DEPLOY_RECOVERY_DOCUMENTED = 'deploy.recovery_docu
 // and the exact unit are here; the reason the operator typed stays in the
 // append-only resolution, for the same reason as the event above.
 const VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED = 'deploy.create_released';
+// AU5: the release of an unresolved create unit as existing. Like the event
+// above, plus the case (`bound` or `new`) the lock decided; in case `new` the
+// release bound the portal VM.
+const VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING = 'deploy.create_released_existing';
 // The process-contract switch (Etappe 14C). It changes which process shape runs
 // the deploy service, never automatically and only inside a maintenance window,
 // so the trail records both the switch and the refusal: a refusal names the
@@ -233,6 +237,7 @@ function audit_event_registry(): array
         // the evidence moved between the operator looking and confirming, which
         // is exactly the race this action is fenced against.
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED => audit_definition(VIRTUSPHERE_LOG_CATEGORY_DEPLOY, ['deploy_job'], [VIRTUSPHERE_AUDIT_RESULT_SUCCESS, VIRTUSPHERE_AUDIT_RESULT_FAILURE], ['position'], ['resolution_id', 'name', 'blocker']),
+        VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING => audit_definition(VIRTUSPHERE_LOG_CATEGORY_DEPLOY, ['deploy_job'], [VIRTUSPHERE_AUDIT_RESULT_SUCCESS, VIRTUSPHERE_AUDIT_RESULT_FAILURE], ['position'], ['resolution_id', 'release_case', 'blocker']),
         // Object id : like the claim axis, the process contract belongs to the
         // service as a whole. Success and failure both, because a refused
         // switch is the row a maintenance window actually needs: it names the

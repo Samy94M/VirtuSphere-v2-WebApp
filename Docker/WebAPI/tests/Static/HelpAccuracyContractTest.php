@@ -171,9 +171,11 @@ final class HelpAccuracyContractTest extends TestCase
             'de' => [['jeden neuen Auftrag für diese VM', 'Startformular'], []],
             'en' => [['every new job for this VM', 'start form'], []],
         ],
+        // AU5 replaced the interim "not implemented yet, contact support" step
+        // with the release as existing; the interim claim is retired.
         'help_deploy.create_progress_p3_b' => [
-            'de' => [['Nächster Schritt in diesem Fall'], []],
-            'en' => [['Next step in that case'], []],
+            'de' => [['„Als vorhanden freigeben“ erklärt die VM nicht für fertig'], ['noch nicht implementiert']],
+            'en' => [['"Release as existing" does not declare the VM finished'], ['not implemented yet']],
         ],
         'help_deploy.create_progress_release_step1' => [
             'de' => [['kein anderer Auftrag der Mission'], []],
