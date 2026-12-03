@@ -36,4 +36,8 @@ return [
     'link_status_directory' => 'Hilfe zum AD-Status',
     'link_status_esxi' => 'Hilfe zum ESXi-Inventar',
     'link_status_deploy' => 'Hilfe zum Bereitstellungsdienst',
+    'link_deploy_job_states' => 'Hilfe zu den Zuständen eines Auftrags',
+    'link_deploy_modes' => 'Hilfe zu den Bereitstellungsmodi',
+    'link_deploy_cancel' => 'Hilfe zum Abbrechen eines Auftrags',
+    'link_deploy_retry' => 'Hilfe zum erneuten Ausführen',
 ];

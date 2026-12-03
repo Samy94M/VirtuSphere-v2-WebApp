@@ -148,8 +148,12 @@ create unit **of that very create** as existing, in its case `new`
 decided again in the release transaction once mission, job, unit and VM are
 locked. The search for another carrier of the UUID is a locking read
 (`FOR SHARE`) and is repeated after the write; anything but exactly one carrier
-rolls the release back. The inventory is read as the evidence of its pull, not
-locked:
+rolls the release back. Without an index on the UUID column the locking read
+share-locks every row of `deploy_vms` until the short release commits, so two
+releases of case `new` in two missions, whatever their UUIDs, or a release and
+another VM writer can deadlock; MySQL then aborts one side, and a release so
+aborted writes nothing and is refused on the job log (AU15). The inventory is
+read as the evidence of its pull, not locked:
 
 - the portal VM carries no instance UUID and still has the unit's name;
 - the job's own Prepare did not find the name right before the launch

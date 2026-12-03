@@ -83,6 +83,7 @@ require_once __DIR__ . '/deploy_late_start.php';
                             <span class="muted"><?php echo h(__t('deploy.retry_blocked_short')); ?></span>
                             <span class="muted"><?php echo h(__t('deploy.retry_blocked')); ?></span>
                             <a href="<?php echo h(deploy_job_log_url((int) $job['id'])); ?>"><?php echo h(__t('deploy.flash_open_job_log')); ?></a>
+                            <a href="<?php echo h(help_url('deploy', 'help-deploy-retry')); ?>" data-deploy-help="retry"><?php echo h(__t('help.link_deploy_retry')); ?></a>
                         <?php } ?>
                     <?php } ?>
                     <?php if (($job['group_id'] ?? '') !== '' && isset($groupPositions[(int) $job['id']]) && $groupPositions[(int) $job['id']][0] === 1) { ?>

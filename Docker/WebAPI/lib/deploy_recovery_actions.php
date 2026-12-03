@@ -207,36 +207,50 @@ function deploy_handle_create_unit_release_existing(mysqli $connection, array $u
     $position = request_int($_POST, 'position');
     $actorId = (int) ($user['id'] ?? 0);
 
-    $outcome = repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
-        $outcome = repo_deploy_create_release_existing_unit(
-            $connection,
-            $jobId,
-            $position,
-            $actorId,
-            request_string($_POST, 'reason'),
-            request_trimmed($_POST, 'reference') === '' ? null : mb_substr(request_trimmed($_POST, 'reference'), 0, 255),
-            request_string($_POST, 'recent_tasks_checked') === '1',
-            request_string($_POST, 'own_vm_checked') === '1'
-        );
-        $context = ['position' => $position];
-        if ($outcome['released']) {
-            $context['resolution_id'] = (int) $outcome['resolution_id'];
-            $context['release_case'] = (string) $outcome['case'];
-        } else {
-            $context['blocker'] = (string) ($outcome['blockers'][0] ?? 'release_unit_not_uncertain');
-        }
-        audit_event_required(
-            $connection,
-            VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING,
-            'deploy_job',
-            $jobId,
-            $outcome['released'] ? VIRTUSPHERE_AUDIT_RESULT_SUCCESS : VIRTUSPHERE_AUDIT_RESULT_FAILURE,
-            $context,
-            $actorId
-        );
+    try {
+        $outcome = repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
+            $outcome = repo_deploy_create_release_existing_unit(
+                $connection,
+                $jobId,
+                $position,
+                $actorId,
+                request_string($_POST, 'reason'),
+                request_trimmed($_POST, 'reference') === '' ? null : mb_substr(request_trimmed($_POST, 'reference'), 0, 255),
+                request_string($_POST, 'recent_tasks_checked') === '1',
+                request_string($_POST, 'own_vm_checked') === '1'
+            );
+            $context = ['position' => $position];
+            if ($outcome['released']) {
+                $context['resolution_id'] = (int) $outcome['resolution_id'];
+                $context['release_case'] = (string) $outcome['case'];
+            } else {
+                $context['blocker'] = (string) ($outcome['blockers'][0] ?? 'release_unit_not_uncertain');
+            }
+            audit_event_required(
+                $connection,
+                VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING,
+                'deploy_job',
+                $jobId,
+                $outcome['released'] ? VIRTUSPHERE_AUDIT_RESULT_SUCCESS : VIRTUSPHERE_AUDIT_RESULT_FAILURE,
+                $context,
+                $actorId
+            );
 
-        return $outcome;
-    });
+            return $outcome;
+        });
+    } catch (mysqli_sql_exception $exception) {
+        // AU15 (AU5 review F1): case `new` holds its own VM row and then
+        // share-locks every row of deploy_vms, so two such releases in two
+        // missions, whatever their UUIDs, or one against another VM writer can
+        // deadlock (1213) or wait out the lock timeout (1205). MySQL picked this
+        // request; repo_transaction() has rolled back release, binding and audit
+        // row together. Nothing is written, and a second attempt decides anew.
+        if (!in_array($exception->getCode(), [1213, 1205], true)) {
+            throw $exception;
+        }
+        flash_set('warning', __t('deploy.create_release_existing_flash_lock_conflict'));
+        redirect_to($target);
+    }
     $done = $outcome['case'] === VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW
         ? 'deploy.create_release_existing_flash_done_new'
         : 'deploy.create_release_existing_flash_done_bound';

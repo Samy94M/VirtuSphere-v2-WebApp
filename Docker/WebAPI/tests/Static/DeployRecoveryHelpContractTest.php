@@ -61,6 +61,8 @@ final class DeployRecoveryHelpContractTest extends TestCase
                 'Steht die gespeicherte Instance-UUID dagegen noch unter einem anderen Namen im Inventar, ist die gebundene VM umbenannt',
                 'Löschen Sie dann keine der beiden VMs',
                 '„VM-Identität und Namenskollision“',
+                // AU15 (AU5 review F5): the next step after renaming back.
+                'Starten Sie anschließend einen Inventarabruf. Danach prüft das Auftragsprotokoll die Freigabe neu',
             ],
         ],
         'en' => [
@@ -70,6 +72,7 @@ final class DeployRecoveryHelpContractTest extends TestCase
                 'If the stored instance UUID is instead still in the inventory under another name, the bound VM was renamed',
                 'Then delete neither of the two VMs',
                 '"VM identity and name collision"',
+                'Then start an inventory pull. The job log then checks the release again',
             ],
         ],
     ];

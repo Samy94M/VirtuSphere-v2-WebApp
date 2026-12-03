@@ -165,6 +165,10 @@ test('terminal response with more than 500 pending lines drains to the atomic fi
   const worker = 'e2e:deploy-log';
   const job = seedJob('running', 5, worker);
   await page.goto(`deploy_log.php?id=${job}`);
+  // AU15: the cancel form carries its help link, and both go once the job ends.
+  const cancelHelp = page.locator('[data-deploy-cancel-form] [data-deploy-help="cancel"]');
+  await expect(cancelHelp).toHaveAttribute('href', 'help.php#help-deploy-cancel');
+  await expect(cancelHelp).toHaveText('Help with canceling a job');
   appendAndFinish(job, 6, 605, worker);
 
   // The badge shows the LABEL, never the stored token (Etappe 13,
@@ -179,6 +183,7 @@ test('terminal response with more than 500 pending lines drains to the atomic fi
   await expect(page.locator('[data-deploy-technical]')).toContainText('completed');
   await expect(page.locator('[data-deploy-terminal-blocks]')).not.toContainText('Completion reason');
   await expect(page.locator('[data-deploy-cancel-form]')).toHaveCount(0);
+  await expect(page.locator('[data-deploy-help="cancel"]')).toHaveCount(0);
   const rows = page.locator('[data-deploy-log-body] [data-log-seq]');
   await expect(rows).toHaveCount(606);
   await expect(rows.last()).toHaveAttribute('data-log-seq', '606');

@@ -36,4 +36,8 @@ return [
     'link_status_directory' => 'Help with the AD status',
     'link_status_esxi' => 'Help with the ESXi inventory',
     'link_status_deploy' => 'Help with the deploy service',
+    'link_deploy_job_states' => 'Help with the states of a job',
+    'link_deploy_modes' => 'Help with the deploy modes',
+    'link_deploy_cancel' => 'Help with canceling a job',
+    'link_deploy_retry' => 'Help with running a job again',
 ];

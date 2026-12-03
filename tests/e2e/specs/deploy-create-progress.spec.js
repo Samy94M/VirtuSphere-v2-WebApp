@@ -248,6 +248,15 @@ test('stored create outcomes and their failure classes stay distinguishable whil
   const stored = technical.locator('p', { hasText: 'The create module reported a failure.' });
   await expect(stored.locator('.muted')).toHaveText('Stored text:');
   await expect(page.locator('[data-deploy-retry-blocked]')).toBeVisible();
+  // AU15: the job log leads to the help on job states, modes and the retry,
+  // and the link lands on its section in the Deploy tab.
+  const head = page.locator('[data-deploy-help="head"] a');
+  await expect(head.nth(0)).toHaveAttribute('href', 'help.php#help-deploy-job-states');
+  await expect(head.nth(1)).toHaveAttribute('href', 'help.php#help-deploy-modes');
+  await page.locator('[data-deploy-help="retry"]').click();
+  await expect(page).toHaveURL(/help\.php#help-deploy-retry$/);
+  await expect(page.locator('#tab-deploy')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#help-deploy-retry')).toBeInViewport();
 });
 
 test('error lines are marked with a word, filtered on request, and a finished job runs no step', async ({ page }) => {

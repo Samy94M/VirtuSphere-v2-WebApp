@@ -243,6 +243,8 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
                     <input type="hidden" name="origin" value="<?php echo h(VIRTUSPHERE_DEPLOY_JOB_ORIGIN_LOG); ?>">
                     <?php // A system job (ESXi inventory) has no mission, so it names itself. ?>
                     <button class="button button-danger" type="submit" data-confirm="<?php echo h(__t('deploy.confirm_cancel', ['name' => (int) ($job['mission_id'] ?? 0) > 0 ? (string) ($job['mission_name'] ?? '') : __t('deploy.system_job')])); ?>" data-confirm-action="<?php echo h(__t('deploy.cancel_job')); ?>"><?php echo h(__t('common.cancel')); ?></button>
+                    <?php // Inside the form: the page script removes both once the job can no longer be canceled. ?>
+                    <a href="<?php echo h(help_url('deploy', 'help-deploy-cancel')); ?>" data-deploy-help="cancel"><?php echo h(__t('help.link_deploy_cancel')); ?></a>
                 </form>
             <?php } ?>
             <?php if (is_array($retryEvaluation) && !empty($retryEvaluation['allowed'])) { ?>
@@ -257,6 +259,9 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
                 <a class="button button-secondary" href="<?php echo h(vm_edit_url((int) $job['mission_id'], (int) $retryEvaluation['repair_vm_id'], 'interfaces')); ?>"><?php echo h(__t('deploy.retry_fix_configuration')); ?></a>
             <?php } elseif (is_array($retryEvaluation)) { ?>
                 <span class="muted" data-deploy-retry-blocked><?php echo h(__t('deploy.retry_blocked_short')); ?></span>
+            <?php } ?>
+            <?php if (is_array($retryEvaluation)) { ?>
+                <a href="<?php echo h(help_url('deploy', 'help-deploy-retry')); ?>" data-deploy-help="retry"><?php echo h(__t('help.link_deploy_retry')); ?></a>
             <?php } ?>
         </div>
         <?php // K17: visible before the retry, also without the confirm dialog. ?>
@@ -278,6 +283,7 @@ layout_header(__t('deploy.log_title'), $user, 'deploy', 'deploy');
         <?php // The correlation id (ADR-0032) is in the technical details below
               // (E2, 29.10.2026), rendered by the same presenter as before. ?>
     </section>
+    <p class="muted" data-deploy-help="head"><a href="<?php echo h(help_url('deploy', 'help-deploy-job-states')); ?>"><?php echo h(__t('help.link_deploy_job_states')); ?></a> &middot; <a href="<?php echo h(help_url('deploy', 'help-deploy-modes')); ?>"><?php echo h(__t('help.link_deploy_modes')); ?></a></p>
 
     <div class="stack" data-deploy-terminal-blocks><?php echo deploy_log_outcome_html($connection, $job, $retryEvaluation, $existingVmIds, $user); ?></div>
 

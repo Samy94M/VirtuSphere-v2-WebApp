@@ -234,7 +234,10 @@ function deploy_handle_post(mysqli $connection, array $user, int $selectedMissio
 
         redirect_to($redirectBase);
     } catch (DeployRetryBlockedException) {
-        flash_set('error', __t('deploy.retry_blocked'));
+        flash_set('error', __t('deploy.retry_blocked'), '', [
+            'url' => help_url('deploy', 'help-deploy-retry'),
+            'label' => __t('help.link_deploy_retry'),
+        ]);
         redirect_to($redirectBase);
     } catch (VmIdentityConflictException $exception) {
         form_remember('schedule', $_POST, []);

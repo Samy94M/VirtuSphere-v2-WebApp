@@ -27,6 +27,7 @@ final class DeployCreateReleaseExistingTest extends TestCase
 {
     private const LIVE_UUID = '5001aa00-0000-4000-8000-00000000au51';
     private const LIVE_MOID = 'vm-501';
+    private const FLASH_MARKER = '@@phpunit-flash@@';
 
     private mysqli $db;
     private string $prefix;
@@ -391,7 +392,7 @@ final class DeployCreateReleaseExistingTest extends TestCase
         [$jobId, $vmId] = $this->newUnit();
         $this->freshInventory(self::LIVE_UUID);
 
-        $refused = $this->runHandler(['id' => $this->userId, 'role' => 'phpunit_no_permissions'], $this->releasePost($jobId), true);
+        $refused = $this->runHandler(['id' => $this->userId, 'role' => 'phpunit_no_permissions'], $this->releasePost($jobId), 'handler');
         $this->assertRefusedFor('deploy.run', $refused, $jobId, $vmId);
 
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/lib/deploy_recovery_actions.php');
@@ -404,6 +405,8 @@ final class DeployCreateReleaseExistingTest extends TestCase
      * keeps release, binding and audit row together. Its audit insert is held
      * by a gap lock of a second session until it times out: nothing stays,
      * no binding either. Once the lock is gone the same POST releases.
+     * Since AU15 the lock-wait timeout (1205) ends as the refusal of a
+     * concurrent change on the job log, not as an unexpected error.
      */
     public function test11TheHandlerLeavesNothingWhenItsAuditRowFails(): void
     {
@@ -425,8 +428,8 @@ final class DeployCreateReleaseExistingTest extends TestCase
             $second->rollback();
             $second->close();
         }
-        self::assertSame(4, $failed['exit'], 'the audit insert must fail: ' . $failed['stderr'] . $failed['stdout']);
-        self::assertMatchesRegularExpression('/Lock wait timeout|could not be stored/', $failed['stderr']);
+        self::assertSame(0, $failed['exit'], 'the lock-wait timeout ends as a refusal: ' . $failed['stderr'] . $failed['stdout']);
+        $this->assertLockConflictRefusal($failed);
         self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
         self::assertSame(0, $this->resolutionCount($jobId));
         self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid'], 'no binding without its audit row');
@@ -510,6 +513,98 @@ final class DeployCreateReleaseExistingTest extends TestCase
         self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
         self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
         self::assertSame(0, $this->resolutionCount($jobId));
+    }
+
+    /**
+     * 18 (AU15, AU5 review F2): the check after the binding wants exactly one
+     * carrier of the UUID. None (a binding that hit no row) throws as two do;
+     * casing and surrounding blanks do not make another identity.
+     */
+    public function test18TheCheckAfterTheBindingWantsExactlyOneCarrier(): void
+    {
+        $vmId = $this->insertVm($this->missionId, 'ALPHA');
+        $this->otherMissionId = $this->insertMission('_other');
+        $other = $this->insertVm($this->otherMissionId, 'BETA');
+
+        foreach ([0 => null, 1 => $vmId, 2 => $other] as $expected => $carrier) {
+            if ($carrier !== null) {
+                $stored = $expected === 2 ? ' ' . strtoupper(self::LIVE_UUID) . ' ' : self::LIVE_UUID;
+                repo_execute($this->db, 'UPDATE deploy_vms SET vm_instance_uuid = ? WHERE id = ?', 'si', [$stored, $carrier]);
+            }
+            $thrown = 'no exception';
+            try {
+                repo_deploy_create_release_existing_assert_sole($this->db, self::LIVE_UUID);
+            } catch (RuntimeException $exception) {
+                $thrown = $exception->getMessage();
+            }
+            if ($expected === 1) {
+                self::assertSame('no exception', $thrown, 'exactly one carrier passes');
+            } else {
+                self::assertStringContainsString('would be bound to ' . $expected . ' portal VMs', $thrown, $expected . ' carriers');
+            }
+        }
+    }
+
+    /**
+     * 19 (AU15, AU5 review F1): a release of case `new` holds its own VM row and
+     * then share-locks every row of deploy_vms. Another such release in another
+     * mission, with another instance UUID, does the same in the other order of
+     * rows: MySQL breaks the cycle (1213) and rolls back the lighter one. When
+     * that is the portal request, the operator gets a refusal on the job log
+     * instead of an unexpected error, nothing is written, and the same POST
+     * then releases.
+     */
+    public function test19ADeadlockWithAReleaseInAnotherMissionRefusesAndWritesNothing(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $this->otherMissionId = $this->insertMission('_other');
+        $other = $this->insertVm($this->otherMissionId, 'BETA');
+        $admin = ['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_ADMIN];
+
+        $second = $this->secondConnection();
+        $probe = $this->secondConnection();
+        $second->query('SET SESSION innodb_lock_wait_timeout = 10');
+        try {
+            $second->begin_transaction();
+            // The other release up to its own VM row: mission, then VM, as the decision locks.
+            repo_fetch_one($second, 'SELECT id FROM deploy_missions WHERE id = ? FOR UPDATE', 'i', [$this->otherMissionId]);
+            repo_fetch_one($second, 'SELECT id FROM deploy_vms WHERE id = ? FOR UPDATE', 'i', [$other]);
+            // InnoDB rolls back the transaction that changed fewer rows. These
+            // rows (rolled back below) make the portal request the lighter one.
+            for ($row = 0; $row < 50; $row++) {
+                $name = strtoupper($this->prefix . '_W' . $row);
+                repo_execute($second, 'INSERT INTO deploy_vms (mission_id, vm_name, vm_hostname) VALUES (?, ?, ?)', 'iss', [$this->otherMissionId, $name, $name]);
+            }
+            $started = $this->startHandler($admin, $this->releasePost($jobId), 'post', 10);
+            $this->awaitRowLockedElsewhere($probe, $vmId);
+            // The other release's search for its own, different UUID reaches the
+            // portal request's VM row: the cycle closes here.
+            self::assertFalse(deploy_create_release_existing_uuid_bound_elsewhere($second, '5001bb00-0000-4000-8000-0000000au519', $other, true));
+            $run = $this->finishHandler($started);
+        } finally {
+            $second->rollback();
+            $second->close();
+            $probe->close();
+        }
+
+        self::assertSame(0, $run['exit'], $run['stderr'] . $run['stdout']);
+        $this->assertLockConflictRefusal($run);
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid'], 'no binding after the deadlock');
+        self::assertSame(0, (int) repo_scalar(
+            $this->db,
+            'SELECT COUNT(*) FROM deploy_logs WHERE id > ? AND event_code = ? AND object_id = ?',
+            'iss',
+            [$run['since'], VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING, (string) $jobId]
+        ), 'the audit row rolled back with the release');
+
+        $released = $this->runHandler($admin, $this->releasePost($jobId), 'post');
+        self::assertSame(0, $released['exit'], $released['stderr'] . $released['stdout']);
+        self::assertSame('success', (string) ($released['flash'][0]['type'] ?? ''), json_encode($released['flash']) ?: '');
+        self::assertSame(1, $this->resolutionCount($jobId));
+        self::assertSame(self::LIVE_UUID, $this->vmIdentity($vmId)['vm_instance_uuid']);
     }
 
     // --- Consequences ---------------------------------------------------------
@@ -744,17 +839,35 @@ final class DeployCreateReleaseExistingTest extends TestCase
      * Runs the recovery POST in its own PHP process, because a refusal and a
      * redirect end the request with exit. Throwables are reported with exit 4.
      *
+     * $entry: `recovery` calls the recovery dispatcher, `handler` the release
+     * handler alone, `post` the deploy page's POST handler with its catch-all.
+     *
      * @param array<string,mixed> $user
      * @param array<string,string> $post
-     * @return array{exit:int,stdout:string,stderr:string,since:int}
+     * @return array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>}
      */
-    private function runHandler(array $user, array $post, bool $handlerOnly = false): array
+    private function runHandler(array $user, array $post, string $entry = 'recovery'): array
+    {
+        return $this->finishHandler($this->startHandler($user, $post, $entry, 1));
+    }
+
+    /**
+     * Starts the POST process without waiting for it. The session's flash queue
+     * goes to stderr behind a marker when the process ends.
+     *
+     * @param array<string,mixed> $user
+     * @param array<string,string> $post
+     * @return array{process:resource,pipes:array<int,resource>,since:int}
+     */
+    private function startHandler(array $user, array $post, string $entry, int $lockWaitSeconds): array
     {
         $root = dirname(__DIR__, 2);
         $since = (int) repo_scalar($this->db, 'SELECT COALESCE(MAX(id), 0) FROM deploy_logs');
-        $call = $handlerOnly
-            ? 'deploy_handle_create_unit_release_existing($db, $user, (int) $_POST["job_id"], deploy_job_log_url((int) $_POST["job_id"]));'
-            : 'deploy_handle_recovery_action($db, $user, "create_unit_release_existing");';
+        $call = match ($entry) {
+            'handler' => 'deploy_handle_create_unit_release_existing($db, $user, (int) $_POST["job_id"], deploy_job_log_url((int) $_POST["job_id"]));',
+            'post' => '$_POST["action"] = "create_unit_release_existing"; deploy_handle_post($db, $user, 0);',
+            default => 'deploy_handle_recovery_action($db, $user, "create_unit_release_existing");',
+        };
         // The PHPUnit bootstrap loads the locale; request.php is what the portal
         // bootstrap supplies to every page before its POST handler runs.
         $code = 'require_once ' . var_export($root . '/tests/bootstrap.php', true) . ';'
@@ -762,10 +875,13 @@ final class DeployCreateReleaseExistingTest extends TestCase
             . 'require_once ' . var_export($root . '/lib/db.php', true) . ';'
             . 'require_once ' . var_export($root . '/lib/layout.php', true) . ';'
             . 'require_once ' . var_export($root . '/lib/deploy_recovery_actions.php', true) . ';'
+            . ($entry === 'post' ? 'require_once ' . var_export($root . '/lib/deploy_actions.php', true) . ';' : '')
             . 'if (session_status() !== PHP_SESSION_ACTIVE) { $_SESSION = []; @session_start(); }'
+            . 'register_shutdown_function(static function (): void { fwrite(STDERR, ' . var_export(self::FLASH_MARKER, true)
+            . ' . json_encode(array_values((array) ($_SESSION["_flash"] ?? [])))); });'
             . '$_POST = json_decode($argv[1], true, 512, JSON_THROW_ON_ERROR);'
             . '$user = json_decode($argv[2], true, 512, JSON_THROW_ON_ERROR);'
-            . '$db = db(true); $db->query("SET SESSION innodb_lock_wait_timeout = 1");'
+            . '$db = db(true); $db->query("SET SESSION innodb_lock_wait_timeout = ' . $lockWaitSeconds . '");'
             . 'try { ' . $call . ' } catch (Throwable $e) { fwrite(STDERR, get_class($e) . ": " . $e->getMessage()); exit(4); }'
             . 'fwrite(STDERR, "the handler returned instead of ending the request"); exit(3);';
         $process = proc_open(
@@ -774,15 +890,65 @@ final class DeployCreateReleaseExistingTest extends TestCase
             $pipes
         );
         self::assertIsResource($process);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
 
-        return ['exit' => proc_close($process), 'stdout' => $stdout, 'stderr' => $stderr, 'since' => $since];
+        return ['process' => $process, 'pipes' => $pipes, 'since' => $since];
     }
 
-    /** @param array{exit:int,stdout:string,stderr:string,since:int} $run */
+    /**
+     * @param array{process:resource,pipes:array<int,resource>,since:int} $started
+     * @return array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>}
+     */
+    private function finishHandler(array $started): array
+    {
+        $stdout = (string) stream_get_contents($started['pipes'][1]);
+        $stderr = (string) stream_get_contents($started['pipes'][2]);
+        fclose($started['pipes'][1]);
+        fclose($started['pipes'][2]);
+        $flash = [];
+        $at = strrpos($stderr, self::FLASH_MARKER);
+        if ($at !== false) {
+            $decoded = json_decode(substr($stderr, $at + strlen(self::FLASH_MARKER)), true);
+            $flash = is_array($decoded) ? array_values(array_filter($decoded, 'is_array')) : [];
+            $stderr = substr($stderr, 0, $at);
+        }
+
+        return ['exit' => proc_close($started['process']), 'stdout' => $stdout, 'stderr' => $stderr, 'since' => $started['since'], 'flash' => $flash];
+    }
+
+    /**
+     * Waits until another session holds this VM row (a share lock without
+     * waiting is refused with 3572), at most ten seconds.
+     */
+    private function awaitRowLockedElsewhere(mysqli $probe, int $vmId): void
+    {
+        $deadline = microtime(true) + 10.0;
+        while (microtime(true) < $deadline) {
+            try {
+                repo_fetch_one($probe, 'SELECT id FROM deploy_vms WHERE id = ? FOR SHARE NOWAIT', 'i', [$vmId]);
+            } catch (mysqli_sql_exception $error) {
+                self::assertSame(3572, $error->getCode(), 'Require the NOWAIT refusal, not another failure: ' . $error->getMessage());
+
+                return;
+            }
+            usleep(50_000);
+        }
+        self::fail('The release request never locked its own VM row.');
+    }
+
+    /**
+     * The request ended with exactly the lock-conflict warning, no error flash.
+     *
+     * @param array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>} $run
+     */
+    private function assertLockConflictRefusal(array $run): void
+    {
+        $shown = json_encode($run['flash']) . ' ' . $run['stderr'];
+        self::assertCount(1, $run['flash'], $shown);
+        self::assertSame('warning', (string) ($run['flash'][0]['type'] ?? ''), $shown);
+        self::assertSame(__t('deploy.create_release_existing_flash_lock_conflict'), (string) ($run['flash'][0]['message'] ?? ''), $shown);
+    }
+
+    /** @param array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>} $run */
     private function assertRefusedFor(string $permission, array $run, int $jobId, int $vmId): void
     {
         self::assertSame(0, $run['exit'], $run['stderr'] . $run['stdout']);

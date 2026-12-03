@@ -50,7 +50,7 @@ require_once __DIR__ . '/../system_status.php';
             </ul>
             <h3 id="help-status-vocabulary" tabindex="-1"><?php echo h(__t('status_vocabulary.legend_heading')); ?></h3>
             <p><?php echo h(__t('status_vocabulary.legend_intro')); ?></p>
-            <?php system_status_vocabulary_legend(4); ?>
+            <?php system_status_vocabulary_legend(4, true); ?>
         </section>
 
         <section class="panel" id="help-status-first-aid">

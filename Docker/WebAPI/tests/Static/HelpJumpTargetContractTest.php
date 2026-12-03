@@ -145,8 +145,147 @@ final class HelpJumpTargetContractTest extends TestCase
             preg_match_all('~\bid="(help-[a-z0-9-]+)"~', $source, $written);
             $ids[$panel] = array_merge($written[1], array_column($this->derivedMarks($source), 'mark'));
         }
+        foreach ($this->helperHeadings() as $heading) {
+            if ($heading['id'] !== null) {
+                $ids[$heading['panel']][] = $heading['id'];
+            }
+        }
 
         return $ids;
+    }
+
+    /**
+     * AU15: functions outside the partials that write a heading tag themselves
+     * (a string literal opening `<h1` to `<h6`), found in lib/ with the
+     * tokenizer. A helper the System status page shares with the help, such as
+     * the status legend, renders its subheadings in the help without a
+     * help_subheading() call in the partial.
+     *
+     * @return array<string, string> function name => defining file
+     */
+    private function headingWriters(): array
+    {
+        $writers = [];
+        foreach ($this->portalSources() as $path) {
+            if (!str_contains($path, '/lib/') || str_contains($path, '/lib/help/')) {
+                continue;
+            }
+            $tokens = token_get_all((string) file_get_contents($path));
+            $count = count($tokens);
+            $depth = 0;
+            $pending = null;
+            $current = null;
+            $bodyDepth = 0;
+            for ($i = 0; $i < $count; $i++) {
+                $token = $tokens[$i];
+                if (is_array($token) && $token[0] === T_FUNCTION) {
+                    $next = $i + 1;
+                    while ($next < $count && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
+                        $next++;
+                    }
+                    // A named function; a closure has no name and stays inside its function.
+                    if (is_array($tokens[$next] ?? null) && $tokens[$next][0] === T_STRING) {
+                        $pending = $tokens[$next][1];
+                    }
+                    continue;
+                }
+                if ($token === '{' || (is_array($token) && in_array($token[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))) {
+                    if ($pending !== null && $current === null) {
+                        $current = $pending;
+                        $bodyDepth = $depth;
+                    }
+                    $pending = null;
+                    $depth++;
+                    continue;
+                }
+                if ($token === ';' && $pending !== null) {
+                    $pending = null; // an abstract or interface declaration
+                    continue;
+                }
+                if ($token === '}') {
+                    $depth--;
+                    if ($current !== null && $depth === $bodyDepth) {
+                        $current = null;
+                    }
+                    continue;
+                }
+                if ($current !== null && is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING
+                    && preg_match('~\A[\'"]<h[1-6]?(?![a-z])~', $token[1]) === 1) {
+                    $writers[$current] = $path;
+                }
+            }
+        }
+
+        return $writers;
+    }
+
+    /**
+     * Every call of a heading writer in a help partial, rendered with the
+     * literal arguments the partial passes, and each heading it writes.
+     *
+     * @return list<array{panel: string, call: string, tag: string, id: ?string}>
+     */
+    private function helperHeadings(): array
+    {
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        require_once $this->root() . '/lib/layout.php';
+        require_once $this->root() . '/lib/help_render.php';
+        $writers = $this->headingWriters();
+        $headings = [];
+        foreach ($this->partials() as $panel => $source) {
+            $tokens = token_get_all($source);
+            $count = count($tokens);
+            for ($i = 0; $i < $count; $i++) {
+                $token = $tokens[$i];
+                if (!is_array($token) || $token[0] !== T_STRING || !isset($writers[$token[1]])) {
+                    continue;
+                }
+                $next = $i + 1;
+                while ($next < $count && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
+                    $next++;
+                }
+                if (($tokens[$next] ?? null) !== '(') {
+                    continue;
+                }
+                $args = [];
+                for ($k = $next + 1; $k < $count && $tokens[$k] !== ')'; $k++) {
+                    $piece = $tokens[$k];
+                    if ($piece === ',' || (is_array($piece) && $piece[0] === T_WHITESPACE)) {
+                        continue;
+                    }
+                    self::assertIsArray($piece, $panel . ': ' . $token[1] . '() in a help partial takes literal arguments only');
+                    $args[] = match (true) {
+                        $piece[0] === T_LNUMBER => (int) $piece[1],
+                        $piece[0] === T_CONSTANT_ENCAPSED_STRING => stripslashes(substr($piece[1], 1, -1)),
+                        $piece[0] === T_STRING && in_array(strtolower($piece[1]), ['true', 'false'], true) => strtolower($piece[1]) === 'true',
+                        default => self::fail($panel . ': ' . $token[1] . '() in a help partial takes literal arguments only, not ' . $piece[1]),
+                    };
+                }
+                require_once $writers[$token[1]];
+                $function = $token[1];
+                self::assertTrue(is_callable($function), $function . ' is not defined by ' . $writers[$function]);
+                $call = $function . '(' . implode(', ', array_map(static fn (mixed $arg): string => var_export($arg, true), $args)) . ')';
+                $html = '';
+                ob_start();
+                try {
+                    $returned = $function(...$args);
+                } finally {
+                    $html = (string) ob_get_clean();
+                }
+                $html .= is_string($returned) ? $returned : '';
+                preg_match_all('~<(h[1-6])\b([^>]*)>~', $html, $found, PREG_SET_ORDER);
+                self::assertNotSame([], $found, $panel . ': ' . $call . ' writes no heading; the scan no longer matches the sources');
+                foreach ($found as $heading) {
+                    $id = preg_match('~\bid="([^"]+)"~', $heading[2], $match) === 1 ? $match[1] : null;
+                    $headings[] = ['panel' => $panel, 'call' => $call, 'tag' => $heading[1], 'id' => $id];
+                }
+            }
+        }
+
+        return $cache = $headings;
     }
 
     /**
@@ -225,6 +364,19 @@ final class HelpJumpTargetContractTest extends TestCase
         }
     }
 
+    /**
+     * AU15: a subheading written by a shared helper, such as the three axis
+     * headings of the status legend, carries a mark in the help as well.
+     */
+    public function testEverySubheadingOfASharedHelperCarriesAMark(): void
+    {
+        $headings = $this->helperHeadings();
+        self::assertNotSame([], $headings, 'no heading writer is called from a help partial; the scan no longer matches the sources');
+        foreach ($headings as $heading) {
+            self::assertMatchesRegularExpression('~\Ahelp-[a-z0-9-]+\z~', (string) $heading['id'], $heading['panel'] . ': ' . $heading['call'] . ' writes an ' . $heading['tag'] . ' without a jump mark');
+        }
+    }
+
     public function testEveryFaqQuestionCarriesAMark(): void
     {
         $stack = $this->partials()['stack'];
@@ -242,6 +394,13 @@ final class HelpJumpTargetContractTest extends TestCase
                 self::assertArrayNotHasKey($mark, $all, $panel . ': ' . $key . ' derives the same mark as ' . ($all[$mark] ?? ''));
                 $all[$mark] = $key;
             }
+        }
+        // The subheadings of shared helpers (AU15), as the help renders them.
+        foreach ($this->helperHeadings() as $heading) {
+            $mark = (string) $heading['id'];
+            self::assertArrayNotHasKey($mark, VIRTUSPHERE_HELP_SECTIONS, $heading['call'] . ' writes the registered section ' . $mark);
+            self::assertArrayNotHasKey($mark, $all, $heading['call'] . ' writes the same mark as ' . ($all[$mark] ?? ''));
+            $all[$mark] = $heading['call'];
         }
         // The FAQ questions, derived from the same catalog keys the loop renders.
         $count = Lang::countNumbered('help_stack.stack_q', 'de');

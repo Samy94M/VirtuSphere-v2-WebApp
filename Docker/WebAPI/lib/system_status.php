@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/constants.php';
 require_once __DIR__ . '/deploy_constants.php';
 require_once __DIR__ . '/directory_constants.php';
+require_once __DIR__ . '/help_render.php';
 require_once __DIR__ . '/status_evidence.php';
 require_once __DIR__ . '/status_vocabulary.php';
 require_once __DIR__ . '/system_status_urls.php';
@@ -95,8 +96,12 @@ function system_status_deviation_count(array $deviations, bool $hasInventory): ?
  * registered phrase with its badge and one sentence, grouped by axis. Derived
  * from the tone lists, so a new tone appears here without a second list; shared
  * by the System status page and the help panel.
+ *
+ * In the help ($helpMarks) each axis heading carries the jump mark derived from
+ * its catalog key, like every other help subheading (AU8, AU15); the System
+ * status page keeps its plain headings.
  */
-function system_status_vocabulary_legend(int $headingLevel = 3): void
+function system_status_vocabulary_legend(int $headingLevel = 3, bool $helpMarks = false): void
 {
     $axes = [
         'axis_level' => VIRTUSPHERE_STATUS_LEVEL_TONES,
@@ -104,7 +109,10 @@ function system_status_vocabulary_legend(int $headingLevel = 3): void
         'axis_activity' => VIRTUSPHERE_STATUS_ACTIVITY_TONES,
     ];
     foreach ($axes as $axisKey => $tones) {
-        echo '<h' . $headingLevel . '>' . h(__t('status_vocabulary.' . $axisKey)) . '</h' . $headingLevel . '><ul class="ampel-legend" data-legend="' . h($axisKey) . '">';
+        echo ($helpMarks
+            ? help_subheading('status_vocabulary.' . $axisKey, 'h' . $headingLevel)
+            : '<h' . $headingLevel . '>' . h(__t('status_vocabulary.' . $axisKey)) . '</h' . $headingLevel . '>')
+            . '<ul class="ampel-legend" data-legend="' . h($axisKey) . '">';
         foreach ($tones as $tone) {
             echo '<li>' . status_tone_badge($tone) . ' ' . h(__t('status_vocabulary.legend_' . $tone)) . '</li>';
             foreach (array_keys(VIRTUSPHERE_STATUS_PHRASES, $tone, true) as $phrase) {
