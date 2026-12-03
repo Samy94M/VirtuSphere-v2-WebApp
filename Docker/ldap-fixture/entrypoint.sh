@@ -47,8 +47,9 @@ dc)
 
     # ldap:/// (plaintext) is loopback-only in practice: nothing publishes
     # port 389 outside the container network, and it exists purely so the
-    # compose healthcheck can prove the process is alive without needing a
-    # trusted client cert. Real test traffic always goes over ldaps:///.
+    # compose healthcheck (/healthcheck.sh, a search without a bind) can
+    # prove slapd answers without needing a trusted client cert. Real test
+    # traffic always goes over ldaps:///.
     exec slapd -f "$CONF" -h "ldap:/// ldaps:///" -d 0 -u openldap -g openldap
     ;;
 tls-stub)

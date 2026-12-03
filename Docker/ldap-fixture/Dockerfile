@@ -18,6 +18,7 @@ COPY schema/virtusphere-fixture.schema /etc/ldap/schema/virtusphere-fixture.sche
 COPY slapd.conf.template /etc/ldap/slapd.conf.template
 COPY seed/base.ldif /etc/ldap/seed/base.ldif
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+COPY healthcheck.sh /healthcheck.sh
+RUN chmod +x /entrypoint.sh /healthcheck.sh
 
 ENTRYPOINT ["/entrypoint.sh"]

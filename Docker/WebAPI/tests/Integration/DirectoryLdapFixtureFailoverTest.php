@@ -140,7 +140,8 @@ final class DirectoryLdapFixtureFailoverTest extends TestCase
         $after = DirectoryLdapFixture::monitorBindCount(DirectoryLdapFixture::HOST_DC2, DirectoryLdapFixture::trustedBundle());
         // The monitorBindCount() probe itself binds once; the fixture's own
         // counter is the proof, so the assertion is "no attempt in between",
-        // not "count is zero".
+        // not "count is zero". Nothing else binds to dc2 (see
+        // testTheSecondControllerCountsNoBindButTheProbesWhileItsHealthcheckRuns).
         self::assertSame($before + 1, $after, 'dc2 must have been contacted only by this test\'s own probe bind, never for the rejected user bind.');
     }
 
@@ -160,7 +161,40 @@ final class DirectoryLdapFixtureFailoverTest extends TestCase
         }
 
         $after = DirectoryLdapFixture::monitorBindCount(DirectoryLdapFixture::HOST_DC2, DirectoryLdapFixture::trustedBundle());
-        self::assertGreaterThan($before, $after, 'A not-found search must still have reached dc2, unlike an authoritative credential rejection.');
+        // The second probe's own bind is one of the difference; only a
+        // second one is the app's service bind on dc2 (AU17: comparing with
+        // $before alone held even when dc2 was never reached).
+        self::assertGreaterThan($before + 1, $after, 'A not-found search must still have reached dc2, unlike an authoritative credential rejection.');
+    }
+
+    /**
+     * AU17: the bind counts above prove "not reached" only while nothing but
+     * this test's own probes binds to dc2. The fixture's compose healthcheck
+     * runs every few seconds; it used to bind anonymously (`ldapsearch -x`),
+     * and one such bind inside a test window turned 43 into 44. This test
+     * waits until a healthcheck has provably run against dc2 (its search
+     * moved the Search counter past this test's own probes) and requires
+     * that dc2 counted no bind but the probes'.
+     */
+    public function testTheSecondControllerCountsNoBindButTheProbesWhileItsHealthcheckRuns(): void
+    {
+        $bundle = DirectoryLdapFixture::trustedBundle();
+        $first = DirectoryLdapFixture::monitorOperationCounts(DirectoryLdapFixture::HOST_DC2, $bundle);
+        // The healthcheck runs every 5 s (Docker/qa/docker-compose.qa.yml);
+        // 30 s leaves room for a loaded host without making the test wait
+        // when it is not.
+        $deadline = directory_deadline_now() + 30;
+        $probes = 0;
+        do {
+            usleep(250_000);
+            $now = DirectoryLdapFixture::monitorOperationCounts(DirectoryLdapFixture::HOST_DC2, $bundle);
+            $probes++;
+            // Every earlier probe's search is complete, this probe's is not.
+            $foreignSearches = $now['search'] - $first['search'] - $probes;
+        } while ($foreignSearches < 1 && directory_deadline_now() < $deadline);
+
+        self::assertGreaterThanOrEqual(1, $foreignSearches, 'No healthcheck search reached dc2 within 30 s, so the window proves nothing.');
+        self::assertSame($first['bind'] + $probes, $now['bind'], 'Something other than this test\'s probes bound to dc2 while its healthcheck ran; the bind counts of this class would depend on timing.');
     }
 
     public function testARejectedServiceAccountPasswordPausesAutomaticBindsForTheRevision(): void

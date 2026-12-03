@@ -176,19 +176,47 @@ final class DirectoryLdapFixture
     /**
      * Reads the LDAP monitor backend's completed-bind counter for one
      * fixture host directly (native ext-ldap, not the app's adapter): the
-     * proof that a controller was, or was not, contacted at all.
+     * proof that a controller was, or was not, contacted at all. It holds
+     * only while nothing else binds to the fixture controller; the compose
+     * healthcheck of the dc role never binds for that reason (AU17,
+     * Docker/ldap-fixture/healthcheck.sh), and
+     * DirectoryLdapFixtureFailoverTest proves it.
      */
     public static function monitorBindCount(string $host, string $caBundlePem): int
+    {
+        return self::monitorOperationCounts($host, $caBundlePem)['bind'];
+    }
+
+    /**
+     * Reads the completed Bind and Search counters of one fixture host in a
+     * single monitor search. This probe binds once and searches once: its
+     * bind is complete and already counted when the counters are read, its
+     * own search is still running and is not.
+     *
+     * @return array{bind:int,search:int}
+     */
+    public static function monitorOperationCounts(string $host, string $caBundlePem): array
     {
         $caFile = directory_ca_file($caBundlePem);
         $connection = directory_ldap_connect($host, self::PORT, $caFile, directory_deadline_now() + 5);
         try {
             directory_ldap_bind($connection, self::SERVICE_BIND_DN, self::SERVICE_BIND_PASSWORD, VIRTUSPHERE_DIRECTORY_OUTCOME_SERVICE_BIND_REJECTED, directory_deadline_now() + 5);
-            $result = ldap_read($connection, 'cn=Bind,cn=Operations,cn=Monitor', '(objectclass=*)', ['monitorOpCompleted']);
-            assert($result !== false);
-            $entry = directory_ldap_single_entry($connection, $result);
+            $result = ldap_list($connection, 'cn=Operations,cn=Monitor', '(objectclass=*)', ['cn', 'monitorOpCompleted']);
+            if ($result === false) {
+                throw new RuntimeException('monitor operations not readable on ' . $host);
+            }
+            $entries = ldap_get_entries($connection, $result);
+            $counts = [];
+            for ($i = 0; $i < (int) ($entries['count'] ?? 0); $i++) {
+                $counts[strtolower(directory_ldap_first_text($entries[$i], 'cn'))] = directory_ldap_first_text($entries[$i], 'monitorOpCompleted');
+            }
+            foreach (['bind', 'search'] as $operation) {
+                if (!isset($counts[$operation]) || !ctype_digit($counts[$operation])) {
+                    throw new RuntimeException('monitor counter ' . $operation . ' missing on ' . $host);
+                }
+            }
 
-            return (int) directory_ldap_first_text($entry, 'monitorOpCompleted');
+            return ['bind' => (int) $counts['bind'], 'search' => (int) $counts['search']];
         } finally {
             @ldap_unbind($connection);
         }

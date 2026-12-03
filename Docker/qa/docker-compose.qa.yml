@@ -194,7 +194,9 @@ services:
         aliases:
           - dc1.vs-ldap.test
     healthcheck:
-      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://127.0.0.1", "-b", "", "-s", "base"]
+      # Never a bind: the tests count binds on this controller (AU17,
+      # Docker/ldap-fixture/healthcheck.sh).
+      test: ["CMD", "/healthcheck.sh"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -214,7 +216,9 @@ services:
         aliases:
           - dc2.vs-ldap.test
     healthcheck:
-      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://127.0.0.1", "-b", "", "-s", "base"]
+      # Never a bind: the tests count binds on this controller (AU17,
+      # Docker/ldap-fixture/healthcheck.sh).
+      test: ["CMD", "/healthcheck.sh"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -296,7 +300,9 @@ services:
         aliases:
           - dc-rotated.vs-ldap.test
     healthcheck:
-      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://127.0.0.1", "-b", "", "-s", "base"]
+      # Never a bind: the tests count binds on this controller (AU17,
+      # Docker/ldap-fixture/healthcheck.sh).
+      test: ["CMD", "/healthcheck.sh"]
       interval: 5s
       timeout: 5s
       retries: 10
