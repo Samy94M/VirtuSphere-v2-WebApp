@@ -77,7 +77,7 @@ return [
     'create_release_existing_confirm_new' => 'Wirklich festhalten, dass :name auf dem Host vorhanden ist, und diese VM binden? Ein späterer Lauf gleicht sie dann an, statt sie neu anzulegen.',
     'create_release_existing_flash_done_bound' => 'Die VM ist als vorhanden festgehalten. Ein erneuter Lauf kann sie jetzt angleichen.',
     'create_release_existing_flash_done_new' => 'Die VM ist als vorhanden festgehalten und gebunden. Ein erneuter Lauf kann sie jetzt angleichen.',
-    'create_release_existing_flash_lock_conflict' => 'Die Freigabe wurde nicht ausgeführt, weil gleichzeitig eine andere Änderung an VMs lief. Es wurde nichts geändert. Versuchen Sie es erneut.',
+    'create_release_existing_flash_lock_conflict' => 'Die Freigabe wurde nicht ausgeführt, weil gleichzeitig ein anderer Vorgang dieselben Daten belegt hielt. Es wurde nichts geändert. Versuchen Sie es erneut.',
     'create_release_blocker_existing_vm_not_in_inventory' => 'Im aktuellen Inventar dieses Zugangs gibt es keine VM mit genau diesem Namen.',
     'create_release_blocker_existing_bound_vm_renamed_on_host' => 'Die gebundene VM trägt auf dem Host einen anderen Namen. Benennen Sie sie im ESXi Host Client zurück, starten Sie einen Inventarabruf und sehen Sie danach erneut nach.',
     'create_release_blocker_existing_inventory_identity_incomplete' => 'Das Inventar nennt für diese VM keine vollständige Identität.',

@@ -245,9 +245,22 @@ function deploy_handle_create_unit_release_existing(mysqli $connection, array $u
         // deadlock (1213) or wait out the lock timeout (1205). MySQL picked this
         // request; repo_transaction() has rolled back release, binding and audit
         // row together. Nothing is written, and a second attempt decides anew.
+        // Any other database error keeps its unknown outcome: a lost connection
+        // at COMMIT may have committed, so it is never reported as "nothing changed".
         if (!in_array($exception->getCode(), [1213, 1205], true)) {
             throw $exception;
         }
+        // One server line per refused attempt, so its frequency stays visible in
+        // operation (AU15 fix N5). No audit row: the attempt was never decided,
+        // and its row would have belonged to the rolled-back transaction. The
+        // case is not known either, it was decided inside that transaction.
+        error_log(virtusphere_redact_log_text(sprintf(
+            '[virtusphere:portal-action] ref=%s action=create_unit_release_existing code=%d job=%d position=%d',
+            virtusphere_error_reference(),
+            $exception->getCode(),
+            $jobId,
+            $position
+        )));
         flash_set('warning', __t('deploy.create_release_existing_flash_lock_conflict'));
         redirect_to($target);
     }

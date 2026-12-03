@@ -77,7 +77,7 @@ return [
     'create_release_existing_confirm_new' => 'Really record that :name exists on the host and bind this VM? A later run will then align it instead of creating it again.',
     'create_release_existing_flash_done_bound' => 'The VM is recorded as existing. Another run can align it now.',
     'create_release_existing_flash_done_new' => 'The VM is recorded as existing and bound. Another run can align it now.',
-    'create_release_existing_flash_lock_conflict' => 'The release was not carried out because another change to VMs was running at the same time. Nothing was changed. Try again.',
+    'create_release_existing_flash_lock_conflict' => 'The release was not carried out because another operation was holding the same data at the same time. Nothing was changed. Try again.',
     'create_release_blocker_existing_vm_not_in_inventory' => 'The current inventory of this credential holds no VM with exactly this name.',
     'create_release_blocker_existing_bound_vm_renamed_on_host' => 'The bound VM has a different name on the host. Rename it back in the ESXi Host Client, start an inventory pull and look again afterwards.',
     'create_release_blocker_existing_inventory_identity_incomplete' => 'The inventory does not report a complete identity for this VM.',

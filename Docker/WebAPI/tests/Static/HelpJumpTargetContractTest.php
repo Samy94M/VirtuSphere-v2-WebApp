@@ -5,6 +5,10 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 2) . '/lib/help_page.php';
+// The heading writers are rendered in a test (AU15): layout.php installs the
+// portal's error handlers, so it loads here and not inside a test (AU15 fix N3).
+require_once dirname(__DIR__, 2) . '/lib/layout.php';
+require_once dirname(__DIR__, 2) . '/lib/help_render.php';
 
 /**
  * AU8: every jump target the portal points to exists, and every subheading and
@@ -231,8 +235,6 @@ final class HelpJumpTargetContractTest extends TestCase
         if ($cache !== null) {
             return $cache;
         }
-        require_once $this->root() . '/lib/layout.php';
-        require_once $this->root() . '/lib/help_render.php';
         $writers = $this->headingWriters();
         $headings = [];
         foreach ($this->partials() as $panel => $source) {

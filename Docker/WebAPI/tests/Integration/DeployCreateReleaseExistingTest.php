@@ -429,7 +429,7 @@ final class DeployCreateReleaseExistingTest extends TestCase
             $second->close();
         }
         self::assertSame(0, $failed['exit'], 'the lock-wait timeout ends as a refusal: ' . $failed['stderr'] . $failed['stdout']);
-        $this->assertLockConflictRefusal($failed);
+        $this->assertLockConflictRefusal($failed, 1205, $jobId);
         self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
         self::assertSame(0, $this->resolutionCount($jobId));
         self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid'], 'no binding without its audit row');
@@ -589,7 +589,7 @@ final class DeployCreateReleaseExistingTest extends TestCase
         }
 
         self::assertSame(0, $run['exit'], $run['stderr'] . $run['stdout']);
-        $this->assertLockConflictRefusal($run);
+        $this->assertLockConflictRefusal($run, 1213, $jobId);
         self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
         self::assertSame(0, $this->resolutionCount($jobId));
         self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid'], 'no binding after the deadlock');
@@ -605,6 +605,72 @@ final class DeployCreateReleaseExistingTest extends TestCase
         self::assertSame('success', (string) ($released['flash'][0]['type'] ?? ''), json_encode($released['flash']) ?: '');
         self::assertSame(1, $this->resolutionCount($jobId));
         self::assertSame(self::LIVE_UUID, $this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    /**
+     * 19 (AU15 fix N1): only a lock conflict is reported as "nothing changed".
+     * Any other database error keeps its unknown outcome (a lost connection at
+     * COMMIT may have committed) and ends in the page's catch-all with the
+     * correlation id. Here the resolution names an actor that does not exist
+     * (foreign key, 1452): nothing is written either.
+     */
+    public function test19AnotherDatabaseErrorIsNotReportedAsALockConflict(): void
+    {
+        [$jobId, $vmId] = $this->newUnit();
+        $this->freshInventory(self::LIVE_UUID);
+        $missing = (int) repo_scalar($this->db, 'SELECT COALESCE(MAX(id), 0) + 1000 FROM deploy_users');
+
+        $run = $this->runHandler(['id' => $missing, 'role' => VIRTUSPHERE_ROLE_ADMIN], $this->releasePost($jobId), 'post');
+
+        self::assertSame(0, $run['exit'], $run['stderr'] . $run['stdout']);
+        $this->assertUnexpectedError($run);
+        self::assertSame(VIRTUSPHERE_CREATE_RESULT_STATUS_UNCERTAIN, (string) repo_deploy_create_results($this->db, $jobId)[0]['status']);
+        self::assertSame(0, $this->resolutionCount($jobId));
+        self::assertNull($this->vmIdentity($vmId)['vm_instance_uuid']);
+    }
+
+    /**
+     * AU15 fix N2: a blocked retry says so and leads to the retry help, in
+     * the message after the POST and in the job list.
+     */
+    public function test20ABlockedRetryLinksTheRetryHelp(): void
+    {
+        [$jobId] = $this->newUnit();
+        $admin = ['id' => $this->userId, 'role' => VIRTUSPHERE_ROLE_ADMIN];
+
+        $run = $this->runHandler($admin, ['job_id' => (string) $jobId], 'retry');
+        self::assertSame(0, $run['exit'], $run['stderr'] . $run['stdout']);
+        $shown = json_encode($run['flash']) . ' ' . $run['stderr'];
+        self::assertCount(1, $run['flash'], $shown);
+        self::assertSame('error', (string) ($run['flash'][0]['type'] ?? ''), $shown);
+        self::assertSame(__t('deploy.retry_blocked'), (string) ($run['flash'][0]['message'] ?? ''), $shown);
+        self::assertSame(
+            ['url' => 'help.php#help-deploy-retry', 'label' => __t('help.link_deploy_retry')],
+            $run['flash'][0]['action'] ?? null,
+            $shown
+        );
+        self::assertSame(1, (int) repo_scalar($this->db, 'SELECT COUNT(*) FROM deploy_jobs WHERE mission_id = ?', 'i', [$this->missionId]), 'no new job');
+
+        // The job list, as deploy.php renders it for this mission. The view
+        // model reads the form state, which the portal bootstrap keeps in the session.
+        require_once dirname(__DIR__, 2) . '/lib/deploy_view_model.php';
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            $_SESSION = [];
+            session_start();
+        }
+        $html = (function (mysqli $connection, int $missionId): string {
+            extract(deploy_build_view_model($connection, $missionId), EXTR_SKIP);
+            ob_start();
+            require dirname(__DIR__, 2) . '/lib/deploy_jobs_panel.php';
+
+            return (string) ob_get_clean();
+        })($this->db, $this->missionId);
+        self::assertSame(1, preg_match('~<tr>\s*<td>' . $jobId . '</td>.*?</tr>~s', $html, $row), 'the job row is rendered');
+        self::assertStringContainsString(h(__t('deploy.retry_blocked_short')), $row[0]);
+        self::assertMatchesRegularExpression(
+            '~<a href="help\.php#help-deploy-retry" data-deploy-help="retry">' . preg_quote(h(__t('help.link_deploy_retry')), '~') . '</a>~',
+            $row[0]
+        );
     }
 
     // --- Consequences ---------------------------------------------------------
@@ -866,6 +932,7 @@ final class DeployCreateReleaseExistingTest extends TestCase
         $call = match ($entry) {
             'handler' => 'deploy_handle_create_unit_release_existing($db, $user, (int) $_POST["job_id"], deploy_job_log_url((int) $_POST["job_id"]));',
             'post' => '$_POST["action"] = "create_unit_release_existing"; deploy_handle_post($db, $user, 0);',
+            'retry' => '$_POST["action"] = "retry"; deploy_handle_post($db, $user, 0);',
             default => 'deploy_handle_recovery_action($db, $user, "create_unit_release_existing");',
         };
         // The PHPUnit bootstrap loads the locale; request.php is what the portal
@@ -875,7 +942,9 @@ final class DeployCreateReleaseExistingTest extends TestCase
             . 'require_once ' . var_export($root . '/lib/db.php', true) . ';'
             . 'require_once ' . var_export($root . '/lib/layout.php', true) . ';'
             . 'require_once ' . var_export($root . '/lib/deploy_recovery_actions.php', true) . ';'
-            . ($entry === 'post' ? 'require_once ' . var_export($root . '/lib/deploy_actions.php', true) . ';' : '')
+            . (in_array($entry, ['post', 'retry'], true) ? 'require_once ' . var_export($root . '/lib/deploy_actions.php', true) . ';' : '')
+            // Server lines (error_log()) go to this process's stderr, whatever php.ini names.
+            . 'ini_set("error_log", "");'
             . 'if (session_status() !== PHP_SESSION_ACTIVE) { $_SESSION = []; @session_start(); }'
             . 'register_shutdown_function(static function (): void { fwrite(STDERR, ' . var_export(self::FLASH_MARKER, true)
             . ' . json_encode(array_values((array) ($_SESSION["_flash"] ?? [])))); });'
@@ -936,16 +1005,47 @@ final class DeployCreateReleaseExistingTest extends TestCase
     }
 
     /**
-     * The request ended with exactly the lock-conflict warning, no error flash.
+     * The request ended with exactly the lock-conflict warning, no error flash,
+     * and left exactly one server line with the code, the job and the unit
+     * (AU15 fix N5), not the reference of an unexpected error.
      *
      * @param array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>} $run
      */
-    private function assertLockConflictRefusal(array $run): void
+    private function assertLockConflictRefusal(array $run, int $code, int $jobId): void
     {
         $shown = json_encode($run['flash']) . ' ' . $run['stderr'];
         self::assertCount(1, $run['flash'], $shown);
         self::assertSame('warning', (string) ($run['flash'][0]['type'] ?? ''), $shown);
         self::assertSame(__t('deploy.create_release_existing_flash_lock_conflict'), (string) ($run['flash'][0]['message'] ?? ''), $shown);
+        self::assertSame(1, preg_match_all('~\[virtusphere:portal-action\][^\n]*~', $run['stderr'], $lines), $shown);
+        self::assertMatchesRegularExpression(
+            '~\A\[virtusphere:portal-action\] ref=[0-9a-f]+ action=create_unit_release_existing code=' . $code . ' job=' . $jobId . ' position=1\z~',
+            trim($lines[0][0]),
+            'one server line, no message text'
+        );
+    }
+
+    /**
+     * The request ended in the page's catch-all: one error flash with the
+     * correlation id, no lock-conflict warning, and the server line of an
+     * unexpected error (R18), not the one of a lock conflict.
+     *
+     * @param array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>} $run
+     */
+    private function assertUnexpectedError(array $run): void
+    {
+        $shown = json_encode($run['flash']) . ' ' . $run['stderr'];
+        self::assertCount(1, $run['flash'], $shown);
+        self::assertSame('error', (string) ($run['flash'][0]['type'] ?? ''), $shown);
+        [$before, $after] = explode('@@REF@@', __t('layout.err_unexpected', ['ref' => '@@REF@@']));
+        self::assertMatchesRegularExpression(
+            '~\A' . preg_quote($before, '~') . '[0-9a-f]+' . preg_quote($after, '~') . '\z~',
+            (string) ($run['flash'][0]['message'] ?? ''),
+            $shown
+        );
+        self::assertStringContainsString('[virtusphere:portal-action] ref=', $run['stderr']);
+        self::assertStringContainsString('class=mysqli_sql_exception', $run['stderr']);
+        self::assertStringNotContainsString('action=create_unit_release_existing', $run['stderr'], 'not reported as a lock conflict');
     }
 
     /** @param array{exit:int,stdout:string,stderr:string,since:int,flash:list<array<string,mixed>>} $run */

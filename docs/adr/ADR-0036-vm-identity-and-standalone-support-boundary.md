@@ -151,8 +151,11 @@ locked. The search for another carrier of the UUID is a locking read
 rolls the release back. Without an index on the UUID column the locking read
 share-locks every row of `deploy_vms` until the short release commits, so two
 releases of case `new` in two missions, whatever their UUIDs, or a release and
-another VM writer can deadlock; MySQL then aborts one side, and a release so
-aborted writes nothing and is refused on the job log (AU15). The inventory is
+another VM writer can deadlock; MySQL then aborts one side (1213), or the
+waiting side runs into the lock wait timeout (1205), which any lock of the path
+can cause. A release so aborted writes nothing, leaves one server log line and
+is refused on the job log; any other database error keeps its unknown outcome
+(AU15). The inventory is
 read as the evidence of its pull, not locked:
 
 - the portal VM carries no instance UUID and still has the unit's name;
