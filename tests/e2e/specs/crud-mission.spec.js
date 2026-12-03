@@ -176,12 +176,21 @@ test('delete: Cancel keeps the row, Confirm removes it from the DB and the list'
   ).toHaveCount(0);
 });
 
-// The browser queues the dialog's close event as a task, so an Escape followed
-// by an immediate keyboard reopen can put the stale close AFTER the reopen.
-// core.js must not let it clear the fresh pending trigger, or the accept
-// closes the dialog without deleting anything. Keyboard-driven on purpose:
-// only back-to-back key presses are fast enough to hit the window.
-test('delete: Escape then an immediate reopen still submits the accept', async ({ page }) => {
+// The browser queues the dialog's close event as a task, so a keyboard reopen
+// can outrun it: Escape closes, the user reopens, and only then does the stale
+// close of the finished session arrive. core.js must not let it clear the fresh
+// pending trigger, or the accept closes the dialog without deleting anything.
+//
+// The test holds that close event back and delivers it after the reopen, so
+// the order is the same in every engine and on every run. Racing real key
+// presses against it did not test this reliably (AU16, 2026-12-03): Chromium
+// delivered the close after the reopen in 30 of 30 runs, Firefox before it in
+// 30 of 30, WebKit after it in 6 of 30. And WebKit closes on Escape only in a
+// later task, as the HTML spec describes for a close request, so an Enter pressed
+// right after Escape can still reach the open dialog's autofocused Cancel
+// (release lane 2026.12.1). The test therefore waits for the close and the
+// focus before it presses Enter.
+test('delete: a stale close after Escape and a keyboard reopen still submits the accept', async ({ page }) => {
   const name = PREFIX + 'del-reopen-1';
   const id = await createMission(page, name);
 
@@ -193,12 +202,33 @@ test('delete: Escape then an immediate reopen still submits the accept', async (
   await deleteButton.focus();
   await page.keyboard.press('Enter');
   await expect(dialog).toBeVisible();
-  // Deliberately no expect between the presses: the dialog closes and restores
-  // focus synchronously, and any polling wait here would let the queued close
-  // land before the reopen and miss the race window.
+
+  // Catch the next close event of the dialog in the capture phase of window,
+  // before any listener of core.js sees it.
+  await page.evaluate(() => {
+    window.__heldConfirmClose = false;
+    window.addEventListener('close', function hold(event) {
+      if (event.target instanceof Element && event.target.matches('[data-confirm-dialog]')) {
+        window.removeEventListener('close', hold, true);
+        event.stopImmediatePropagation();
+        window.__heldConfirmClose = true;
+      }
+    }, true);
+  });
+
   await page.keyboard.press('Escape');
+  await expect(dialog, 'Escape closes the dialog').toBeHidden();
+  await expect(deleteButton, 'closing gives the focus back to the Delete button').toBeFocused();
+  await page.waitForFunction(() => window.__heldConfirmClose === true);
+
   await page.keyboard.press('Enter');
-  await expect(dialog).toBeVisible();
+  await expect(dialog, 'Enter on the Delete button reopens the dialog').toBeVisible();
+
+  // The close of the first session arrives now, after the reopen.
+  await page.evaluate(() => {
+    document.querySelector('[data-confirm-dialog]').dispatchEvent(new Event('close'));
+  });
+  await expect(dialog, 'the stale close leaves the reopened dialog open').toBeVisible();
 
   await submitAndWaitForNavigation(page, dialog.locator('[data-confirm-accept]'), 'missions.php');
   expect(missionRow(id), 'the reopened dialog still deleted the mission').toBeNull();
