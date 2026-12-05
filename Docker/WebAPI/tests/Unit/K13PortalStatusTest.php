@@ -60,6 +60,12 @@ final class K13PortalStatusTest extends TestCase
         $html = self::httpsPanel(100 * 86400);
         self::assertStringContainsString('pinned MECM servers and client bundles', $html);
         self::assertStringContainsString('-CertThumbprint TESTSHA1', $html);
+        // AW2 (AU10): the command is locked until the cutover, and the card says so right under it.
+        self::assertMatchesRegularExpression(
+            '~-CertThumbprint TESTSHA1 \.\.\.</code>\s*<p class="hint">' . preg_quote(h(__t('settings.https_pin_command_locked')), '~') . '</p>~',
+            $html
+        );
+        self::assertStringContainsString('locked until the core/reporter cutover (MC01)', $html);
         self::assertMatchesRegularExpression('/data-confirm="[^"]*thumbprint changes/', $html);
     }
 

@@ -11,6 +11,7 @@ declare(strict_types=1);
  *
  * Loaded through the lib/repo/vms.php facade like every other VM-repo module.
  */
+require_once __DIR__ . '/../db_lock_conflict.php';
 
 /**
  * Explicitly starts or restarts the observation clock that is valid for the
@@ -162,7 +163,7 @@ function repo_start_vm_install_watch_at_registration(mysqli $db, int $vmId, arra
     try {
         repo_start_vm_install_watch_on_evidence($db, $vmId, ['fence' => $fence]);
     } catch (Throwable $exception) {
-        if ($exception instanceof mysqli_sql_exception && in_array($exception->getCode(), [1213, 1205], true)) {
+        if (db_is_lock_conflict($exception)) {
             throw $exception;
         }
         error_log('[mecm-updateid] vm ' . $vmId . ': automatic observation start failed: ' . virtusphere_redact_log_text($exception->getMessage()));

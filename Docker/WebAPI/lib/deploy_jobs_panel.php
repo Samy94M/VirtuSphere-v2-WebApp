@@ -28,6 +28,8 @@ require_once __DIR__ . '/deploy_late_start.php';
             <?php echo portal_filter_buttons(__t('deploy.apply')); ?>
         </form>
     </div>
+    <?php // AW2: the states in the Status column are explained where the job log links them too, also for an empty list. ?>
+    <p class="muted" data-deploy-help="jobs-head"><a href="<?php echo h(help_url('deploy', 'help-deploy-job-states')); ?>"><?php echo h(__t('help.link_deploy_job_states')); ?></a></p>
     <div class="table-wrap" tabindex="0"><table>
         <thead><tr><th><?php echo h(__t('deploy.th_id')); ?></th><th><?php echo h(__t('common.mission')); ?></th><th><?php echo h(__t('common.status')); ?></th><th><?php echo h(__t('deploy.label_mode')); ?></th><th><?php echo h(__t('deploy.th_credentials')); ?></th><th><?php echo h(__t('deploy.th_user')); ?></th><th><?php echo h(__t('common.updated')); ?></th><th><?php echo h(__t('common.actions')); ?></th></tr></thead>
         <tbody>

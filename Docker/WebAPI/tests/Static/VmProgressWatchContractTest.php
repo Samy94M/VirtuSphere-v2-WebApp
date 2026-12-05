@@ -199,7 +199,7 @@ final class VmProgressWatchContractTest extends TestCase
         self::assertStringContainsString("repo_start_vm_install_watch_on_evidence(\$db, \$vmId, ['fence' => \$fence]);", $atRegistration);
         self::assertStringContainsString('} catch (Throwable $exception) {', $atRegistration);
         self::assertStringContainsString(
-            'if ($exception instanceof mysqli_sql_exception && in_array($exception->getCode(), [1213, 1205], true)) {' . "\n" . '            throw $exception;',
+            'if (db_is_lock_conflict($exception)) {' . "\n" . '            throw $exception;',
             $atRegistration,
             'after a deadlock or lock wait timeout the transaction is gone; committing the rest would publish an empty middle'
         );

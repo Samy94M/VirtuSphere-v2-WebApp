@@ -12,6 +12,7 @@ declare(strict_types=1);
 // external check" records what a person established by looking somewhere this
 // system cannot see. Promising a remote effect from an HTTP request would be
 // promising exactly what is unavailable in the situation these exist for.
+require_once __DIR__ . '/db_lock_conflict.php';
 require_once __DIR__ . '/deploy_urls.php';
 require_once __DIR__ . '/remote_execution_constants.php';
 require_once __DIR__ . '/repo/deploy_jobs.php';
@@ -55,7 +56,7 @@ function deploy_handle_recovery_action(mysqli $connection, array $user, string $
         // form. A cleanup whose evidence changed in between is a different case
         // and must not be restarted on the strength of a look at the old one.
         $expected = request_string($_POST, 'result_hash');
-        $retried = repo_transaction($connection, static function () use ($connection, $jobId, $executionId, $expected, $actorId): bool {
+        $retried = deploy_recovery_refuse_lock_conflict($connection, 'remote_cleanup_retry', ['job' => $jobId, 'execution' => $executionId], 'deploy.recovery_flash_cleanup_lock_conflict', $target, static fn (): bool => repo_transaction($connection, static function () use ($connection, $jobId, $executionId, $expected, $actorId): bool {
             $retried = repo_deploy_retry_remote_cleanup($connection, $executionId, $expected === '' ? null : $expected);
             audit_event_required(
                 $connection,
@@ -68,7 +69,7 @@ function deploy_handle_recovery_action(mysqli $connection, array $user, string $
             );
 
             return $retried;
-        });
+        }));
         // A refusal is reported as one. Saying "queued" for a request the
         // database declined would leave somebody waiting for a retry that is
         // not going to happen.
@@ -86,7 +87,7 @@ function deploy_handle_recovery_action(mysqli $connection, array $user, string $
         deploy_handle_create_unit_release_existing($connection, $user, $jobId, $target);
     }
 
-    $resolutionId = repo_transaction($connection, static function () use ($connection, $jobId, $executionId, $actorId): int {
+    $resolutionId = deploy_recovery_refuse_lock_conflict($connection, 'remote_review_document', ['job' => $jobId, 'execution' => $executionId], 'deploy.recovery_flash_documented_lock_conflict', $target, static fn (): int => repo_transaction($connection, static function () use ($connection, $jobId, $executionId, $actorId): int {
         $resolutionId = repo_deploy_record_external_review(
             $connection,
             $jobId,
@@ -111,7 +112,7 @@ function deploy_handle_recovery_action(mysqli $connection, array $user, string $
         );
 
         return $resolutionId;
-    });
+    }));
     flash_set('success', __t('deploy.recovery_flash_documented'));
     redirect_to($target);
 }
@@ -148,7 +149,7 @@ function deploy_handle_create_unit_release(mysqli $connection, array $user, int 
 
     // LG-09 / HA-23: the release and the row that records it are one transaction. Before, a
     // committed release could leave without its row when the insert failed.
-    $outcome = repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
+    $outcome = deploy_recovery_refuse_lock_conflict($connection, 'create_unit_release', ['job' => $jobId, 'position' => $position], 'deploy.create_release_flash_lock_conflict', $target, static fn (): array => repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
         $outcome = repo_deploy_create_release_unit(
             $connection,
             $jobId,
@@ -176,7 +177,7 @@ function deploy_handle_create_unit_release(mysqli $connection, array $user, int 
         );
 
         return $outcome;
-    });
+    }));
     // A refusal is reported as one. Saying "released" for a request the
     // evidence declined would send somebody straight into a retry that is
     // still - correctly - blocked.
@@ -207,63 +208,42 @@ function deploy_handle_create_unit_release_existing(mysqli $connection, array $u
     $position = request_int($_POST, 'position');
     $actorId = (int) ($user['id'] ?? 0);
 
-    try {
-        $outcome = repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
-            $outcome = repo_deploy_create_release_existing_unit(
-                $connection,
-                $jobId,
-                $position,
-                $actorId,
-                request_string($_POST, 'reason'),
-                request_trimmed($_POST, 'reference') === '' ? null : mb_substr(request_trimmed($_POST, 'reference'), 0, 255),
-                request_string($_POST, 'recent_tasks_checked') === '1',
-                request_string($_POST, 'own_vm_checked') === '1'
-            );
-            $context = ['position' => $position];
-            if ($outcome['released']) {
-                $context['resolution_id'] = (int) $outcome['resolution_id'];
-                $context['release_case'] = (string) $outcome['case'];
-            } else {
-                $context['blocker'] = (string) ($outcome['blockers'][0] ?? 'release_unit_not_uncertain');
-            }
-            audit_event_required(
-                $connection,
-                VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING,
-                'deploy_job',
-                $jobId,
-                $outcome['released'] ? VIRTUSPHERE_AUDIT_RESULT_SUCCESS : VIRTUSPHERE_AUDIT_RESULT_FAILURE,
-                $context,
-                $actorId
-            );
-
-            return $outcome;
-        });
-    } catch (mysqli_sql_exception $exception) {
-        // AU15 (AU5 review F1): case `new` holds its own VM row and then
-        // share-locks every row of deploy_vms, so two such releases in two
-        // missions, whatever their UUIDs, or one against another VM writer can
-        // deadlock (1213) or wait out the lock timeout (1205). MySQL picked this
-        // request; repo_transaction() has rolled back release, binding and audit
-        // row together. Nothing is written, and a second attempt decides anew.
-        // Any other database error keeps its unknown outcome: a lost connection
-        // at COMMIT may have committed, so it is never reported as "nothing changed".
-        if (!in_array($exception->getCode(), [1213, 1205], true)) {
-            throw $exception;
-        }
-        // One server line per refused attempt, so its frequency stays visible in
-        // operation (AU15 fix N5). No audit row: the attempt was never decided,
-        // and its row would have belonged to the rolled-back transaction. The
-        // case is not known either, it was decided inside that transaction.
-        error_log(virtusphere_redact_log_text(sprintf(
-            '[virtusphere:portal-action] ref=%s action=create_unit_release_existing code=%d job=%d position=%d',
-            virtusphere_error_reference(),
-            $exception->getCode(),
+    // AU15 (AU5 review F1): case `new` holds its own VM row and then
+    // share-locks every row of deploy_vms, so two such releases in two
+    // missions, whatever their UUIDs, or one against another VM writer can
+    // deadlock or wait out the lock timeout. deploy_recovery_refuse_lock_conflict()
+    // refuses such an attempt; its server line names the unit, not the case,
+    // which was decided inside the rolled-back transaction.
+    $outcome = deploy_recovery_refuse_lock_conflict($connection, 'create_unit_release_existing', ['job' => $jobId, 'position' => $position], 'deploy.create_release_flash_lock_conflict', $target, static fn (): array => repo_transaction($connection, static function () use ($connection, $jobId, $position, $actorId): array {
+        $outcome = repo_deploy_create_release_existing_unit(
+            $connection,
             $jobId,
-            $position
-        )));
-        flash_set('warning', __t('deploy.create_release_existing_flash_lock_conflict'));
-        redirect_to($target);
-    }
+            $position,
+            $actorId,
+            request_string($_POST, 'reason'),
+            request_trimmed($_POST, 'reference') === '' ? null : mb_substr(request_trimmed($_POST, 'reference'), 0, 255),
+            request_string($_POST, 'recent_tasks_checked') === '1',
+            request_string($_POST, 'own_vm_checked') === '1'
+        );
+        $context = ['position' => $position];
+        if ($outcome['released']) {
+            $context['resolution_id'] = (int) $outcome['resolution_id'];
+            $context['release_case'] = (string) $outcome['case'];
+        } else {
+            $context['blocker'] = (string) ($outcome['blockers'][0] ?? 'release_unit_not_uncertain');
+        }
+        audit_event_required(
+            $connection,
+            VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CREATE_RELEASED_EXISTING,
+            'deploy_job',
+            $jobId,
+            $outcome['released'] ? VIRTUSPHERE_AUDIT_RESULT_SUCCESS : VIRTUSPHERE_AUDIT_RESULT_FAILURE,
+            $context,
+            $actorId
+        );
+
+        return $outcome;
+    }));
     $done = $outcome['case'] === VIRTUSPHERE_CREATE_RELEASE_EXISTING_CASE_NEW
         ? 'deploy.create_release_existing_flash_done_new'
         : 'deploy.create_release_existing_flash_done_bound';
@@ -272,4 +252,56 @@ function deploy_handle_create_unit_release_existing(mysqli $connection, array $u
         __t($outcome['released'] ? $done : 'deploy.create_release_flash_refused')
     );
     redirect_to($target);
+}
+
+/**
+ * One attempt of a recovery action, with the one refusal every action gives
+ * when it loses a lock conflict (AU15 for the release as existing, AW2 H2 for
+ * all of them). $attempt is the action's own outermost repo_transaction();
+ * the handler writes it out itself, so the audit row stays lexically inside
+ * it (AuditTransactionOwnershipContractTest).
+ *
+ * A deadlock or a lock wait timeout (db_is_lock_conflict()) means another
+ * transaction held the same rows. MySQL picked this request, and the
+ * outermost repo_transaction() has rolled back the change and its audit row
+ * together: nothing is written, and a second attempt decides anew. Inside an
+ * outer transaction that would not hold, so the refusal is never given there. The operator gets
+ * the action's own warning on the job log instead of an unexpected error.
+ * Any other database error keeps its unknown outcome and propagates to the
+ * page's catch-all: a lost connection at COMMIT may have committed, so it is
+ * never reported as "nothing changed".
+ *
+ * One server line per refused attempt, so its frequency stays visible in
+ * operation (AU15 fix N5), in the R18 shape without message text. No audit
+ * row: the attempt was never decided, and its row would have belonged to the
+ * rolled-back transaction.
+ *
+ * @template T
+ * @param array<string,int> $subject what the attempt was about, for the server line
+ * @param callable(): T $attempt
+ * @return T
+ */
+function deploy_recovery_refuse_lock_conflict(mysqli $connection, string $action, array $subject, string $refusalKey, string $target, callable $attempt): mixed
+{
+    $outermost = repo_transaction_depth($connection) === 0;
+    try {
+        return $attempt();
+    } catch (mysqli_sql_exception $exception) {
+        if (!$outermost || !db_is_lock_conflict($exception)) {
+            throw $exception;
+        }
+        $fields = '';
+        foreach ($subject as $name => $value) {
+            $fields .= sprintf(' %s=%d', $name, $value);
+        }
+        error_log(virtusphere_redact_log_text(sprintf(
+            '[virtusphere:portal-action] ref=%s action=%s code=%d%s',
+            virtusphere_error_reference(),
+            $action,
+            $exception->getCode(),
+            $fields
+        )));
+        flash_set('warning', __t($refusalKey));
+        redirect_to($target);
+    }
 }

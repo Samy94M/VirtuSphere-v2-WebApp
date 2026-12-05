@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 return [
     'https_pin_consumers' => 'When the certificate changes, pinned MECM servers and client bundles need its new SHA-1 thumbprint. Check the Windows certificate chain; update the installer with -CertThumbprint and rebuild client bundles.',
+    'https_pin_command_locked' => 'This call and the rebuild of client bundles are locked until the core/reporter cutover (MC01).',
     'title' => 'Settings',
     'tabs_label' => 'Settings sections',
     'tab_deploy' => 'Deploy',

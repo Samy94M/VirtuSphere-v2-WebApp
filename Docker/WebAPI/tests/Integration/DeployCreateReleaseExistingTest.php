@@ -1016,7 +1016,7 @@ final class DeployCreateReleaseExistingTest extends TestCase
         $shown = json_encode($run['flash']) . ' ' . $run['stderr'];
         self::assertCount(1, $run['flash'], $shown);
         self::assertSame('warning', (string) ($run['flash'][0]['type'] ?? ''), $shown);
-        self::assertSame(__t('deploy.create_release_existing_flash_lock_conflict'), (string) ($run['flash'][0]['message'] ?? ''), $shown);
+        self::assertSame(__t('deploy.create_release_flash_lock_conflict'), (string) ($run['flash'][0]['message'] ?? ''), $shown);
         self::assertSame(1, preg_match_all('~\[virtusphere:portal-action\][^\n]*~', $run['stderr'], $lines), $shown);
         self::assertMatchesRegularExpression(
             '~\A\[virtusphere:portal-action\] ref=[0-9a-f]+ action=create_unit_release_existing code=' . $code . ' job=' . $jobId . ' position=1\z~',

@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 return [
     'https_pin_consumers' => 'Bei einem Zertifikatswechsel müssen angeheftete MECM-Server und Client-Bundles den neuen SHA-1-Fingerabdruck erhalten. Prüfen Sie die Windows-Zertifikatskette; aktualisieren Sie den Installer mit -CertThumbprint und bauen Sie Client-Bundles neu.',
+    'https_pin_command_locked' => 'Dieser Aufruf und der Neubau der Client-Bundles sind bis zum Core-/Reporter-Cutover gesperrt (MC01).',
     'title' => 'Einstellungen',
     'tabs_label' => 'Einstellungsbereiche',
     'tab_deploy' => 'Bereitstellung',

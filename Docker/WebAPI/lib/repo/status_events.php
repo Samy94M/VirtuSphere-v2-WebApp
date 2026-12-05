@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../status.php';
 require_once __DIR__ . '/../log_redaction.php';
+require_once __DIR__ . '/../db_lock_conflict.php';
 
 /**
  * Records one state transition. The insert is best-effort by design: the state
@@ -24,10 +25,10 @@ function repo_record_vm_status_event(mysqli $db, int $vmId, string $lifecycleSta
         $stmt->bind_param('issssi', $vmId, $lifecycleState, $mecmSyncState, $legacyStatus, $note, $userId);
         $stmt->execute();
     } catch (mysqli_sql_exception $exception) {
-        // 1213 deadlock, 1205 lock wait timeout: MySQL has discarded the
-        // transaction (1213) or the statement is in an unknown state (1205).
-        // Continuing would commit an empty middle.
-        if (in_array($exception->getCode(), [1213, 1205], true)) {
+        // Deadlock or lock wait timeout: MySQL has discarded the transaction or
+        // the statement is in an unknown state. Continuing would commit an
+        // empty middle.
+        if (db_is_lock_conflict($exception)) {
             throw $exception;
         }
 

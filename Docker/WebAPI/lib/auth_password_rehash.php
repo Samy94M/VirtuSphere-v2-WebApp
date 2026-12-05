@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/db_lock_conflict.php';
+
 /**
  * Stand-in hash for a sign-in without a usable stored hash (unknown name,
  * locked or deactivated account). It is the hash of a discarded random value,
@@ -41,10 +43,10 @@ function auth_rehash_password_if_needed(mysqli $db, int $userId, string $plainte
         $stmt->bind_param('si', $hash, $userId);
         $stmt->execute();
     } catch (Throwable $exception) {
-        // This write runs inside the login's repo_transaction(). A deadlock (1213) or a
-        // lock wait timeout (1205) has discarded or left in doubt that transaction, so
-        // the caller must see it rather than commit the rest of the login without this step.
-        if ($exception instanceof mysqli_sql_exception && in_array($exception->getCode(), [1213, 1205], true)) {
+        // This write runs inside the login's repo_transaction(). A deadlock or a lock
+        // wait timeout has discarded or left in doubt that transaction, so the caller
+        // must see it rather than commit the rest of the login without this step.
+        if (db_is_lock_conflict($exception)) {
             throw $exception;
         }
         // Anything else leaves the old hash in place, which stays valid; one line says so.

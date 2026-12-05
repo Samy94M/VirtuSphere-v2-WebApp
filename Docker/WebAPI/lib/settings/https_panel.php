@@ -93,6 +93,8 @@ require_once __DIR__ . '/../portal_controls.php';
                 </table></div>
                 <p class="hint"><?php echo h(__t('settings.https_pin_consumers')); ?></p>
                 <code class="wrap-anywhere">install-VirtuSphere-MECM.ps1 -Scheme https -CertThumbprint <?php echo h($httpsMeta['thumbprint']); ?> ...</code>
+                <?php // AU10: the command and the bundle rebuild are locked until the cutover (MC01); the help says so, the card did not. ?>
+                <p class="hint"><?php echo h(__t('settings.https_pin_command_locked')); ?></p>
             <?php } ?>
         </section>
 
