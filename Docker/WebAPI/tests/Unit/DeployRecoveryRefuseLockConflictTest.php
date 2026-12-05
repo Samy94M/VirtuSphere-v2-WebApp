@@ -53,13 +53,15 @@ final class DeployRecoveryRefuseLockConflictTest extends TestCase
 
     private function assertPropagates(mysqli $connection, int $code): void
     {
+        $thrown = null;
         try {
             deploy_recovery_refuse_lock_conflict($connection, 'remote_review_document', ['job' => 1], 'deploy.recovery_flash_documented_lock_conflict', 'deploy_log.php?id=1', static function () use ($code): int {
                 throw new mysqli_sql_exception('fixture', $code);
             });
-            self::fail('the attempt returned instead of throwing');
         } catch (mysqli_sql_exception $exception) {
-            self::assertSame($code, $exception->getCode());
+            $thrown = $exception;
         }
+        self::assertInstanceOf(mysqli_sql_exception::class, $thrown, 'the exception reaches the caller');
+        self::assertSame($code, $thrown->getCode());
     }
 }
