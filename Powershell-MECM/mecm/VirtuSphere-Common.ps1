@@ -2345,22 +2345,31 @@ function Limit-VsImporterOpenPackages {
 #
 # Normalisierter Vergleichsschluessel eines Windows-Rolloutnamens. Spiegelt
 # mecm_hostname_key() auf der PHP-Seite EXAKT: trimmen und ASCII-Case-Fold, nie
-# kuerzen, nie reparieren. Bewusst ToLowerInvariant statt ToLower: unter einer
-# tuerkischen Locale bildet ToLower() das I nicht auf i ab, und dann waere
-# "BACKUP-1" auf diesem Server ein anderer Rechner als auf jedem anderen.
+# kuerzen, nie reparieren. Getrimmt werden genau die Zeichen von PHP trim()
+# (Leerzeichen, Tab, LF, CR, NUL, VT), gefaltet nur A-Z: .NET Trim() nahm auch
+# Unicode-Leerraum weg und ToLowerInvariant() faltete auch Nicht-ASCII, PHP nicht
+# (AW4, gemeinsame Vektoren in Docker/WebAPI/tests/fixtures/hostname-key-vectors.json).
+# Die reine ASCII-Faltung haengt auch von keiner Locale ab: unter einer
+# tuerkischen bildete ToLower() das I nicht auf i ab.
+$script:VsHostnameTrimChars = [char[]]@([char]0x20, [char]0x09, [char]0x0A, [char]0x0D, [char]0x00, [char]0x0B)
 function ConvertTo-VsHostnameKey {
     param([string]$Hostname)
-    if ([string]::IsNullOrWhiteSpace($Hostname)) { return '' }
-    return $Hostname.Trim().ToLowerInvariant()
+    if ($null -eq $Hostname) { return '' }
+    $chars = $Hostname.Trim($script:VsHostnameTrimChars).ToCharArray()
+    for ($i = 0; $i -lt $chars.Length; $i++) {
+        $code = [int]$chars[$i]
+        if ($code -ge 65 -and $code -le 90) { $chars[$i] = [char]($code + 32) }
+    }
+    return (-join $chars)
 }
 
 # Ist der Name als MECM-Geraetename ueberhaupt verwendbar? Spiegelt
 # mecm_hostname_is_rollout_valid(): NetBIOS, hoechstens 15 Zeichen, kein Punkt,
-# kein fuehrender/abschliessender Bindestrich.
+# kein fuehrender/abschliessender Bindestrich; getrimmt wie dort.
 function Test-VsRolloutHostname {
     param([string]$Hostname)
-    if ([string]::IsNullOrWhiteSpace($Hostname)) { return $false }
-    return ($Hostname.Trim() -cmatch '^[A-Za-z0-9]([A-Za-z0-9-]{0,13}[A-Za-z0-9])?$')
+    if ($null -eq $Hostname) { return $false }
+    return ($Hostname.Trim($script:VsHostnameTrimChars) -cmatch '^[A-Za-z0-9]([A-Za-z0-9-]{0,13}[A-Za-z0-9])?$')
 }
 
 # Baut die drei Multimaps eines Scans aus der Get-CMDevice-Vollabfrage.
@@ -3421,6 +3430,301 @@ function Send-VsUnownedReport {
     } catch {
         # Letzte Sicherung: auch ein Programmierfehler hier darf den Sync nicht stoppen.
         try { Write-VsUnownedReportNotice -Now (Get-Date) -Message ('Bericht nicht verwalteter Mitgliedschaften nicht gebaut: {0}' -f $_.Exception.Message) } catch { Write-Debug $_ }
+        return 'failed'
+    }
+}
+
+# ===========================================================================
+# Namenspruefung vor der Bereitstellung (AW4, ADR-0043 Amendment 4)
+# ----------------------------------------------------------------------------
+# getNameCheckList liefert die Windows-Hostnamen der VMs, die noch nicht an
+# MECM gebunden sind (meist noch ohne MAC, weil sie noch nicht bereitgestellt
+# sind). Der Sync vergleicht sie mit demselben Geraeteindex wie die
+# Identitaetsaufloesung und meldet ueber reportNameCheck nur die Treffer:
+# ResourceIDs (hoechstens fuenf), Anzahl, mit/ohne MAC. Keine fremden Namen,
+# keine fremden MACs, keine Schreibaktion in MECM. Eigener Fehlerpfad: ein
+# Fehler hier aendert weder outcome noch Zaehler noch Ursachen des Laufs. Das
+# Portal (lib/mecm_name_check_constants.php) ist die SSoT der Zahlen unten,
+# Pester (VirtuSphere.MecmNameCheck.Tests.ps1) haelt den Spiegel. Portal first:
+# ein altes Portal antwortet 400 (unbekannte Aktion); dann ruht nur die
+# Namenspruefung 15 Minuten.
+# ===========================================================================
+$script:VsNameCheckSchemaVersion = 1          # VIRTUSPHERE_MECM_NAME_CHECK_SCHEMA_VERSION
+$script:VsNameCheckMaxEntries = 500           # VIRTUSPHERE_MECM_NAME_CHECK_MAX_ENTRIES
+$script:VsNameCheckMaxBodyBytes = 65536       # VIRTUSPHERE_MECM_NAME_CHECK_MAX_BODY_BYTES
+$script:VsNameCheckMaxDevices = 5             # VIRTUSPHERE_MECM_NAME_CHECK_MAX_DEVICES
+$script:VsNameCheckResourceIdMax = 4294967295 # VIRTUSPHERE_MECM_NAME_CHECK_RESOURCE_ID_MAX
+$script:VsNameCheckIntervalSeconds = 900      # VIRTUSPHERE_MECM_NAME_CHECK_INTERVAL_SECONDS
+# Die Liste wird hoechstens so oft gelesen; eine geaenderte Liste prueft sofort.
+$script:VsNameCheckListPollSeconds = 60
+$script:VsNameCheckPauseSeconds = 900
+$script:VsNameCheckPauseStatusCodes = @(400, 404, 413)
+# Zustand im Prozess: naechster Listenabruf, letzte Pruefung, Pause, Log.
+$script:VsNameCheckListDue = [datetime]::MinValue
+$script:VsNameCheckLastAt = $null
+$script:VsNameCheckLastSignature = $null
+$script:VsNameCheckPausedUntil = $null
+$script:VsNameCheckLastNoticeLog = $null
+
+# Eine MECM-ResourceID als Zahl (1 bis 2^32-1), sonst $null. Nichts wird geraten.
+function ConvertTo-VsNameCheckResourceId {
+    param($Value)
+    if ($null -eq $Value -or $Value -is [bool]) { return $null }
+    $text = ([string]$Value).Trim()
+    if ($text -cnotmatch '^[0-9]{1,10}$') { return $null }
+    $number = [long]$text
+    if ($number -lt 1 -or $number -gt $script:VsNameCheckResourceIdMax) { return $null }
+    return $number
+}
+
+# Die reine Entscheidung je VM: $null (kein Treffer) oder der Treffer mit
+# device_count und hoechstens fuenf Geraeten {resource_id, has_mac}, nach
+# ResourceID sortiert. Dieselbe Regel wie Resolve-VsDeviceIdentity fuer eine
+# ungebundene VM, vorweggenommen: kein Geraet mit dem Namen ist frei; genau ein
+# Geraet mit dem Namen, das eine MAC dieser VM traegt, wuerde der Import
+# uebernehmen; alles andere sperrt nach der Bereitstellung (mac_conflict oder
+# device_identity_ambiguous) und ist deshalb schon jetzt ein Treffer.
+function Get-VsNameCheckHit {
+    param(
+        [Parameter(Mandatory)]$Index,
+        [string]$Hostname,
+        [string[]]$Macs = @()
+    )
+    if (-not (Test-VsRolloutHostname $Hostname)) { return $null }
+    $records = @(Get-VsIndexHits -Map $Index.ByName -Key (ConvertTo-VsHostnameKey $Hostname))
+    $byId = [System.Collections.Generic.SortedDictionary[long,object]]::new()
+    foreach ($record in $records) {
+        $resourceId = ConvertTo-VsNameCheckResourceId $record.ResourceID
+        if ($null -eq $resourceId -or $byId.ContainsKey($resourceId)) { continue }
+        $byId[$resourceId] = @(ConvertTo-VsNormalizedMacList $record.MACAddress)
+    }
+    if ($byId.Count -eq 0) { return $null }
+    if ($byId.Count -eq 1) {
+        $vmMacs = @{}
+        foreach ($mac in @($Macs)) {
+            $normalized = ConvertTo-VsNormalizedMac ([string]$mac)
+            if ($normalized) { $vmMacs[$normalized] = $true }
+        }
+        foreach ($recordMacs in $byId.Values) {
+            foreach ($recordMac in @($recordMacs)) {
+                if ($vmMacs.ContainsKey([string]$recordMac)) { return $null }
+            }
+        }
+    }
+    $devices = New-Object System.Collections.Generic.List[object]
+    foreach ($entry in $byId.GetEnumerator()) {
+        if ($devices.Count -ge $script:VsNameCheckMaxDevices) { break }
+        $devices.Add([ordered]@{ resource_id = [long]$entry.Key; has_mac = (@($entry.Value).Count -gt 0) })
+    }
+    return [ordered]@{ device_count = [int]$byId.Count; devices = [object[]]$devices.ToArray() }
+}
+
+# Liest die Antwort von getNameCheckList: Ok, Truncated und die VMs mit
+# vm_id, rollout_revision, vm_hostname und macs. Eine Zeile mit unbrauchbaren
+# Werten faellt weg (das Portal liefert sie nie); ein unbekanntes Schema ist
+# kein Ergebnis.
+function ConvertFrom-VsNameCheckList {
+    param($Response)
+    $fail = @{ Ok = $false; Truncated = $false; Vms = @() }
+    if ($null -eq $Response) { return $fail }
+    $schema = $Response.PSObject.Properties['schema_version']
+    if ($null -eq $schema -or [string]$schema.Value -cne [string]$script:VsNameCheckSchemaVersion) { return $fail }
+    $truncatedProperty = $Response.PSObject.Properties['truncated']
+    $vmsProperty = $Response.PSObject.Properties['vms']
+    if ($null -eq $truncatedProperty -or $truncatedProperty.Value -isnot [bool] -or $null -eq $vmsProperty) { return $fail }
+    $vms = New-Object System.Collections.Generic.List[object]
+    foreach ($vm in @($vmsProperty.Value | ForEach-Object { $_ })) {
+        if ($null -eq $vm) { continue }
+        $vmId = ConvertTo-VsDeviceCauseNumber -Value $vm.vm_id
+        $revision = ConvertTo-VsDeviceCauseNumber -Value $vm.rollout_revision
+        $hostname = [string]$vm.vm_hostname
+        if ($null -eq $vmId -or $null -eq $revision -or -not (Test-VsRolloutHostname $hostname) -or $hostname -cne $hostname.Trim()) { continue }
+        $macs = @(@($vm.macs) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
+        $vms.Add([pscustomobject]@{ VmId = $vmId; Revision = $revision; Hostname = $hostname; Macs = $macs })
+    }
+    return @{ Ok = $true; Truncated = [bool]$truncatedProperty.Value; Vms = $vms.ToArray() }
+}
+
+# Inhalt der Liste fuer den Takt: geaendert heisst sofort pruefen.
+function Get-VsNameCheckListSignature {
+    param([object[]]$Vms = @(), [bool]$Truncated)
+    $parts = @(@($Vms) | Sort-Object { [int]$_.VmId } | ForEach-Object {
+        '{0}:{1}:{2}:{3}' -f $_.VmId, $_.Revision, (ConvertTo-VsHostnameKey $_.Hostname), ((@($_.Macs | ForEach-Object { ConvertTo-VsNormalizedMac ([string]$_) }) | Sort-Object) -join '|')
+    })
+    return ('truncated={0};{1}' -f $Truncated.ToString().ToLowerInvariant(), ($parts -join ','))
+}
+
+# Body als kompaktes UTF-8 (ohne BOM), wie beim Ursachenbericht.
+function ConvertTo-VsNameCheckBodyBytes {
+    param([Parameter(Mandatory)][string]$RunId, [bool]$Complete, [object[]]$Entries = @())
+    $body = [ordered]@{
+        schema_version = $script:VsNameCheckSchemaVersion
+        run_id         = $RunId
+        complete       = $Complete
+        hits           = [object[]]@($Entries)
+    }
+    $json = ConvertTo-Json -InputObject $body -Depth 8 -Compress
+    return , ([Text.Encoding]::UTF8.GetBytes($json))
+}
+
+# Eine 2xx-Antwort ist erst mit success und dem Echo dieser run_id eine Quittung.
+function Test-VsNameCheckAcknowledgement {
+    param($Response, [Parameter(Mandatory)][string]$RunId)
+    try { Assert-VsPortalSuccess -Response $Response -Operation 'reportNameCheck' } catch { return $false }
+    $echo = $null
+    if ($Response -is [System.Collections.IDictionary]) {
+        $echo = $Response['run_id']
+    } else {
+        $property = $Response.PSObject.Properties['run_id']
+        if ($null -ne $property) { $echo = $property.Value }
+    }
+    return ([string]$echo -ceq $RunId)
+}
+
+# Gedrosseltes Tageslog der Namenspruefung (eigenes Fenster).
+function Write-VsNameCheckNotice {
+    param([Parameter(Mandatory)][string]$Message, [Parameter(Mandatory)][datetime]$Now)
+    $last = $script:VsNameCheckLastNoticeLog
+    if ($null -ne $last) {
+        $elapsed = ($Now - $last).TotalSeconds
+        if ($elapsed -ge 0 -and $elapsed -lt $script:VsReportThrottleSeconds) {
+            Write-Debug $Message
+            return
+        }
+    }
+    Write-VsLog -Level WARN -Message $Message
+    $script:VsNameCheckLastNoticeLog = $Now
+}
+
+# Haelt die Namenspruefung nach einer Antwort an, die ein Portal ohne diese
+# Aktionen gibt (400, 404) oder die die Groesse ablehnt (413).
+function Set-VsNameCheckPauseOnStatus {
+    param($ErrorRecord, [Parameter(Mandatory)][datetime]$Now, [Parameter(Mandatory)][string]$What)
+    $status = Get-VsErrorStatusCode -ErrorRecord $ErrorRecord
+    if ($null -ne $status -and $script:VsNameCheckPauseStatusCodes -contains [int]$status) {
+        $script:VsNameCheckPausedUntil = $Now.AddSeconds($script:VsNameCheckPauseSeconds)
+        Write-VsNameCheckNotice -Now $Now -Message ('{0} abgelehnt (HTTP {1}), Namenspruefung ruht {2} Minuten; kennt das Portal die Namenspruefung noch nicht? {3}' -f $What, $status, [int]($script:VsNameCheckPauseSeconds / 60), (Get-VsErrorDetail -ErrorRecord $ErrorRecord))
+    } else {
+        Write-VsNameCheckNotice -Now $Now -Message ('{0} fehlgeschlagen: {1}' -f $What, (Get-VsErrorDetail -ErrorRecord $ErrorRecord))
+    }
+}
+
+# Sendet die Treffer einer Pruefung. Mehr als 500 Eintraege oder mehr als
+# 64 KiB kuerzen hinten und senden complete=false (das Portal ergaenzt dann nur).
+# Rueckgabe: sent, unconfirmed oder failed.
+function Send-VsNameCheckReport {
+    param(
+        [Parameter(Mandatory)]$Config,
+        [Parameter(Mandatory)][string]$RunId,
+        [bool]$Complete = $false,
+        [object[]]$Entries = @(),
+        [datetime]$Now = (Get-Date)
+    )
+    $entries = @($Entries)
+    $effectiveComplete = $Complete
+    $sendEntries = $entries
+    if ($sendEntries.Count -gt $script:VsNameCheckMaxEntries) {
+        $sendEntries = @($sendEntries | Select-Object -First $script:VsNameCheckMaxEntries)
+        $effectiveComplete = $false
+    }
+    $bytes = ConvertTo-VsNameCheckBodyBytes -RunId $RunId -Complete $effectiveComplete -Entries $sendEntries
+    if ($bytes.Length -gt $script:VsNameCheckMaxBodyBytes) {
+        $effectiveComplete = $false
+        $lo = 0
+        $hi = $sendEntries.Count
+        while ($lo -lt $hi) {
+            $mid = [int][Math]::Floor(($lo + $hi + 1) / 2)
+            $probe = ConvertTo-VsNameCheckBodyBytes -RunId $RunId -Complete $false -Entries @($sendEntries | Select-Object -First $mid)
+            if ($probe.Length -le $script:VsNameCheckMaxBodyBytes) { $lo = $mid } else { $hi = $mid - 1 }
+        }
+        $sendEntries = @($sendEntries | Select-Object -First $lo)
+        $bytes = ConvertTo-VsNameCheckBodyBytes -RunId $RunId -Complete $false -Entries $sendEntries
+    }
+    if ($sendEntries.Count -lt $entries.Count) {
+        Write-VsNameCheckNotice -Now $Now -Message ('Namenspruefung gekuerzt: {0} von {1} Treffern gesendet, complete=false.' -f $sendEntries.Count, $entries.Count)
+    }
+    try {
+        $response = Invoke-VsApi -Config $Config -Path '/mecm_report.php?action=reportNameCheck' -Method POST -Body $bytes -TimeoutSec 5
+    } catch {
+        Set-VsNameCheckPauseOnStatus -ErrorRecord $_ -Now $Now -What 'Bericht der Namenspruefung'
+        return 'failed'
+    }
+    if (-not (Test-VsNameCheckAcknowledgement -Response $response -RunId $RunId)) {
+        Write-VsNameCheckNotice -Now $Now -Message 'Bericht der Namenspruefung ohne Quittung (success oder run_id fehlt); die naechste Pruefung sendet erneut.'
+        return 'unconfirmed'
+    }
+    return 'sent'
+}
+
+# Ein Durchgang der Namenspruefung, aufgerufen nach jedem Lauf des Device-Syncs.
+# -Index ist der Geraeteindex dieses Laufs, wenn der Lauf MECM gelesen hat;
+# sonst liest -ReadDevices (Get-CMDevice -Fast) nur, wenn geprueft wird. Geprueft
+# wird hoechstens alle 15 Minuten oder sofort bei geaenderter Liste; die Liste
+# selbst wird hoechstens einmal je Minute gelesen. Wirft nie. Rueckgabe fuer
+# Tests und Diagnose: paused, idle, failed, unchanged, sent, unconfirmed.
+function Invoke-VsNameCheck {
+    param(
+        [Parameter(Mandatory)]$Config,
+        $Index = $null,
+        [scriptblock]$ReadDevices,
+        [datetime]$Now = (Get-Date)
+    )
+    try {
+        $paused = $script:VsNameCheckPausedUntil
+        if ($null -ne $paused -and $Now -lt $paused -and ($paused - $Now).TotalSeconds -le $script:VsNameCheckPauseSeconds) { return 'paused' }
+        if ($Now -lt $script:VsNameCheckListDue) { return 'idle' }
+        $script:VsNameCheckListDue = $Now.AddSeconds($script:VsNameCheckListPollSeconds)
+
+        try {
+            $response = Invoke-VsApi -Config $Config -Path '/mecm-api.php?action=getNameCheckList' -TimeoutSec 20
+        } catch {
+            Set-VsNameCheckPauseOnStatus -ErrorRecord $_ -Now $Now -What 'Liste der Namenspruefung'
+            return 'failed'
+        }
+        $list = ConvertFrom-VsNameCheckList -Response $response
+        if (-not $list.Ok) {
+            Write-VsNameCheckNotice -Now $Now -Message 'Liste der Namenspruefung unbrauchbar (Schema oder Felder); keine Pruefung.'
+            return 'failed'
+        }
+
+        $signature = Get-VsNameCheckListSignature -Vms $list.Vms -Truncated $list.Truncated
+        $last = $script:VsNameCheckLastAt
+        $intervalDue = $null -eq $last -or ($Now - [datetime]$last).TotalSeconds -ge $script:VsNameCheckIntervalSeconds -or ($Now - [datetime]$last).TotalSeconds -lt 0
+        if (-not $intervalDue -and $signature -ceq [string]$script:VsNameCheckLastSignature) { return 'unchanged' }
+        # Auch ein misslungener Versuch zaehlt als Pruefung: sonst liefe die
+        # MECM-Vollabfrage bei einem gestoerten Provider jede Minute.
+        $script:VsNameCheckLastAt = $Now
+        $script:VsNameCheckLastSignature = $signature
+
+        $entries = New-Object System.Collections.Generic.List[object]
+        if (@($list.Vms).Count -gt 0) {
+            if ($null -eq $Index) {
+                if ($null -eq $ReadDevices) { return 'failed' }
+                try {
+                    $Index = New-VsMecmDeviceIndex -Devices @(& $ReadDevices)
+                } catch {
+                    Write-VsNameCheckNotice -Now $Now -Message ('Namenspruefung: MECM-Geraete nicht lesbar, naechste Pruefung in {0} Minuten: {1}' -f [int]($script:VsNameCheckIntervalSeconds / 60), $_.Exception.Message)
+                    return 'failed'
+                }
+            }
+            foreach ($vm in @($list.Vms)) {
+                $hit = Get-VsNameCheckHit -Index $Index -Hostname $vm.Hostname -Macs $vm.Macs
+                if ($null -eq $hit) { continue }
+                $entries.Add([ordered]@{
+                    vm_id            = [int]$vm.VmId
+                    rollout_revision = [int]$vm.Revision
+                    vm_hostname      = [string]$vm.Hostname
+                    device_count     = [int]$hit.device_count
+                    devices          = [object[]]@($hit.devices)
+                })
+            }
+        }
+        if ($entries.Count -gt 0) {
+            Write-VsLog -Message ('Namenspruefung: {0} von {1} VMs tragen einen Windows-Hostnamen, den in MECM schon ein Geraet traegt.' -f $entries.Count, @($list.Vms).Count)
+        }
+        return (Send-VsNameCheckReport -Config $Config -RunId (New-VsRunId) -Complete (-not $list.Truncated) -Entries $entries.ToArray() -Now $Now)
+    } catch {
+        try { Write-VsNameCheckNotice -Now (Get-Date) -Message ('Namenspruefung nicht ausgefuehrt: {0}' -f $_.Exception.Message) } catch { Write-Debug $_ }
         return 'failed'
     }
 }

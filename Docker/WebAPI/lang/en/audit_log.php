@@ -242,6 +242,7 @@ return [
     'ident_retention_status_events' => 'status_events',
     'ident_retention_package_report_runs' => 'package_report_runs',
     'ident_retention_device_sync_causes' => 'device_sync_causes',
+    'ident_retention_mecm_name_hits' => 'mecm_name_hits',
     'code_auth_source_local' => 'local',
     'code_auth_source_active_directory' => 'active_directory',
 

@@ -17,6 +17,7 @@ require_once __DIR__ . '/vm_urls.php';
 require_once __DIR__ . '/deploy_urls.php';
 require_once __DIR__ . '/deploy_log_filter.php';
 require_once __DIR__ . '/system_status_urls.php';
+require_once __DIR__ . '/help_page.php';
 require_once __DIR__ . '/package_report_page.php';
 
 /**
@@ -95,6 +96,7 @@ function vm_finding_href(array $finding, int $missionId, int $vmId, array $workC
         VIRTUSPHERE_VM_FINDING_LINK_DEPLOY => deploy_mission_url($missionId),
         VIRTUSPHERE_VM_FINDING_LINK_SYSTEM_STATUS_MECM => system_status_url(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_MECM),
         VIRTUSPHERE_VM_FINDING_LINK_SYSTEM_STATUS_ESXI => system_status_url(VIRTUSPHERE_SYSTEM_STATUS_ANCHOR_ESXI),
+        VIRTUSPHERE_VM_FINDING_LINK_HELP_MECM_NAME => help_url('missions', 'help-mecm-name-check'),
         VIRTUSPHERE_VM_FINDING_LINK_PACKAGE_RUN => package_report_detail_url(
             $missionId,
             $vmId,

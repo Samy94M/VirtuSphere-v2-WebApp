@@ -14,6 +14,7 @@ Jeder Eintrag der IP-Freigaben trägt eine Rolle; ein Gate lässt nur IPs seiner
 | `deploy_vm_touch.php` | – | `vm_touch` | `ansible_host` | nein | nur das Journal des Auftrags (`esxi_touched`) |
 | `mecm-api.php` | `getDeviceList` | `device_list` | `mecm_server` | nein | nichts |
 | `mecm-api.php` | `getDeviceInfos` | `device_infos` | `client` | ja | nichts |
+| `mecm-api.php` | `getNameCheckList` | `device_list` | `mecm_server` | nein | nichts |
 | `mecm_client_ack.php` | – | `client_ack` | `client` | ja | Lebenszyklus `os_installed`, Stufenwert 5/5 |
 | `mecm_packages.php` | – | `package_catalog` | `mecm_server` | nein | Paket- und Betriebssystemkatalog |
 | `mecm_report.php` | `reportPhase` | `client_phase` | `client` | ja | Clientereignis zur Anzeige |
@@ -21,11 +22,12 @@ Jeder Eintrag der IP-Freigaben trägt eine Rolle; ein Gate lässt nur IPs seiner
 | `mecm_report.php` | `reportRun` | `server_report` | `mecm_server` | nein | Laufbericht der Serveraufgabe |
 | `mecm_report.php` | `reportDeviceCauses` | `server_report` | `mecm_server` | nein | Wartegrund je VM aus dem Devices Sync zur Anzeige |
 | `mecm_report.php` | `reportUnownedMemberships` | `server_report` | `mecm_server` | nein | MECM-Regeln ohne Provenienz je VM aus dem Devices Sync zur Anzeige im VM-Editor |
+| `mecm_report.php` | `reportNameCheck` | `server_report` | `mecm_server` | nein | MECM-Geräte mit dem Windows-Hostnamen einer noch nicht gebundenen VM zur Anzeige |
 | `mecm_report.php` | `reportPackageRun` | `package_report` | `client` | nein | Paketbericht |
 | `mecm_updateid.php` | `updateDevice` | `device_update` | `mecm_server` | nein | ResourceID, Lebenszyklus `os_installing`, MECM `registered`, Stufenwert 4/5 |
 | `mecm_updateid.php` | `reportMembership` | `device_update` | `mecm_server` | nein | Herkunft der Collection-Mitgliedschaften |
 
-`heartbeat`, `reportRun`, `reportDeviceCauses` und `reportUnownedMemberships` verlangen zusätzlich den Report-Token im Kopf `X-VirtuSphere-Token`, sobald einer eingestellt ist (`machine_api_report_token_ok()`). Die übrigen Dateien in `Docker/WebAPI/` (`function.php`, `index.php`, `intern.php`, `mysql.php`) sind Einbindungen oder Weiterleitungen, keine Endpunkte. Die Liste der Endpunkte führt `VIRTUSPHERE_MACHINE_API_ENDPOINTS`.
+`heartbeat`, `reportRun`, `reportDeviceCauses`, `reportUnownedMemberships` und `reportNameCheck` verlangen zusätzlich den Report-Token im Kopf `X-VirtuSphere-Token`, sobald einer eingestellt ist (`machine_api_report_token_ok()`). Die übrigen Dateien in `Docker/WebAPI/` (`function.php`, `index.php`, `intern.php`, `mysql.php`) sind Einbindungen oder Weiterleitungen, keine Endpunkte. Die Liste der Endpunkte führt `VIRTUSPHERE_MACHINE_API_ENDPOINTS`.
 
 ## Rollout-Fence
 
@@ -111,7 +113,7 @@ Der ACK lässt den MECM-Zustand und das Flag `updated` stehen; `registered` schr
 
 ```mermaid
 flowchart TD
-    post["POST mecm_report.php?action=…"] --> token{"heartbeat, reportRun, reportDeviceCauses oder reportUnownedMemberships: Report-Token gültig, falls eingestellt?"}
+    post["POST mecm_report.php?action=…"] --> token{"heartbeat, reportRun, reportDeviceCauses, reportUnownedMemberships oder reportNameCheck: Report-Token gültig, falls eingestellt?"}
     token -->|nein| denied["401 und Auditzeile mecm.report_token_rejected"]
     token -->|ja oder andere Aktion| body{"Body innerhalb der Grenze und JSON-Objekt?"}
     body -->|nein| bad["413 oder 400; 400 Invalid action specified bei unbekannter Aktion"]
@@ -120,7 +122,7 @@ flowchart TD
     action -->|heartbeat| beat["IP-Rolle mecm_server, Quelle aus der Liste, Intervall im erlaubten Bereich; Statuszeile der Quelle berühren"]
     action -->|reportRun| run["IP-Rolle mecm_server, Bericht prüfen und speichern; der erste V2-Bericht einer Quelle schreibt mecm.reporter_upgraded"]
     action -->|reportPackageRun| pkg["IP-Rolle client, V1-Ereignis prüfen, genau eine VM aus den MACs, Zäune und Wiederholung in einer Transaktion"]
-    action -->|reportDeviceCauses oder reportUnownedMemberships| causes["IP-Rolle mecm_server, V1-Bericht prüfen; je Eintrag Revision prüfen (Wartegründe auch die Geräteliste), sonst stale oder unknown_vm zählen; Wartegründe: complete ersetzt den Rest; Regeln ohne Provenienz: nur geprobte Collections ersetzt; in einer Transaktion"]
+    action -->|reportDeviceCauses, reportUnownedMemberships oder reportNameCheck| causes["IP-Rolle mecm_server, V1-Bericht prüfen; je Eintrag Revision prüfen (Wartegründe auch die Geräteliste, Namenstreffer auch Bindung und Namensschlüssel), sonst stale oder unknown_vm zählen; Wartegründe und Namenstreffer: complete ersetzt den Rest; Regeln ohne Provenienz: nur geprobte Collections ersetzt; in einer Transaktion"]
     action -->|andere| bad
     phase --> ok["200, gegebenenfalls mit deduplicated; kein Lebenszyklus geändert"]
     beat --> ok
@@ -135,7 +137,7 @@ flowchart TD
     class denied,bad blocked;
 ```
 
-Die Grenze ist `VIRTUSPHERE_CLIENT_EVENT_MAX_BODY_BYTES`, für `reportPackageRun` `VIRTUSPHERE_PACKAGE_REPORT_MAX_BODY_BYTES`, für `reportDeviceCauses` `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_BODY_BYTES` und für `reportUnownedMemberships` `VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_BODY_BYTES`. Ein abgelehntes Gate ergibt 403.
+Die Grenze ist `VIRTUSPHERE_CLIENT_EVENT_MAX_BODY_BYTES`, für `reportPackageRun` `VIRTUSPHERE_PACKAGE_REPORT_MAX_BODY_BYTES`, für `reportDeviceCauses` `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_BODY_BYTES` für `reportUnownedMemberships` `VIRTUSPHERE_MECM_UNOWNED_REPORT_MAX_BODY_BYTES` und für `reportNameCheck` `VIRTUSPHERE_MECM_NAME_CHECK_MAX_BODY_BYTES`. Ein abgelehntes Gate ergibt 403.
 
 **Phasen der Clients.** `reportPhase` prüft MAC-Adresse, Phase und Ereignis vor dem Gate; eine unbekannte MAC-Adresse ist 404. Duplikat, Tagesgrenze (24 Stunden gleitend) und Einfügen teilen sich eine Transaktion (`repo_client_event_record_once()`); eine erreichte Tagesgrenze schreibt eine je VM gedrosselte Auditzeile `mecm.client_event_cap_reached`.
 
@@ -146,6 +148,8 @@ Die Grenze ist `VIRTUSPHERE_CLIENT_EVENT_MAX_BODY_BYTES`, für `reportPackageRun
 **Wartegründe je VM.** `reportDeviceCauses` prüft den geschlossenen Bericht (`device_sync_causes_validate()`, höchstens `VIRTUSPHERE_DEVICE_SYNC_CAUSE_MAX_ENTRIES` Einträge, eine Ursache je VM) und speichert ihn (`repo_vm_sync_causes_record()`). Die Rollout-Fence entscheidet hier je Eintrag statt mit 409 für den ganzen Bericht: Eine ältere oder höhere Revision und eine VM, die nicht mehr auf der Geräteliste steht, zählen als `stale`, eine gelöschte VM als `unknown_vm`; beides schreibt nichts und keine Auditzeile (ADR-0043 Nachtrag). Nur `complete = true` entfernt die Ursachen anderer Läufe; eine identische Wiederholung ändert nichts und meldet `deduplicated`. Der Bericht schreibt nie in `deploy_vms`.
 
 **Regeln ohne Provenienz.** `reportUnownedMemberships` (ADR-0034 Nachtrag 11) prüft den geschlossenen Bericht (`mecm_unowned_report_validate()`: je VM die geprobten CollectionIDs und darunter die gewünschten, vorhandenen Regeln ohne Provenienz) und speichert ihn (`repo_mecm_unowned_record()`). Die Fence entscheidet je Eintrag wie bei `reportDeviceCauses`, ohne die Geräteliste; ersetzt werden nur die geprobten Collections der VM. Der Bericht schreibt weder `deploy_vms` noch Provenienz noch Auditzeilen; übernehmen kann eine Regel nur ein Mensch im VM-Editor.
+
+**Namensprüfung vor der Bereitstellung.** Der Devices Sync liest `getNameCheckList` (ADR-0043 Nachtrag 4): die VMs ohne MECM-Bindung, nie aus einer Vorlagenmission, nur mit gültigem Rollout-Hostnamen, die neuesten zuerst und höchstens `VIRTUSPHERE_MECM_NAME_CHECK_LIST_MAX_VMS` (sonst `truncated`), je VM mit `vm_id`, `rollout_revision`, `vm_hostname` und `macs`. Die Abfrage schreibt nichts. `reportNameCheck` prüft den geschlossenen Bericht (`mecm_name_check_validate()`) und speichert ihn (`repo_vm_mecm_name_hits_record()`). Die Fence entscheidet je Eintrag: VM weiter ungebunden, keine Vorlage, Revision aktuell, gleicher Namensschlüssel; der bedingte Schreibbefehl wiederholt das. `complete = true` ersetzt die Treffer anderer Läufe. Der Bericht schreibt weder `deploy_vms` noch Auditzeilen und sperrt keine Bereitstellung.
 
 ## Paketkatalog
 

@@ -1,0 +1,37 @@
+{
+  "_comment": [
+    "Cross-language SSoT for the Windows rollout hostname identity (ADR-0043, AW4).",
+    "Two implementations agree on this table or a build fails: mecm_hostname_key() and",
+    "mecm_hostname_is_rollout_valid() (Docker/WebAPI/lib/mecm_hostname.php), and",
+    "ConvertTo-VsHostnameKey and Test-VsRolloutHostname (Powershell-MECM/mecm/VirtuSphere-Common.ps1).",
+    "",
+    "Why: the portal sends a hostname to the device sync, the sync compares it with the MECM",
+    "device names by this key, and the portal stores the key of what the sync reported. A key",
+    "that differs on one side makes a name check hit vanish or a claim collide with no error.",
+    "PHPUnit MecmHostnameVectorsTest and Pester VirtuSphere.MecmNameCheck.Tests.ps1 read this file.",
+    "Non-ASCII stays as JSON escapes so the file is ASCII; trim is exactly PHP trim()",
+    "(space, tab, LF, CR, NUL, VT), folding is A-Z only."
+  ],
+  "vectors": [
+    {"input": "Backup-12345", "key": "backup-12345", "rollout_valid": true, "why": "plain name"},
+    {"input": "  Backup-12345 ", "key": "backup-12345", "rollout_valid": true, "why": "spaces are trimmed"},
+    {"input": "\tFILES-1\n", "key": "files-1", "rollout_valid": true, "why": "tab and LF are trimmed"},
+    {"input": "\u000bHost\r", "key": "host", "rollout_valid": true, "why": "vertical tab and CR are trimmed"},
+    {"input": "\u0000Host\u0000", "key": "host", "rollout_valid": true, "why": "NUL is trimmed like PHP trim()"},
+    {"input": "BACKUP-1", "key": "backup-1", "rollout_valid": true, "why": "capital I folds to i under every locale"},
+    {"input": "A", "key": "a", "rollout_valid": true, "why": "one character"},
+    {"input": "ABCDEFGHIJKLMNO", "key": "abcdefghijklmno", "rollout_valid": true, "why": "15 characters is the NetBIOS limit"},
+    {"input": "ABCDEFGHIJKLMNOP", "key": "abcdefghijklmnop", "rollout_valid": false, "why": "16 characters is too long and is never cut"},
+    {"input": "ABCDEFGHIJKLMNOPQRST", "key": "abcdefghijklmnopqrst", "rollout_valid": false, "why": "20 characters stay 20"},
+    {"input": "", "key": "", "rollout_valid": false, "why": "empty"},
+    {"input": "   ", "key": "", "rollout_valid": false, "why": "only spaces"},
+    {"input": "host.local", "key": "host.local", "rollout_valid": false, "why": "a dot is not repaired"},
+    {"input": "-host", "key": "-host", "rollout_valid": false, "why": "leading hyphen"},
+    {"input": "host-", "key": "host-", "rollout_valid": false, "why": "trailing hyphen"},
+    {"input": "host_1", "key": "host_1", "rollout_valid": false, "why": "underscore"},
+    {"input": "BÄCKUP", "key": "bÄckup", "rollout_valid": false, "why": "non-ASCII letters are not folded"},
+    {"input": "İSTANBUL", "key": "İstanbul", "rollout_valid": false, "why": "dotted capital I is not ASCII and not folded"},
+    {"input": " Backup ", "key": " backup ", "rollout_valid": false, "why": "no-break space is not trimmed by PHP trim()"},
+    {"input": "Host　", "key": "host　", "rollout_valid": false, "why": "ideographic space is not trimmed"}
+  ]
+}

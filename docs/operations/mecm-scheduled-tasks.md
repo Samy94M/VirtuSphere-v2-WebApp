@@ -88,6 +88,8 @@ Die Ursache je VM ist ein eigener Anzeigekanal neben dem Laufbericht. Gepaart wi
 
 Ein zweiter Anzeigekanal, `reportUnownedMemberships`, folgt nach der Ursachenmeldung: Er meldet je VM mit vollständig gelesener Mitgliedschaft die Direktregeln ohne Provenienz, die das Portal im VM-Editor unter „Nicht verwaltete Mitgliedschaften in MECM“ zeigt. Er nutzt Token und IP-Freigabe wie `reportRun`, ändert weder Laufergebnis noch Journal und ruht nach 400, 404 oder 413 ebenfalls 15 Minuten.
 
+Als letzter Schritt prüft der Sync ab `device-sync/2.3` alle 15 Minuten oder bei geänderter Liste die Windows-Hostnamen der noch nicht an MECM gebundenen VMs (`getNameCheckList`) gegen die Geräte in MECM und meldet die Treffer über `reportNameCheck`. Die Prüfung schreibt nichts in MECM, ändert weder Laufergebnis noch Journal und ruht nach 400, 404 oder 413 allein 15 Minuten ([Namensprüfung vor der Bereitstellung](mecm-integration.md#namensprüfung-vor-der-bereitstellung)).
+
 ## Packages Sync
 
 Meldet dem Portal den MECM-Katalog: Jede Device Collection im Ordner `VirtuSphere_Applications` ist ein Paket, jede Task Sequence ein Betriebssystem. Gesendet wird nur bei Änderung oder spätestens stündlich. Das Portal zieht fehlende Einträge zurück, löscht sie aber nicht; der Wartungsdienst entfernt zurückgezogene Pakete erst nach `VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS` Tagen und nur, wenn keine VM sie mehr nutzt und ihre Zuweisungen nie umgehängt wurden; ein Paket, dessen Zuweisungen einmal automatisch auf eine höhere Version umgehängt wurden (etwa bei Vorlagen-VMs), bleibt dauerhaft stehen. Echte VMs hängt das Portal nie selbst um. Wie das Portal die Lieferung annimmt, zeigt der [Paketkatalog](machine-api-flows.md#paketkatalog) der Machine-API.

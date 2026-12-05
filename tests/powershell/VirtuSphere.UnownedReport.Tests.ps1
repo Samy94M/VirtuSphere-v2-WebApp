@@ -300,6 +300,6 @@ Describe 'Device-sync wiring (TS1-K8)' {
             $parent = $parent.Parent
         }
         $script:Source.IndexOf('Send-VsUnownedReport -Config') | Should -BeGreaterThan $script:Source.IndexOf('Send-VsDeviceCauseReport -Config $config -RunId $runId')
-        $script:Source | Should -Match "\`$SCRIPT_VERSION = 'device-sync/2\.2'"
+        $script:Source | Should -Match "\`$SCRIPT_VERSION = 'device-sync/2\.[2-9]'"
     }
 }

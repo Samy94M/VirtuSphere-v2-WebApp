@@ -13,6 +13,7 @@ require_once __DIR__ . '/lib/machine_api.php';
 require_once __DIR__ . '/lib/defaults.php'; // mission_name_is_template(), the one template predicate (MA-13)
 require_once __DIR__ . '/lib/status.php';
 require_once __DIR__ . '/lib/repo/mecm_provenance.php';
+require_once __DIR__ . '/lib/repo/vm_mecm_name_hits.php';
 require_once __DIR__ . '/lib/vm_disk_layout.php';
 
 /** @var mysqli $connection Provided by mysql.php. */
@@ -212,6 +213,22 @@ try {
         }
 
         machine_api_json($data);
+    }
+
+    // AW4 (ADR-0043 Amendment 4): the Windows hostnames of the VMs not yet bound
+    // to MECM, so the device sync can say BEFORE the deployment that a MECM
+    // device already carries one. Read only, same gate as getDeviceList; the
+    // fields per VM are the pinned VIRTUSPHERE_MECM_NAME_CHECK_LIST_FIELDS.
+    if ($action === 'getNameCheckList') {
+        if (!$ipAllowed) {
+            machine_api_forbidden($clientIp, $connection);
+        }
+        $list = repo_mecm_name_check_list($connection);
+        machine_api_json([
+            'schema_version' => VIRTUSPHERE_MECM_NAME_CHECK_SCHEMA_VERSION,
+            'truncated' => $list['truncated'],
+            'vms' => $list['vms'],
+        ]);
     }
 
     machine_api_json(['message' => 'Invalid action specified'], 400);

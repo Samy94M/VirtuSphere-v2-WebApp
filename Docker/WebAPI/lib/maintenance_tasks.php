@@ -18,6 +18,7 @@ require_once __DIR__ . '/repo/catalog.php';
 require_once __DIR__ . '/repo/deploy_jobs.php';
 require_once __DIR__ . '/repo/package_run_maintenance.php';
 require_once __DIR__ . '/repo/vm_sync_causes.php';
+require_once __DIR__ . '/repo/vm_mecm_name_hits.php';
 
 /**
  * The maintenance worker's interval jobs. Lives outside lib/maintenance_worker.php
@@ -203,6 +204,7 @@ function maintenance_worker_retention(mysqli $db, array &$failures): void
         'status_events' => static fn (): int => (int) repo_purge_vm_status_events($db),
         'package_report_runs' => static fn (): int => (int) repo_purge_expired_package_runs($db),
         'device_sync_causes' => static fn (): int => (int) repo_purge_device_sync_causes($db),
+        'mecm_name_hits' => static fn (): int => (int) repo_purge_mecm_name_hits($db),
     ];
     foreach ($purges as $name => $purge) {
         maintenance_worker_job('retention:' . $name, $failures, static function () use ($name, $purge, &$purged): void {

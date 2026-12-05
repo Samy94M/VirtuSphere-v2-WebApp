@@ -40,6 +40,7 @@ require_once __DIR__ . '/migrations/0072_device_sync_causes.php';
 require_once __DIR__ . '/migrations/0073_login_attempt_name_keys.php';
 require_once __DIR__ . '/migrations/0074_mecm_unowned_rules.php';
 require_once __DIR__ . '/migrations/0075_heartbeat_full_scan_duration.php';
+require_once __DIR__ . '/migrations/0076_mecm_name_hits.php';
 function migrator_acquire_schema_lock(mysqli $db): void
 {
     $row = migrator_query_row($db, "SELECT GET_LOCK('virtusphere_schema_migration', 30) AS locked", 'schema migration lock');
@@ -1224,6 +1225,7 @@ SQL;
     '0073_login_attempt_name_keys' => migrate_0073_login_attempt_name_keys(...),
     '0074_mecm_unowned_rules' => migrate_0074_mecm_unowned_rules(...),
     '0075_heartbeat_full_scan_duration' => migrate_0075_heartbeat_full_scan_duration(...),
+    '0076_mecm_name_hits' => migrate_0076_mecm_name_hits(...),
 ];
 try {
     $db = db();

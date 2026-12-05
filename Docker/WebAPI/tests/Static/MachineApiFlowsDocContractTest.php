@@ -86,7 +86,7 @@ final class MachineApiFlowsDocContractTest extends TestCase
             "\$action === 'a'; in_array(\$action, ['b', 'c'], true); match (\$action) { 'd' => 1, default => 2 }; request_string(\$_GET, 'action') !== 'e'"
         ));
         self::assertSame([], self::actionsOf('no action here'));
-        self::assertSame(['getDeviceInfos', 'getDeviceList'], self::actionsOf((string) file_get_contents(dirname(__DIR__, 2) . '/mecm-api.php')));
+        self::assertSame(['getDeviceInfos', 'getDeviceList', 'getNameCheckList'], self::actionsOf((string) file_get_contents(dirname(__DIR__, 2) . '/mecm-api.php')));
     }
 
     public function testEndpointTableRejectsMissingExtraDuplicateAndWrongRows(): void

@@ -917,6 +917,22 @@ CREATE TABLE IF NOT EXISTS deploy_vm_mecm_unowned_rules (
     CONSTRAINT fk_deploy_vm_mecm_unowned_rules_vm FOREIGN KEY (vm_id) REFERENCES deploy_vms(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- AW4 (migration 0076): MECM devices that already carry the Windows hostname of a
+-- VM not yet bound to MECM (reportNameCheck). Display data, never a block;
+-- lib/repo/vm_mecm_name_hits.php is the only writer, reader and purge (7 days).
+CREATE TABLE IF NOT EXISTS deploy_vm_mecm_name_hits (
+    vm_id INT NOT NULL,
+    hostname_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    rollout_revision BIGINT UNSIGNED NOT NULL,
+    device_count INT UNSIGNED NOT NULL,
+    devices VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    run_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    observed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (vm_id),
+    INDEX deploy_vm_mecm_name_hits_observed (observed_at),
+    CONSTRAINT fk_deploy_vm_mecm_name_hits_vm FOREIGN KEY (vm_id) REFERENCES deploy_vms(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Package-wrapper report foundation (ADR-0044). The singleton generation is
 -- rotated after a supported disaster restore and before report acceptance.
 CREATE TABLE IF NOT EXISTS deploy_package_report_state (

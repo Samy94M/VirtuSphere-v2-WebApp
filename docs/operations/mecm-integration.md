@@ -539,6 +539,50 @@ Body ist geschlossen und kompakt (höchstens 500 Einträge, 64 KiB):
   Portal an der VM keine Ursache; neue Skripte an einem alten Portal ruhen wie
   oben beschrieben.
 
+### Namensprüfung vor der Bereitstellung
+
+Ab `device-sync/2.3` (AW4, ADR-0043 Nachtrag 4) prüft der Devices Sync die
+Windows-Hostnamen der VMs, die noch nicht an MECM gebunden sind, gegen die
+Geräte in MECM. Trägt dort schon ein Gerät den Namen, zeigt das Portal an der VM
+den Befund „Name in MECM vergeben“ und warnt auf der Seite Bereitstellung vor dem
+Einreihen. Die Bereitstellung bleibt möglich; ohne Prüfung würde der Sync die VM
+danach mit `mac_conflict` oder `device_identity_ambiguous` aufhalten.
+
+- **Liste:** `mecm-api.php?action=getNameCheckList` (IP-Freigabe mit Rolle
+  `mecm_server`, nur lesend) liefert die VMs ohne MECM-ID, ohne Vorlagen und nur
+  mit gültigem Rollout-Hostnamen, die neuesten zuerst, höchstens 2000
+  (`truncated`), je VM `vm_id`, `rollout_revision`, `vm_hostname` und `macs`.
+- **Entscheidung:** `Get-VsNameCheckHit` liest den Geräteindex, den der Lauf
+  ohnehin hat, sonst einmal `Get-CMDevice -Fast`. Kein Gerät unter dem
+  Namensschlüssel ist kein Treffer, ebenso genau ein Gerät, das eine MAC der VM
+  trägt (das bindet der Sync ohnehin). Jeder andere Fall ist ein Treffer mit der
+  Zahl der ResourceIDs und höchstens fünf davon, je mit `has_mac`. Der
+  Namensschlüssel ist auf beiden Seiten gleich (nur die `trim()`-Zeichen von PHP
+  weg, nur A bis Z klein), belegt durch eine gemeinsame Vektordatei.
+- **Bericht:** `mecm_report.php?action=reportNameCheck`, Token und IP-Freigabe
+  wie bei `reportRun`, höchstens 500 Einträge und 64 KiB, sonst `complete=false`:
+
+```json
+{"schema_version":1,"run_id":"<Lauf-ID>","complete":true,"hits":[{"vm_id":17,"rollout_revision":3,"vm_hostname":"<Windows-Hostname>","device_count":1,"devices":[{"resource_id":16777220,"has_mac":false}]}]}
+```
+
+- **Rhythmus:** Die Liste wird höchstens jede Minute gelesen, geprüft wird bei
+  geänderter Liste sofort, sonst alle 15 Minuten. Auch ein gescheiterter Versuch
+  zählt als Prüfung, damit ein gestörter Provider nicht jede Minute voll gelesen
+  wird.
+- **Fehler:** Die Prüfung wirft nie und färbt den Lauf nicht. Nach 400, 404 oder
+  413 ruht nur sie 15 Minuten; so antwortet ein Portal, das die Aktionen noch
+  nicht kennt. In MECM schreibt sie nichts.
+- **Portal:** Das Portal nimmt einen Treffer nur an, solange die VM ungebunden
+  ist, dieselbe Revision und denselben Namensschlüssel hat; sonst zählt er als
+  `stale`. Ist das einzige Gerät die alte ResourceID der VM nach „MECM-ID
+  zurücksetzen“, steht nur der Befund „Altes MECM-Gerät“. Ein Gerät ohne MAC
+  stammt meist aus der Active-Directory-Ermittlung; dann zuerst das
+  Computerobjekt im Active Directory prüfen, sonst legt MECM das Gerät nach dem
+  Löschen wieder an. Treffer verfallen nach sieben Tagen.
+- **Auslieferung (portal first):** erst das Portal-Release (Migration 0076), dann
+  die Serverskripte über `-Upgrade -ServerOnly`.
+
 ### Client-Phase (Windows-Client, authentifiziert per bekannter MAC)
 
 ```powershell
@@ -1443,6 +1487,7 @@ im 10s/60s-Takt zu vermeiden; Sichtbarkeit entsteht anderweitig (Lebenszeichen/P
 | Ursachenbericht `reportDeviceCauses` abgelehnt (Portal ohne die Aktion: 400, über 64 KiB 413; 404) | Versand ruht 15 Minuten; Lauf, Zähler und Ampel bleiben unberührt | WARN je Pause (gedrosselt) |
 | Ursachenbericht nicht zugestellt oder ohne Quittung (Timeout, 5xx, Antwort ohne `success` oder fremde Lauf-ID) | keine Pause; der nächste Lauf sendet erneut, gemerkt wird nur ein quittierter Stand | WARN gedrosselt |
 | Mehr als 500 VMs mit Ursache | die ersten 500 der Warteschlange mit `complete=false`; das Portal ergänzt dann nur und löscht nichts | WARN gedrosselt |
+| Namensprüfung abgelehnt (Portal ohne `getNameCheckList` oder `reportNameCheck`: 400, über 64 KiB 413; 404) oder MECM-Geräte nicht lesbar | nur die Namensprüfung ruht 15 Minuten; Lauf, Zähler, Ampel und Ursachenbericht bleiben unberührt, in MECM wird nichts geschrieben | WARN gedrosselt |
 
 **Die ResourceID ist die Tür aus der Warteschlange.** `mecm_updateid.php` setzt die VM auf `registered`, und `getDeviceList` liefert sie danach nicht mehr; nichts schiebt sie erneut ein. Deshalb meldet der Device-Sync die ResourceID nur, wenn **jede** Zuweisung dieser VM gesessen hat, also OS-, Paket- und Mission-Collection. Vorher lief die Meldung unbedingt: eine VM mit fehlender Paket-Collection fiel dauerhaft aus der Warteschlange, bootete per PXE ohne Task Sequence oder installierte ohne ihre Pakete, und im Portal stand sie als fertig registriert. Ein unvollständiger Lauf zählt jetzt `item_failures`, meldet `warning`/`partial_failure` und nennt im `detail` VM und Collection.
 

@@ -55,6 +55,44 @@ through it. The decision itself is unchanged: import and first binding stay on
 the DHCP MAC, a bound record must carry any portal MAC of the VM, and an
 ambiguity stays an error. No wire change; ships with the server-only update.
 
+## Amendment 4 (05.12.2026): the name is checked against MECM before the deploy
+
+AW4: a VM whose Windows hostname a device in MECM already carries is deployed
+without any hint, and only after the deploy the device sync keeps it waiting
+with `mac_conflict` or `device_identity_ambiguous`. The portal now warns before.
+
+- `mecm-api.php?action=getNameCheckList` (gate `device_list`, read only) lists
+  the VMs not yet bound to MECM (`mecm_id` empty), templates and names MECM
+  could not receive left out, newest first, at most
+  `VIRTUSPHERE_MECM_NAME_CHECK_LIST_MAX_VMS` with `truncated`. Each row carries
+  the pinned fields `VIRTUSPHERE_MECM_NAME_CHECK_LIST_FIELDS`: `vm_id`,
+  `rollout_revision`, `vm_hostname` (the rollout hostname, which follows the
+  desired value while unbound) and the VM's portal `macs`.
+- The device sync (`device-sync/2.3`) decides per VM with one pure function,
+  `Get-VsNameCheckHit`, over the index it already reads: no record under the
+  hostname key, or exactly one record that carries a portal MAC of the VM, is
+  no hit (the sync would bind it); every other case is a hit with the number
+  of distinct ResourceIDs and at most five of them, each with `has_mac`. It
+  runs at most every `VIRTUSPHERE_MECM_NAME_CHECK_INTERVAL_SECONDS` or when the
+  list changed, and writes nothing in MECM.
+- `mecm_report.php?action=reportNameCheck` is a display report as in
+  Amendment 2: token and `server_report` gate, own byte bound, closed V1
+  validator, fence per entry (`stale`, `unknown_vm`, never 409). The one
+  writer `lib/repo/vm_mecm_name_hits.php` repeats in its conditional insert
+  that the VM is still unbound, at the same revision and under the same
+  hostname key; `complete = true` replaces the rows of other runs. It never
+  writes `deploy_vms` and emits no audit row.
+- The finding `mecm_name_taken` (warning, after "Old MECM device") and the
+  deploy queue warning read the hit only through
+  `virtusphere_vm_mecm_name_hit_params()`, which shows nothing when the only
+  device is the VM's own previous ResourceID. The hint never blocks a deploy.
+
+The hostname key of the server scripts now trims and folds exactly like
+`mecm_hostname_key()` (PHP `trim()` characters, ASCII A to Z only), proven by
+one shared vector file for PHPUnit and Pester. Rollout order: portal before
+the server scripts; an older portal answers 400 and the sender rests 15
+minutes without touching the sync outcome.
+
 ## Context
 
 MECM imported `vm_name`. That is the ESXi/portal VM name, typically something

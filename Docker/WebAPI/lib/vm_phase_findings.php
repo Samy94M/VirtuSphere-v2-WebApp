@@ -26,6 +26,7 @@ require_once __DIR__ . '/status.php';
 require_once __DIR__ . '/vm_progress.php';
 require_once __DIR__ . '/vm_inventory_observation.php';
 require_once __DIR__ . '/vm_sync_cause.php';
+require_once __DIR__ . '/vm_mecm_name_hit.php';
 require_once __DIR__ . '/vm_phase_evidence.php';
 require_once __DIR__ . '/vm_phase.php';
 
@@ -35,6 +36,7 @@ const VIRTUSPHERE_VM_FINDING_JOB_FAILED = 'job_failed';
 const VIRTUSPHERE_VM_FINDING_MISSING_FROM_INVENTORY = 'missing_from_inventory';
 const VIRTUSPHERE_VM_FINDING_JOB_RUNNING = 'job_running';
 const VIRTUSPHERE_VM_FINDING_OLD_MECM_DEVICE = 'old_mecm_device';
+const VIRTUSPHERE_VM_FINDING_MECM_NAME_TAKEN = 'mecm_name_taken';
 const VIRTUSPHERE_VM_FINDING_MECM_PENDING_OVERDUE = 'mecm_pending_overdue';
 const VIRTUSPHERE_VM_FINDING_MECM_PENDING = 'mecm_pending';
 const VIRTUSPHERE_VM_FINDING_POWERED_OFF = 'powered_off';
@@ -53,6 +55,7 @@ const VIRTUSPHERE_VM_FINDINGS = [
     VIRTUSPHERE_VM_FINDING_MISSING_FROM_INVENTORY => 'danger',
     VIRTUSPHERE_VM_FINDING_JOB_RUNNING => 'info',
     VIRTUSPHERE_VM_FINDING_OLD_MECM_DEVICE => 'warning',
+    VIRTUSPHERE_VM_FINDING_MECM_NAME_TAKEN => 'warning',
     VIRTUSPHERE_VM_FINDING_MECM_PENDING_OVERDUE => 'warning',
     VIRTUSPHERE_VM_FINDING_MECM_PENDING => 'info',
     VIRTUSPHERE_VM_FINDING_POWERED_OFF => 'warning',
@@ -72,6 +75,7 @@ const VIRTUSPHERE_VM_FINDING_LINK_SYSTEM_STATUS_MECM = 'system_status_mecm';
 const VIRTUSPHERE_VM_FINDING_LINK_SYSTEM_STATUS_ESXI = 'system_status_esxi';
 const VIRTUSPHERE_VM_FINDING_LINK_VM_EDITOR = 'vm_editor';
 const VIRTUSPHERE_VM_FINDING_LINK_PACKAGE_RUN = 'package_run';
+const VIRTUSPHERE_VM_FINDING_LINK_HELP_MECM_NAME = 'help_mecm_name';
 
 /** @param array<string,mixed> $finding one entry of virtusphere_vm_findings() */
 function virtusphere_vm_finding_meta(array $finding): array
@@ -89,8 +93,9 @@ function virtusphere_vm_finding_meta(array $finding): array
  * `updated_at`, or null), `create_uncertain` (list of `job_id`/`position`), `create_failed` (or null),
  * `client_phases`, `last_package_run` (`run_id`, `project_name`, `package_version`, `completed_received_at`,
  * `wrapper_result`, `reported_failures`, or null), `inventory` of the bound access (`fresh`, `answered`,
- * `fresh_at`, `vms` as instance UUID => `power_state`, or null when there is none) and `sync_cause`
- * (the device sync's current cause, lib/vm_sync_cause.php, or null).
+ * `fresh_at`, `vms` as instance UUID => `power_state`, or null when there is none), `sync_cause`
+ * (the device sync's current cause, lib/vm_sync_cause.php, or null) and `mecm_name_hit` (the
+ * MECM devices that already carry the hostname of the unbound VM, lib/vm_mecm_name_hit.php, or null).
  *
  * Time findings need a valid, non-future server timestamp; without one the
  * state finding stays and the time is simply not claimed (ADR-0038).
@@ -164,6 +169,13 @@ function virtusphere_vm_findings(array $vm, array $evidence = [], ?int $now = nu
     // 5: a tombstone of the previous MECM device (ADR-0044).
     if ((string) ($vm['mecm_previous_id'] ?? '') !== '') {
         $add(VIRTUSPHERE_VM_FINDING_OLD_MECM_DEVICE, ['id' => (string) $vm['mecm_previous_id']], ['target' => VIRTUSPHERE_VM_FINDING_LINK_SYSTEM_STATUS_MECM]);
+    }
+
+    // 5b: a MECM device already carries the Windows hostname of this unbound VM
+    // (AW4). Shown before the deployment; not again for the own previous device.
+    $nameHit = virtusphere_vm_mecm_name_hit_params($evidence['mecm_name_hit'] ?? null, isset($vm['mecm_previous_id']) ? (string) $vm['mecm_previous_id'] : null, $current);
+    if ($nameHit !== []) {
+        $add(VIRTUSPHERE_VM_FINDING_MECM_NAME_TAKEN, $nameHit, ['target' => VIRTUSPHERE_VM_FINDING_LINK_HELP_MECM_NAME]);
     }
 
     // 6 and 7: the MECM wait, overdue by the existing clock rule; the sync's cause shows at once (F13, MX1).

@@ -67,6 +67,7 @@ Jeder Löschlauf ist ein eigener Job namens `retention:<Name>`; ein gescheiterte
 | `retention:status_events` | `repo_purge_vm_status_events()` | `VIRTUSPHERE_STATUS_EVENT_RETENTION_DAYS` |
 | `retention:package_report_runs` | `repo_purge_expired_package_runs()` | Ablauf des Markers, beim ersten Bericht auf `VIRTUSPHERE_PACKAGE_REPORT_RETENTION_DAYS` gesetzt (ADR-0044) |
 | `retention:device_sync_causes` | `repo_purge_device_sync_causes()` | `VIRTUSPHERE_DEVICE_SYNC_CAUSE_RETENTION_DAYS` nach der letzten Beobachtung der Ursache (MX1) |
+| `retention:mecm_name_hits` | `repo_purge_mecm_name_hits()` | `VIRTUSPHERE_MECM_NAME_CHECK_RETENTION_DAYS` nach der letzten Meldung des Namenstreffers (AW4) |
 | `retention:audit` | `audit_event()` | eine Auditzeile je Lauf mit Löschungen |
 
 ## Hängengebliebene VMs

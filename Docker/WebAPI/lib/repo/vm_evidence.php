@@ -12,7 +12,8 @@ declare(strict_types=1);
  * owner; this module adds no writer and changes no row. Per VM it reads the
  * newest journal row with its job, the unresolved Create units, the latest
  * client event per phase, the newest package run and the device sync's current
- * cause (repo_vm_sync_causes_current(), MX1); per bound ESXi access it
+ * cause (repo_vm_sync_causes_current(), MX1) and its MECM name hit
+ * (repo_vm_mecm_name_hits_current(), AW4); per bound ESXi access it
  * reads the cached `vm` inventory with its freshness.
  */
 
@@ -26,6 +27,7 @@ require_once __DIR__ . '/../vm_timeline.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/vm_sync_causes.php';
+require_once __DIR__ . '/vm_mecm_name_hits.php';
 
 // Bounds each prepared IN list independently of the number of VMs on a page.
 const VIRTUSPHERE_VM_EVIDENCE_BATCH_SIZE = 500;
@@ -36,11 +38,11 @@ const VIRTUSPHERE_VM_EVIDENCE_BATCH_SIZE = 500;
  * repo_vm_evidence_for_vm() can slice it per row without another query.
  *
  * @param list<array<string,mixed>> $vms
- * @return array{jobs:array<int,array<string,mixed>>,create_uncertain:array<int,list<array{job_id:int,position:int}>>,create_failed:array<int,array{job_id:int,position:int,total:int}>,client_phases:array<int,array<string,array<string,mixed>>>,package_runs:array<int,array<string,mixed>>,inventory:array<int,array<string,mixed>>,sync_causes:array<int,array<string,mixed>>}
+ * @return array{jobs:array<int,array<string,mixed>>,create_uncertain:array<int,list<array{job_id:int,position:int}>>,create_failed:array<int,array{job_id:int,position:int,total:int}>,client_phases:array<int,array<string,array<string,mixed>>>,package_runs:array<int,array<string,mixed>>,inventory:array<int,array<string,mixed>>,sync_causes:array<int,array<string,mixed>>,mecm_name_hits:array<int,array<string,mixed>>}
  */
 function repo_vm_evidence(mysqli $db, array $vms, ?int $now = null): array
 {
-    $evidence = ['jobs' => [], 'create_uncertain' => [], 'create_failed' => [], 'client_phases' => [], 'package_runs' => [], 'inventory' => [], 'sync_causes' => []];
+    $evidence = ['jobs' => [], 'create_uncertain' => [], 'create_failed' => [], 'client_phases' => [], 'package_runs' => [], 'inventory' => [], 'sync_causes' => [], 'mecm_name_hits' => []];
     $vmIds = [];
     $credentialIds = [];
     foreach ($vms as $vm) {
@@ -60,6 +62,7 @@ function repo_vm_evidence(mysqli $db, array $vms, ?int $now = null): array
         $evidence['client_phases'] += repo_vm_evidence_client_phases($db, $batch);
         $evidence['package_runs'] += repo_vm_evidence_package_runs($db, $batch);
         $evidence['sync_causes'] += repo_vm_sync_causes_current($db, $batch);
+        $evidence['mecm_name_hits'] += repo_vm_mecm_name_hits_current($db, $batch);
     }
     $credentialIds = array_values(array_unique($credentialIds));
     if ($credentialIds !== []) {
@@ -98,6 +101,7 @@ function repo_vm_evidence_for_vm(array $evidence, array $vm, bool $isTemplate): 
         'last_package_run' => $evidence['package_runs'][$vmId] ?? null,
         'inventory' => $credentialId > 0 ? ($evidence['inventory'][$credentialId] ?? null) : null,
         'sync_cause' => $evidence['sync_causes'][$vmId] ?? null,
+        'mecm_name_hit' => $evidence['mecm_name_hits'][$vmId] ?? null,
     ];
 }
 

@@ -54,7 +54,9 @@ try {
 # Skript-Version fuer den Run-Report (script_version, <=32 Zeichen).
 # 2.2 (TS1-K8): sendet reportUnownedMemberships und klaert Eintraege geloeschter
 # VMs ohne bestaetigtes Add aus der gelesenen MECM-Mitgliedschaft.
-$SCRIPT_VERSION = 'device-sync/2.2'
+# 2.3 (AW4): Namenspruefung vor der Bereitstellung (getNameCheckList,
+# reportNameCheck), hoechstens alle 15 Minuten oder bei geaenderter Liste.
+$SCRIPT_VERSION = 'device-sync/2.3'
 # Build und Dateisatz aus manifest.json des Installers an die Kennung haengen
 # ("+<Commit>", "-abw" bei abweichender Datei); schreibt eine Logzeile.
 $SCRIPT_VERSION = Resolve-VsReportedScriptVersion -BaseVersion $SCRIPT_VERSION -InstallDir $PSScriptRoot
@@ -763,6 +765,14 @@ $script:VsOrphanMembershipReader = {
     if (-not $script:siteCode) { return 'unknown' }
     return [string](Get-VsDirectMembershipState -CollectionId $CollectionId -ResourceId $ResourceId).State
 }
+# AW4: the name check reads MECM only when it checks and this run built no index.
+# Like the orphan reader it opens the site itself; without a site it throws and
+# the name check waits for its next interval (the sync itself is not touched).
+$script:VsNameCheckDeviceReader = {
+    if (-not $script:siteCode) { $script:siteCode = Initialize-VsCmSite -Config $script:config }
+    if (-not $script:siteCode) { throw 'MECM-Site nicht initialisierbar.' }
+    return @(Get-CMDevice -Fast -ErrorAction Stop | Select-Object Name, MACAddress, ResourceID)
+}
 
 while ($true) {
     $loop++
@@ -797,6 +807,9 @@ while ($true) {
     # TS1-K8: per VM whose membership this run read completely, the probed
     # collections and the rules without provenance among them (display only).
     $unownedObservations = New-Object System.Collections.Generic.List[object]
+    # AW4: the device index of THIS run, reused by the name check; never one of
+    # an earlier run.
+    $mecmIndex = $null
 
     try {
         # --- VirtuSphere-Geraeteliste laden --------------------------------
@@ -1672,6 +1685,9 @@ while ($true) {
     # Rules without provenance (TS1-K8): same place and the same promise, it
     # never throws and changes neither outcome, counters, causes nor journal.
     [void](Send-VsUnownedReport -Config $config -RunId $runId -Entries $unownedObservations.ToArray())
+    # Name check before the deployment (AW4): same promise, it never throws and
+    # changes neither outcome, counters, causes nor journal of this run.
+    [void](Invoke-VsNameCheck -Config $config -Index $mecmIndex -ReadDevices $script:VsNameCheckDeviceReader)
 
     if ($loop % 100 -eq 0) { [System.GC]::Collect() }
     Start-Sleep -Seconds $sleepSeconds

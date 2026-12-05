@@ -242,6 +242,7 @@ return [
     'ident_retention_status_events' => 'Chronik-Einträge der VMs',
     'ident_retention_package_report_runs' => 'Paketberichte',
     'ident_retention_device_sync_causes' => 'Ursachen des Device-Syncs',
+    'ident_retention_mecm_name_hits' => 'Namenstreffer in MECM',
     'code_auth_source_local' => 'lokal',
     'code_auth_source_active_directory' => 'Active Directory',
 

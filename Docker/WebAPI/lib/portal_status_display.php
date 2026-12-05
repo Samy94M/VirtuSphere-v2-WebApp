@@ -151,6 +151,7 @@ function portal_vm_finding_text(array $finding): string
             ? __t('status.finding_job_running', ['since' => $time('since'), 'mode' => deploy_mode_label($text('mode'))])
             : __t('status.finding_job_running_unknown'),
         VIRTUSPHERE_VM_FINDING_OLD_MECM_DEVICE => __t('status.finding_old_mecm_device', ['id' => $text('id')]),
+        VIRTUSPHERE_VM_FINDING_MECM_NAME_TAKEN => portal_vm_mecm_name_hit_text($params),
         // An overdue wait without its since-time cannot occur (the overdue rule
         // reads the same timestamp); it falls back to the plain wait, not a gap.
         VIRTUSPHERE_VM_FINDING_MECM_PENDING_OVERDUE => portal_vm_sync_cause_text($text('since') !== ''
@@ -196,4 +197,33 @@ function portal_vm_sync_cause_text(string $sentence, array $params): string
     return !empty($params['cause_as_of']) && $observedAt !== ''
         ? __t('status.finding_mecm_cause_as_of', ['finding' => $sentence, 'cause' => $cause, 'time' => portal_format_datetime($observedAt)])
         : __t('status.finding_mecm_cause', ['finding' => $sentence, 'cause' => $cause]);
+}
+
+/**
+ * The MECM name hit sentence (AW4): the ResourceIDs of the devices that carry
+ * the Windows hostname, "and more" when the sync named only the first ones, the
+ * Active Directory hint when one of them has no MAC, and the observation time
+ * once the hit is older than VIRTUSPHERE_MECM_NAME_CHECK_AS_OF_AFTER_SECONDS.
+ * The deploy queue warning uses the same words (deploy_mecm_name_hit_message()).
+ *
+ * @param array<string,mixed> $params the finding's params (lib/vm_mecm_name_hit.php)
+ */
+function portal_vm_mecm_name_hit_text(array $params): string
+{
+    $ids = trim((string) ($params['ids'] ?? ''));
+    $count = (int) ($params['count'] ?? 0);
+    $sentence = match (true) {
+        // Without a ResourceID the sentence says the fact without an empty clause.
+        $ids === '' => __t('status.finding_mecm_name_taken_unknown'),
+        $count > 1 => __t(!empty($params['more']) ? 'status.finding_mecm_name_taken_many_more' : 'status.finding_mecm_name_taken_many', ['count' => $count, 'ids' => $ids]),
+        default => __t('status.finding_mecm_name_taken', ['ids' => $ids]),
+    };
+    if (!empty($params['without_mac'])) {
+        $sentence = __t('status.finding_mecm_name_without_mac', ['finding' => $sentence]);
+    }
+    $observedAt = trim((string) ($params['observed_at'] ?? ''));
+
+    return !empty($params['as_of']) && $observedAt !== ''
+        ? __t('status.finding_mecm_name_as_of', ['finding' => $sentence, 'time' => portal_format_datetime($observedAt)])
+        : $sentence;
 }

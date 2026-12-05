@@ -101,6 +101,9 @@ const VIRTUSPHERE_HELP_SECTIONS = [
     'help-creator' => 'missions',
     'help-naming' => 'missions',
     'help-rollout' => 'missions',
+    // AW4: the MECM name check before the deployment. The finding at the VM and
+    // the queue warning on the deploy page both link here.
+    'help-mecm-name-check' => 'missions',
     'help-location' => 'missions',
     'help-bulk' => 'missions',
     'help-vm-status' => 'missions',

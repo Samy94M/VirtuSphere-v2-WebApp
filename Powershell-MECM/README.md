@@ -478,6 +478,13 @@ Synchronisiert VMs aus der VirtuSphere-Datenbank nach MECM. Ablauf je Scan:
    Token und IP-Freigabe wie `reportRun`: die Ursache je VM
    (`reportDeviceCauses`) und die Regeln ohne Provenienz
    (`reportUnownedMemberships`). Scheitern sie, bleibt das Laufergebnis gleich.
+7. Ab `device-sync/2.3` die Namensprüfung vor der Bereitstellung, alle 15
+   Minuten oder bei geänderter Liste: `getNameCheckList` lesen, die
+   Windows-Hostnamen der noch nicht gebundenen VMs gegen die MECM-Geräte
+   prüfen (`Get-VsNameCheckHit`) und die Treffer über `reportNameCheck`
+   melden. Sie schreibt nichts in MECM; lehnt das Portal ab, ruht nur sie 15
+   Minuten. Details: `docs/operations/mecm-integration.md`, Abschnitt
+   „Namensprüfung vor der Bereitstellung“.
 
 ### Packages Sync (`mecm_Packages-TaskSeq-sync.ps1`, alle 60 s)
 

@@ -123,6 +123,16 @@ require_once __DIR__ . '/../vm_status_live.php';
             <p><?php echo h(__t('help_missions.rollout_p4_b')); ?></p>
         </section>
 
+        <?php // AW4: der Hinweis vor der Bereitstellung, wenn ein MECM-Geraet den
+              // Windows-Hostnamen schon traegt. Befund und Warnung verlinken hierher. ?>
+        <section class="panel" id="help-mecm-name-check">
+            <h2><?php echo h(__t('help_missions.mecm_name_check_heading')); ?></h2>
+            <p><?php echo h(__t('help_missions.mecm_name_check_p1', ['minutes' => intdiv(VIRTUSPHERE_MECM_NAME_CHECK_INTERVAL_SECONDS, 60)])); ?></p>
+            <p><?php echo h(__t('help_missions.mecm_name_check_p2')); ?></p>
+            <p><?php echo h(__t('help_missions.mecm_name_check_p3')); ?></p>
+            <p><?php echo h(__t('help_missions.mecm_name_check_p4', ['as_of_minutes' => intdiv(VIRTUSPHERE_MECM_NAME_CHECK_AS_OF_AFTER_SECONDS, 60)])); ?></p>
+        </section>
+
         <section class="panel" id="help-location">
             <h2><?php echo h(__t('help_missions.location_heading')); ?></h2>
             <p><?php echo h(__t('help_missions.location_p1')); ?></p>

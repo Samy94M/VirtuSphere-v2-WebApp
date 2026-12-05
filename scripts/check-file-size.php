@@ -170,8 +170,10 @@ const FILE_SIZE_ALLOWANCES = [
     // lives in lib/migrations/0074_mecm_unowned_rules.php.
     // MECM-B (28.11.2026) adds the two registry lines for migration 0075; its column
     // lives in lib/migrations/0075_heartbeat_full_scan_duration.php.
+    // AW4 (06.12.2026) adds the two registry lines for migration 0076; its table
+    // lives in lib/migrations/0076_mecm_name_hits.php.
     'Docker/WebAPI/lib/migrate.php' => [
-        'lines' => 1272,
+        'lines' => 1274,
         'why' => 'ordered migration registry; distributing it across files breaks the one property it has, that the order is readable in one place',
         'stage' => 'kein Abbau geplant',
     ],
