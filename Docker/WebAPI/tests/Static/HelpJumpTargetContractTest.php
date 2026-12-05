@@ -159,22 +159,54 @@ final class HelpJumpTargetContractTest extends TestCase
     }
 
     /**
-     * AU15: functions outside the partials that write a heading tag themselves
-     * (a string literal opening `<h1` to `<h6`), found in lib/ with the
-     * tokenizer. A helper the System status page shares with the help, such as
-     * the status legend, renders its subheadings in the help without a
-     * help_subheading() call in the partial.
+     * AU15: functions outside the partials that write a heading tag, found in
+     * lib/ with the tokenizer. A helper the System status page shares with the
+     * help, such as the status legend, renders its subheadings in the help
+     * without a help_subheading() call in the partial.
      *
      * @return array<string, string> function name => defining file
      */
     private function headingWriters(): array
     {
-        $writers = [];
+        $sources = [];
         foreach ($this->portalSources() as $path) {
-            if (!str_contains($path, '/lib/') || str_contains($path, '/lib/help/')) {
-                continue;
+            if (str_contains($path, '/lib/') && !str_contains($path, '/lib/help/')) {
+                $sources[$path] = (string) file_get_contents($path);
             }
-            $tokens = token_get_all((string) file_get_contents($path));
+        }
+
+        return self::headingWritersIn($sources);
+    }
+
+    /**
+     * The scan behind headingWriters(), on given sources (AW3, N6 of the AU15
+     * review). A named function writes a heading when `<h1` to `<h6`, or `<h`
+     * before a computed level, appears anywhere in it: in a string literal, in
+     * the literal parts of an interpolated string or heredoc, or in inline HTML
+     * between `?>` and `<?php`. A function that calls such a function by name
+     * writes one as well, across files and over any number of calls. Not seen:
+     * a heading assembled from pieces that are no heading on their own (`'<' .
+     * 'h3>'`), a call through a variable, method or callback.
+     *
+     * @param array<string, string> $sources path => PHP source
+     * @return array<string, string> function name => defining file
+     */
+    private static function headingWritersIn(array $sources): array
+    {
+        $writers = [];
+        $defined = [];
+        $calls = [];
+        $significant = static function (array $tokens, int $from, int $step): mixed {
+            for ($k = $from; isset($tokens[$k]); $k += $step) {
+                if (!is_array($tokens[$k]) || !in_array($tokens[$k][0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                    return $tokens[$k];
+                }
+            }
+
+            return null;
+        };
+        foreach ($sources as $path => $source) {
+            $tokens = token_get_all($source);
             $count = count($tokens);
             $depth = 0;
             $pending = null;
@@ -183,13 +215,10 @@ final class HelpJumpTargetContractTest extends TestCase
             for ($i = 0; $i < $count; $i++) {
                 $token = $tokens[$i];
                 if (is_array($token) && $token[0] === T_FUNCTION) {
-                    $next = $i + 1;
-                    while ($next < $count && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
-                        $next++;
-                    }
+                    $name = $significant($tokens, $i + 1, 1);
                     // A named function; a closure has no name and stays inside its function.
-                    if (is_array($tokens[$next] ?? null) && $tokens[$next][0] === T_STRING) {
-                        $pending = $tokens[$next][1];
+                    if (is_array($name) && $name[0] === T_STRING) {
+                        $pending = $name[1];
                     }
                     continue;
                 }
@@ -197,6 +226,8 @@ final class HelpJumpTargetContractTest extends TestCase
                     if ($pending !== null && $current === null) {
                         $current = $pending;
                         $bodyDepth = $depth;
+                        $defined[$current] = $path;
+                        $calls[$current] ??= [];
                     }
                     $pending = null;
                     $depth++;
@@ -213,14 +244,87 @@ final class HelpJumpTargetContractTest extends TestCase
                     }
                     continue;
                 }
-                if ($current !== null && is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING
-                    && preg_match('~\A[\'"]<h[1-6]?(?![a-z])~', $token[1]) === 1) {
+                if ($current === null || !is_array($token)) {
+                    continue;
+                }
+                if (in_array($token[0], [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML], true)
+                    && preg_match('~<h(?:[1-6](?![0-9a-z])|(?![0-9a-z]))~i', $token[1]) === 1) {
                     $writers[$current] = $path;
+                    continue;
+                }
+                // A plain call by name: not a method, static call, declaration or `new`.
+                if ($token[0] === T_STRING && $significant($tokens, $i + 1, 1) === '(') {
+                    $before = $significant($tokens, $i - 1, -1);
+                    $foreign = [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW];
+                    if (!is_array($before) || !in_array($before[0], $foreign, true)) {
+                        $calls[$current][] = $token[1];
+                    }
                 }
             }
         }
+        do {
+            $added = false;
+            foreach ($calls as $function => $callees) {
+                if (isset($writers[$function])) {
+                    continue;
+                }
+                foreach ($callees as $callee) {
+                    if (isset($writers[$callee])) {
+                        $writers[$function] = $defined[$function];
+                        $added = true;
+                        break;
+                    }
+                }
+            }
+        } while ($added);
 
         return $writers;
+    }
+
+    /**
+     * Each form of N6 as a source the scan reads (AW3). The heading writers in
+     * lib/ use none of them today except the plain literal; the cases keep the
+     * scan from going blind when one appears.
+     *
+     * @return array<string, array{0: array<string, string>, 1: list<string>}>
+     */
+    public static function headingFormProvider(): array
+    {
+        return [
+            'literal opening a heading' => [['a.php' => "<?php\nfunction fx_open(): string { return '<h3>x</h3>'; }\n"], ['fx_open']],
+            'heading in the middle of a literal' => [['a.php' => "<?php\nfunction fx_mid(): string { return '</ul><h4 class=\"x\">' . 'y' . '</h4>'; }\n"], ['fx_mid']],
+            'inline HTML' => [['a.php' => "<?php\nfunction fx_inline(): void { ?>\n<div class=\"legend\"><h3 id=\"x\">T</h3></div>\n<?php }\n"], ['fx_inline']],
+            'interpolated level' => [['a.php' => "<?php\nfunction fx_level(int \$level): string { return \"<h\$level>x</h\$level>\"; }\n"], ['fx_level']],
+            'interpolated literal part' => [['a.php' => "<?php\nfunction fx_interp(string \$id): string { return \"<div><h4 id=\\\"{\$id}\\\">x</h4></div>\"; }\n"], ['fx_interp']],
+            'heredoc' => [['a.php' => "<?php\nfunction fx_heredoc(string \$t): string {\n    return <<<HTML\n<section><h4>{\$t}</h4></section>\nHTML;\n}\n"], ['fx_heredoc']],
+            'second function' => [
+                [
+                    'a.php' => "<?php\nfunction fx_outer(): string { return '<div>' . fx_middle() . '</div>'; }\n",
+                    'b.php' => "<?php\nfunction fx_middle(): string { return fx_inner(); }\nfunction fx_inner(): string { return '<h3>x</h3>'; }\n",
+                ],
+                ['fx_inner', 'fx_middle', 'fx_outer'],
+            ],
+            'no heading tag' => [['a.php' => "<?php\nfunction fx_header(): string { return '<header><hr><html>' . \"<head>\"; }\n?>\n<h3>outside any function</h3>\n"], []],
+            'method and static calls are no calls by name' => [
+                [
+                    'a.php' => "<?php\nfunction fx_method(object \$o): string { return \$o->fx_inner() . \$o?->fx_inner() . Fx::fx_inner(); }\n"
+                        . "function fx_inner(): string { return '<h3>x</h3>'; }\n",
+                ],
+                ['fx_inner'],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $sources
+     * @param list<string> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('headingFormProvider')]
+    public function testTheHeadingWriterScanSeesEveryForm(array $sources, array $expected): void
+    {
+        $found = array_keys(self::headingWritersIn($sources));
+        sort($found);
+        self::assertSame($expected, $found);
     }
 
     /**

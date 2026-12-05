@@ -60,5 +60,7 @@
         "PSScriptAnalyzer": "1.25.0"
     },
     "pesterCoverageFloorPercent": 84.5,
-    "pesterCoverageComment": "Coverage-Ratchet (AP5, AU6) ueber alle Bibliotheken VirtuSphere-*.ps1 unter Powershell-MECM; run-pester.ps1 setzt ihn auf Windows durch (die Registry-Testbloecke laufen nur dort). Der Wert darf nur steigen; senken ist eine Review-Entscheidung mit Begruendung."
+    "pesterCoverageComment": "Coverage-Ratchet (AP5, AU6) ueber alle Bibliotheken VirtuSphere-*.ps1 unter Powershell-MECM; run-pester.ps1 setzt ihn auf Windows durch (die Registry-Testbloecke laufen nur dort). Der Wert darf nur steigen; senken ist eine Review-Entscheidung mit Begruendung.",
+    "pesterScriptCoverageFloorPercent": 65.0,
+    "pesterScriptCoverageComment": "Coverage-Ratchet (AW3) ueber die direkt laufenden Skripte, jede andere .ps1 unter Powershell-MECM; gemessen 05.12.2026 unter Windows PowerShell 5.1 in drei Laeufen 3952 bis 3953 von 6064 Befehlen (65,2 %), vorher 2356 (38,9 %). Durchgesetzt wie der Bibliotheks-Floor nur auf Windows. Der Wert darf nur steigen."
 }

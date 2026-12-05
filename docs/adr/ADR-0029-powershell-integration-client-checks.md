@@ -168,3 +168,42 @@ recursively rewritten.
 
 Note (2026-11-29): the `$VsAllowSelfSignedTls` opt-in of the first decision no longer
 exists; the configured certificate thumbprint (`CertThumbprint`) replaces it.
+
+## Amendment 6 (2026-12-05, AW3): the directly run scripts are measured too
+
+The coverage ratchet of Amendment 1 named three Common/Packaging files and
+left the loop scripts "unmeasured by design". By 01.12.2026 (AU6) the
+measured set was every `VirtuSphere-*.ps1` library, 13 files, and the 13
+scripts that run directly (both installers, the four loops, the client phases,
+the package template, the two site tools) read 0: their tests cut functions
+and blocks out of the AST with `[scriptblock]::Create`, such a block has no
+file, and the Pester profiler tracer attributes commands by file, line and
+column. That was a limit of the measurement, not a design property: the tests
+did execute the code.
+
+What changed, with the decision above unchanged:
+
+- Every extraction site loads its slice through `New-VsSourceBlock`
+  (`tests/powershell/VirtuSphere.SourceBlock.ps1`), which places it at its
+  original line and column and parses it with the file path. The AU11
+  execution harness ends in the same helper. A derived guard
+  (`VirtuSphere.SourceBlock.Tests.ps1`) fails on `[scriptblock]::Create`,
+  `NewScriptBlock`, `Invoke-Expression` or `GetScriptBlock` on source text
+  anywhere else under `tests/powershell`.
+- `scripts/run-pester.ps1` measures two derived groups: the libraries as
+  before, floor `pesterCoverageFloorPercent` (84.5 %, unchanged), and every
+  other `.ps1` under `Powershell-MECM/`, floor
+  `pesterScriptCoverageFloorPercent` (65.0 %). Both floors are enforced only
+  where the registry provider exists and only ever rise. A library no test
+  loads stays red; a script no test executes is listed, and its group floor
+  judges it.
+- Measured on 05.12.2026, Windows PowerShell 5.1, profiler tracer, three runs
+  each: libraries 8457 → 8470 of 9831 commands (86.0 → 86.2 %), direct
+  scripts 2356 → 3952/3953 of 6064 (38.9 → 65.2 %; the 2356 before came from
+  the AU11 harness, which already parsed with the file path). Still at 0: the
+  client installer, `mecm_site-health.ps1` and the two site tools, whose
+  tests read their text only.
+
+`VirtuSphere.DeviceSyncBlocks.Tests.ps1` and `VirtuSphere.RolloutIdentity.Tests.ps1`
+follow in AW3b; until then the guard names them as a dated exception and fails
+once either no longer needs it.

@@ -178,6 +178,8 @@ Describe 'New-VsSourceBlock: der Tracer sieht Datei, Zeile und Spalte des Origin
         $text = [System.IO.File]::ReadAllText($script:ProductFile)
         $body = $script:ProductAst.Find({ param($n) $n -is [System.Management.Automation.Language.WhileStatementAst] }, $true).Body.Extent
         $block = New-VsSourceBlock -Path $script:ProductFile -Source $text -Start ($body.StartOffset + 1) -End ($body.EndOffset - 1) -Prefix "do {`n" -Suffix "`n`$reached = `$true`n} while (`$false)"
+        # Vorbelegt: andere Suiten im selben Prozess lassen Set-StrictMode stehen.
+        $reached = $null
         . $block
         $inner | Should -Be 'ab'
         $reached | Should -BeNullOrEmpty -Because 'break verlaesst die do-Huelle wie die Schleife'
