@@ -174,7 +174,8 @@ function Get-VsPackageReportApiConfiguration {
         $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-VsPackageIdentityHash'
     }, $true))
     if ($identityDefinition.Count -ne 1) { throw "Get-VsPackageIdentityHash in der Vorlage nicht eindeutig ($($identityDefinition.Count))." }
-    . ([scriptblock]::Create($identityDefinition[0].Extent.Text))
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
+    . (New-VsSourceBlock -Path $script:Template -Extent $identityDefinition[0])
 
     # KB1 (31.10.2026): the wrapper compiles its job-object type once per process
     # (Add-Type in Start-VsPackageReporterJobProcess). All test files share one
@@ -867,7 +868,7 @@ Describe 'PS-13: Logwurzel und geschuetzter Unterbau (Funktionsebene)' -Skip:(-n
                 $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name
             }, $true))
             if ($definition.Count -ne 1) { throw "$name in der Vorlage nicht eindeutig ($($definition.Count))." }
-            . ([scriptblock]::Create($definition[0].Extent.Text))
+            . (New-VsSourceBlock -Path $script:Template -Extent $definition[0])
         }
         function Add-TestUsersWriteRule {
             param([string]$Path)

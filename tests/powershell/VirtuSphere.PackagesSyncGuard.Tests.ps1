@@ -38,11 +38,13 @@ BeforeAll {
     if ($loops.Count -ne 1) { throw 'Die Hauptschleife des Packages-Sync ist nicht eindeutig.' }
     $statements = @($loops[0].Body.Statements)
     $script:LoopBody = $source.Substring($statements[0].Extent.StartOffset, $statements[-1].Extent.EndOffset - $statements[0].Extent.StartOffset)
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
+    $script:LoopBlock = New-VsSourceBlock -Path $script:PackagesSyncPath -Extent $statements
 
     function Invoke-PackagesSyncOnce {
         param([Parameter(Mandatory)][ValidateSet('empty-catalog', 'folder-missing', 'one-package', 'html-200', 'json-no-success')][string]$Scenario)
-        Invoke-InFileScope -Path $script:CommonPath -Arguments @($Scenario, $script:LoopBody) -Body {
-            param($scenario, $loopText)
+        Invoke-InFileScope -Path $script:CommonPath -Arguments @($Scenario, $script:LoopBlock) -Body {
+            param($scenario, $loopBlock)
             $apiCalls = New-Object System.Collections.Generic.List[string]
             $completed = New-Object System.Collections.Generic.List[object]
             $logs = New-Object System.Collections.Generic.List[string]
@@ -101,7 +103,7 @@ BeforeAll {
 
             $stopped = $false
             try {
-                . ([scriptblock]::Create($loopText))
+                . $loopBlock
             } catch {
                 if ($_.Exception.Message -ne 'ONCE-STOP') { throw }
                 $stopped = $true

@@ -6,12 +6,13 @@ BeforeAll {
     $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($wrapperSource, [ref]$tokens, [ref]$errors)
     if ($errors.Count -ne 0) { throw 'Wrapper source does not parse.' }
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     foreach ($name in @('Get-VsPackageVerifiedReporterBundle', 'Start-VsPackageReporterJobProcess',
             'Get-VsPackageSupervisedReporterBundle', 'Invoke-VsPackageBundleVerifyChild')) {
         $definition = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
             $node.Name -eq $name }, $true)
         if ($null -eq $definition) { throw "Wrapper bundle owner is missing: $name" }
-        . ([scriptblock]::Create($definition.Extent.Text))
+        . (New-VsSourceBlock -Path $wrapperSource -Extent $definition)
     }
 
     # KB1 (31.10.2026), T2: the wrapper compiles its job-object type once per

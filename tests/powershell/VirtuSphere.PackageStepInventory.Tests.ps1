@@ -24,7 +24,8 @@ BeforeAll {
         $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$dir_script'
     }, $true))
     $script:InventoryCount = $inventory.Count
-    $script:InventoryBlock = if ($inventory.Count -eq 1) { [scriptblock]::Create($inventory[0].Extent.Text) } else { $null }
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
+    $script:InventoryBlock = if ($inventory.Count -eq 1) { New-VsSourceBlock -Path $script:WrapperPath -Extent $inventory[0] } else { $null }
 
     function New-TestStepFile {
         param([Parameter(Mandatory)][string]$Directory, [Parameter(Mandatory)][string]$Name)

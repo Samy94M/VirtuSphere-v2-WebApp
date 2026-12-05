@@ -5,12 +5,13 @@ BeforeAll {
     $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($wrapper, [ref]$tokens, [ref]$errors)
     if ($errors.Count -ne 0) { throw 'Wrapper source does not parse.' }
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     foreach ($name in @('Start-VsPackageReporterJobProcess', 'Start-VsPackageReporterPipeSession',
             'Close-VsPackageReporterPipeSession', 'Invoke-VsPackageReporterPipeExchange')) {
         $definition = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
             $node.Name -eq $name }, $true)
         if ($null -eq $definition) { throw "Reporter process owner is missing: $name" }
-        . ([scriptblock]::Create($definition.Extent.Text))
+        . (New-VsSourceBlock -Path $wrapper -Extent $definition)
     }
 }
 

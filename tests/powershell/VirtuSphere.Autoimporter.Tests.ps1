@@ -12,6 +12,7 @@
 # und MECM-Grenzen bleiben ersetzt, die produktive Verzweigung wird ausgefuehrt.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $script:PsRoot = Join-Path $script:RepoRoot 'Powershell-MECM'
     $script:MecmDir = Join-Path $script:PsRoot 'mecm'
@@ -76,7 +77,7 @@ BeforeAll {
     if ($controllerStart -lt 0 -or $controllerEnd -le $controllerStart) {
         throw 'Content-Controllerblock konnte nicht aus dem Autoimporter extrahiert werden.'
     }
-    $script:ContentControllerBlock = [scriptblock]::Create("do {`n" + $controllerSource.Substring($controllerStart, $controllerEnd - $controllerStart) + "`n`$Fixture.ReconciliationReached = `$true`n} while (`$false)")
+    $script:ContentControllerBlock = New-VsSourceBlock -Path $script:Importer -Source $controllerSource -Start $controllerStart -End $controllerEnd -Prefix 'do {' -Suffix "`n`$Fixture.ReconciliationReached = `$true`n} while (`$false)"
 
     # Eine vollstaendige Iteration der produktiven Endlosschleife. Nur die
     # aeussere while-Huelle wird entfernt; Paket-Inventar, Contentarbeit,
@@ -86,8 +87,7 @@ BeforeAll {
         $node.Condition.Extent.Text -eq '$true' -and $node.Extent.StartLineNumber -gt 70
     }, $true))
     if ($mainLoop.Count -ne 1) { throw 'Autoimporter-Hauptschleife konnte nicht eindeutig extrahiert werden.' }
-    $mainBody = $mainLoop[0].Body.Extent.Text
-    $script:AutoimporterCycleBlock = [scriptblock]::Create($mainBody.Substring(1, $mainBody.Length - 2))
+    $script:AutoimporterCycleBlock = New-VsSourceBlock -Path $script:Importer -Extent $mainLoop[0].Body.Statements
 
     # Gespeicherter Auftrag (Schema 3 oder aus ContentTracking uebernommen), mit
     # synthetischen Werten.
@@ -2422,7 +2422,7 @@ Describe 'Autoimporter PS-22: Collection-Abfrage und -Anlage melden den MECM-Feh
         $blockStart = $controller.IndexOf('if ("$($cfg.generateOwnDeviceColletion)" -eq ''true'') {')
         $blockEnd = $controller.IndexOf('# --- Zusatz-Deployment (Available)', [Math]::Max($blockStart, 0))
         if ($blockStart -lt 0 -or $blockEnd -le $blockStart) { throw 'Collection-Block konnte nicht aus dem Autoimporter extrahiert werden.' }
-        $script:CollectionBlock = [scriptblock]::Create($controller.Substring($blockStart, $blockEnd - $blockStart))
+        $script:CollectionBlock = New-VsSourceBlock -Path $script:Importer -Source $controller -Start $blockStart -End $blockEnd
 
         function Invoke-CollectionBlockFixture {
             param([Parameter(Mandatory)][ValidateSet('query-throws', 'create-throws', 'created')][string]$Scenario)
@@ -2524,7 +2524,7 @@ Describe 'Autoimporter PS-33: das Entfernen einer unvollstaendigen Application m
         }, $true) | Select-Object -First 1
         if ($null -eq $tryAst) { throw 'Deployment-Type-try konnte nicht gefunden werden.' }
         $script:DtTryText = $tryAst.Extent.Text
-        $script:DtTryBlock = [scriptblock]::Create($script:DtTryText)
+        $script:DtTryBlock = New-VsSourceBlock -Path $script:Importer -Extent $tryAst
 
         function Invoke-DtTryFixture {
             param([Parameter(Mandatory)][ValidateSet('remove-fails', 'remove-ok')][string]$Mode)
@@ -2595,7 +2595,7 @@ Describe 'Autoimporter PS-09, AV-F28 und AUT1 F-13: die Ordnerlage einer Applica
             $n.Clauses[0].Item1.Extent.Text -match 'Test-VsInOrgFolder -Object \$app'
         }, $true))
         if ($ifAst.Count -ne 1) { throw 'Verschub-Block konnte nicht eindeutig gefunden werden.' }
-        $script:MoveBlock = [scriptblock]::Create($ifAst[0].Extent.Text)
+        $script:MoveBlock = New-VsSourceBlock -Path $script:Importer -Extent $ifAst[0]
         $script:ImporterText = Get-Content -LiteralPath $script:Importer -Raw
 
         function Invoke-MoveBlockFixture {

@@ -13,6 +13,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $script:ClientScript = Join-Path (Join-Path (Join-Path $script:RepoRoot 'Powershell-MECM') 'clients') 'client_VMDisksOnline.ps1'
     $script:LayoutPhp = Join-Path (Join-Path (Join-Path (Join-Path $script:RepoRoot 'Docker') 'WebAPI') 'lib') 'vm_disk_layout.php'
@@ -29,7 +30,7 @@ BeforeAll {
     foreach ($name in $names) {
         $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
         $script:FunctionText[$name] = $fn.Extent.Text
-        . ([scriptblock]::Create($fn.Extent.Text))
+        . (New-VsSourceBlock -Path $script:ClientScript -Extent $fn)
     }
     $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-OwnedRawDiskOperation' }, $true)
     $script:FunctionText['Invoke-OwnedRawDiskOperation'] = $fn.Extent.Text

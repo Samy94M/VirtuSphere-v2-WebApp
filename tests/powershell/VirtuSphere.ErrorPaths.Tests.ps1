@@ -20,6 +20,7 @@ $PlanVectorCases = (Get-Content -Path $PlanVectorFileDiscovery -Raw | ConvertFro
     ForEach-Object { @{ name = $_.name; why = $_.why; desired = @($_.desired); owned = @($_.owned); present = @($_.present); expected = $_.expected } }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $psRoot = Join-Path $script:RepoRoot 'Powershell-MECM'
     $script:MecmCommon = Join-Path (Join-Path $psRoot 'mecm') 'VirtuSphere-Common.ps1'
@@ -880,7 +881,7 @@ Describe 'MECM-Installer: Abschlusstext folgt dem Modus (MI1)' {
         }, $true))
         if ($closingFn.Count -ne 1) { throw "Get-VsInstallerClosingText nicht eindeutig ($($closingFn.Count))." }
         . $script:ClientPackaging
-        . ([scriptblock]::Create($closingFn[0].Extent.Text))
+        . (New-VsSourceBlock -Path $script:Installer -Extent $closingFn[0])
         $script:ClientConfigPath = (Get-VsClientPackagingPolicy).ConfigPath
 
         function Get-Closing {
@@ -1531,7 +1532,7 @@ Describe 'Client-Skripte melden keinen Erfolg fuer nicht geleistete Arbeit' {
             $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
             foreach ($name in @('Clear-DiskReadOnly', 'Assert-DiskIsSafeTarget')) {
                 $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
-                . ([scriptblock]::Create($fn.Extent.Text))
+                . (New-VsSourceBlock -Path (Join-Path $script:ClientsDir 'client_VMDisksOnline.ps1') -Extent $fn)
             }
             # Stubs, damit Mock auch ohne Storage-Modul (Linux-pwsh) greift.
             function Set-Disk { param($Number, $IsReadOnly, $ErrorAction) }
@@ -1587,7 +1588,7 @@ Describe 'Client-Skripte melden keinen Erfolg fuer nicht geleistete Arbeit' {
             $n.Clauses[0].Item2.Extent.Text -match 'Sollname ohne gueltige Zeichen'
         }, $true))
         $guards.Count | Should -Be 1 -Because 'sonst prueft dieser Test die falsche Stelle'
-        $condition = [scriptblock]::Create($guards[0].Clauses[0].Item1.Extent.Text)
+        $condition = New-VsSourceBlock -Path $path -Extent $guards[0].Clauses[0].Item1
         foreach ($case in @(@{ Value = ''; Expected = $true }, @{ Value = $null; Expected = $true }, @{ Value = 'VM-01'; Expected = $false })) {
             $sanitized = $case.Value
             [bool](& $condition) | Should -Be $case.Expected -Because ("Sollname '{0}' (leer bereinigt: {1})" -f $sanitized, $case.Expected)
@@ -1609,13 +1610,13 @@ Describe 'Client-Skripte melden keinen Erfolg fuer nicht geleistete Arbeit' {
             $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$macs'
         }, $true))
         $assignments.Count | Should -Be 1 -Because 'sonst prueft dieser Test die falsche Stelle'
-        $sent = Invoke-InFileScope -Path $script:ClientCommon -Arguments @($assignments[0].Right.Extent.Text) -Body {
+        $sent = Invoke-InFileScope -Path $script:ClientCommon -Arguments @(New-VsSourceBlock -Path $path -Extent $assignments[0].Right) -Body {
             param($expression)
             function Get-CimInstance {
                 param($ClassName, $Filter)
                 foreach ($value in @('aa-bb-cc-dd-ee-01', '00:50:56:AA:BB:02', 'keine-mac')) { [pscustomobject]@{ MACAddress = $value } }
             }
-            & ([scriptblock]::Create($expression))
+            & $expression
         }
         @($sent) | Should -Be @('AA:BB:CC:DD:EE:01', '00:50:56:AA:BB:02')
     }

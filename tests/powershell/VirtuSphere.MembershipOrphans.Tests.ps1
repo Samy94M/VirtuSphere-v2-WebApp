@@ -9,6 +9,7 @@ BeforeAll {
     $script:CommonPath = Join-Path $script:MecmDir 'VirtuSphere-Common.ps1'
     $script:UpdateIdPath = Join-Path (Join-Path (Join-Path $script:RepoRoot 'Docker') 'WebAPI') 'mecm_updateid.php'
     . $script:JournalModule
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
 
     $tokens = $null
     $parseErrors = $null
@@ -20,14 +21,14 @@ BeforeAll {
         $Ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $Name }, $true)
     }
     foreach ($name in @('Assert-VsPortalSuccess', 'Get-VsErrorStatusCode', 'Get-VsErrorDetail', 'Get-VsTruncatedUtf8')) {
-        . ([scriptblock]::Create((Get-K7Function -Ast $commonAst -Name $name).Extent.Text))
+        . (New-VsSourceBlock -Path $script:CommonPath -Extent (Get-K7Function -Ast $commonAst -Name $name))
     }
     $script:UnknownVmRemoveFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Remove-VsUnknownVmJournalEntries'
     $script:OrphanReplayFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Invoke-VsOrphanJournalReplay'
     $script:OrphanReadFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Read-VsOrphanMembershipState'
     $script:OrphanClearFunction = Get-K7Function -Ast $script:DeviceSyncAst -Name 'Clear-VsOrphanJournalEntriesFromMecm'
     foreach ($function in @($script:UnknownVmRemoveFunction, $script:OrphanReplayFunction, $script:OrphanReadFunction, $script:OrphanClearFunction)) {
-        if ($function) { . ([scriptblock]::Create($function.Extent.Text)) }
+        if ($function) { . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $function) }
     }
 
     function New-K7PortalError {

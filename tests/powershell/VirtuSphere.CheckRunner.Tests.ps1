@@ -580,7 +580,8 @@ Describe 'QA stack teardown carries the tools profile (BK-N5)' {
                 $_.Clauses[0].Item1.Extent.Text -eq '$script:qaStackStarted'
         })
         $teardownIf.Count | Should -Be 1
-        $script:TeardownBranch = [scriptblock]::Create($teardownIf[0].Extent.Text)
+        . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
+        $script:TeardownBranch = New-VsSourceBlock -Path $script:RunnerPath -Extent $teardownIf[0]
 
         function Invoke-QaTeardownCase {
             param([bool]$KeepArtifacts)

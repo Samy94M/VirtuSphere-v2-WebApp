@@ -590,14 +590,16 @@ Describe 'Restore-VsInstallTransaction: Vorlage und Registry (AU11 T-01)' -Skip:
     BeforeAll {
         $tokens = $null; $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Installer, [ref]$tokens, [ref]$errors)
-        $script:FunctionText = @{}
+        $script:FunctionAst = @{}
         foreach ($name in @('Restore-VsInstallTransaction', 'New-VsRegistryRollbackSnapshot', 'Set-VsRegistrySecurityDescriptor')) {
             $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
             if (-not $fn) { throw "Funktion fehlt im Installer: $name" }
-            $script:FunctionText[$name] = $fn.Extent.Text
+            $script:FunctionAst[$name] = $fn
         }
-        . ([scriptblock]::Create($script:FunctionText['Restore-VsInstallTransaction']))
-        . ([scriptblock]::Create($script:FunctionText['New-VsRegistryRollbackSnapshot']))
+        . (New-VsSourceBlock -Path $script:Installer -Extent $script:FunctionAst['Restore-VsInstallTransaction'])
+        . (New-VsSourceBlock -Path $script:Installer -Extent $script:FunctionAst['New-VsRegistryRollbackSnapshot'])
+        # Die echte Funktion; nur der Hive ist HKCU statt HKLM. Jedes Literal muss vorkommen.
+        $script:HkcuSecurityDescriptor = @{ "'HKLM:\'" = "'HKCU:\'"; 'RegistryHive]::LocalMachine' = 'RegistryHive]::CurrentUser' }
         foreach ($name in @('Get-ScheduledTask', 'Disable-ScheduledTask', 'Stop-ScheduledTask', 'Start-ScheduledTask', 'Register-ScheduledTask', 'Unregister-ScheduledTask')) {
             Set-Item -Path ('function:' + $name) -Value $script:StandIns[$name]
         }
@@ -673,10 +675,9 @@ Describe 'Restore-VsInstallTransaction: Vorlage und Registry (AU11 T-01)' -Skip:
 
     It 'setzt geaenderte Rechte wirklich auf dem Schluessel und verweigert fremde Wurzeln' {
         # Die echte Funktion; nur der Hive ist HKCU statt HKLM.
-        $text = $script:FunctionText['Set-VsRegistrySecurityDescriptor']
-        $adapted = $text.Replace("'HKLM:\'", "'HKCU:\'").Replace('RegistryHive]::LocalMachine', 'RegistryHive]::CurrentUser')
-        $adapted | Should -Not -Be $text
-        . ([scriptblock]::Create($adapted))
+        $adapted = New-VsSourceBlock -Path $script:Installer -Extent $script:FunctionAst['Set-VsRegistrySecurityDescriptor'] -Replace $script:HkcuSecurityDescriptor
+        $adapted.ToString() | Should -Not -Match 'HKLM:\\''|LocalMachine'
+        . $adapted
         $acl = (Get-Item -LiteralPath $script:RegistryPath).GetAccessControl()
         $world = New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')
         $acl.AddAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule($world, 'ReadKey', 'Allow')))
@@ -701,8 +702,7 @@ Describe 'Restore-VsInstallTransaction: Vorlage und Registry (AU11 T-01)' -Skip:
 
     It 'stellt die Rechte von vorher wieder her, auch Vererbung und Schutz (AW1, B2)' {
         # Die echte Funktion; nur der Hive ist HKCU statt HKLM.
-        $adapted = $script:FunctionText['Set-VsRegistrySecurityDescriptor'].Replace("'HKLM:\'", "'HKCU:\'").Replace('RegistryHive]::LocalMachine', 'RegistryHive]::CurrentUser')
-        . ([scriptblock]::Create($adapted))
+        . (New-VsSourceBlock -Path $script:Installer -Extent $script:FunctionAst['Set-VsRegistrySecurityDescriptor'] -Replace $script:HkcuSecurityDescriptor)
         # Verglichen werden die Regeln und der Schutz der DACL. Das Steuerbit AI
         # (SE_DACL_AUTO_INHERITED) setzt Windows bei jedem Schreiben einer
         # ungeschuetzten DACL selbst; es aendert kein Recht.

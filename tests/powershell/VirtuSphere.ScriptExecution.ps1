@@ -26,6 +26,8 @@
 # arbeiten in den hier getesteten Skripten nur mit Pfaden, die der Test vorgibt;
 # das zweite kommt dort nicht vor.
 
+. (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
+
 $script:VsGuardedModules = @('Storage', 'NetAdapter', 'NetTCPIP', 'DnsClient', 'ScheduledTasks')
 $script:VsGuardedNames = @(
     # Ohne Modul auf diesem Rechner (Linux, Server Core, fehlende MECM-Konsole)
@@ -191,11 +193,10 @@ function New-VsExecutionBlock {
     $text = $source
     foreach ($edit in $ordered) { $text = $text.Substring(0, $edit.Start) + $edit.Text + $text.Substring($edit.End) }
 
-    $tokens = $null; $errors = $null
-    $adapted = [System.Management.Automation.Language.Parser]::ParseInput($text, $Path, [ref]$tokens, [ref]$errors)
-    if (@($errors).Count -gt 0) { throw ('Angepasster Text ist ungueltig ({0}): {1}' -f $Path, $errors[0].Message) }
-    Assert-VsKnownCommands -Ast $adapted -Known $Known -Path $Path
-    return $adapted.GetScriptBlock()
+    # Parsen mit Dateipfad und Zeilenpruefung macht der gemeinsame Helfer (AW3).
+    $block = New-VsSourceBlock -Path $Path -AdaptedText $text
+    Assert-VsKnownCommands -Ast $block.Ast -Known $Known -Path $Path
+    return $block
 }
 
 # Sperre 1: vor dem Lauf.

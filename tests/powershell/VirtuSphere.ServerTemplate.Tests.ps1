@@ -22,6 +22,7 @@ BeforeAll {
     $parseErrors = $null
     $installerAst = [System.Management.Automation.Language.Parser]::ParseFile($script:ServerInstaller, [ref]$tokens, [ref]$parseErrors)
     $script:InstallerParseErrors = @($parseErrors)
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
 
     $stageTry = @($installerAst.FindAll({
         param($node)
@@ -39,7 +40,7 @@ BeforeAll {
     $stageSource = if ($stageStart -ge 0 -and $stageEnd -gt $stageStart) {
         ($stageStatements[$stageStart..($stageEnd - 1)] | ForEach-Object { $_.Extent.Text }) -join "`n"
     } else { '' }
-    $script:TemplateStageBlock = if ($stageSource) { [scriptblock]::Create($stageSource) } else { $null }
+    $script:TemplateStageBlock = if ($stageSource) { New-VsSourceBlock -Path $script:ServerInstaller -Extent $stageStatements[$stageStart..($stageEnd - 1)] } else { $null }
     $script:TemplateStageSource = $stageSource
 
     $activationTry = @($installerAst.FindAll({
@@ -58,20 +59,20 @@ BeforeAll {
     $activationSource = if ($activationStart -ge 0 -and $activationStatements.Count -gt 0) {
         ($activationStatements[$activationStart..($activationStatements.Count - 1)] | ForEach-Object { $_.Extent.Text }) -join "`n"
     } else { '' }
-    $script:TemplateActivationBlock = if ($activationSource) { [scriptblock]::Create($activationSource) } else { $null }
+    $script:TemplateActivationBlock = if ($activationSource) { New-VsSourceBlock -Path $script:ServerInstaller -Extent $activationStatements[$activationStart..($activationStatements.Count - 1)] } else { $null }
     $script:TemplateActivationSource = $activationSource
 
     $restoreFunction = $installerAst.Find(
         { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Restore-VsInstallTransaction' },
         $true)
     $script:RestoreFunction = $restoreFunction
-    if ($restoreFunction) { . ([scriptblock]::Create($restoreFunction.Extent.Text)) }
+    if ($restoreFunction) { . (New-VsSourceBlock -Path $script:ServerInstaller -Extent $restoreFunction) }
 
     foreach ($functionName in @('Get-VsDeclaredScriptInteger', 'New-VsRegistryRollbackSnapshot', 'Set-VsRegistrySecurityDescriptor', 'New-VsTaskRollbackSnapshots')) {
         $functionAst = $installerAst.Find(
             { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $functionName },
             $true)
-        if ($functionAst) { . ([scriptblock]::Create($functionAst.Extent.Text)) }
+        if ($functionAst) { . (New-VsSourceBlock -Path $script:ServerInstaller -Extent $functionAst) }
     }
 
     function New-TemplateTree {
@@ -322,7 +323,7 @@ Describe 'Server installer rollback before the first activated file (AU1 E-01, E
         }, $true))
         $script:InstallFailureTryCount = $outerTry.Count
         $script:InstallFailureBlock = if ($outerTry.Count -eq 1) {
-            [scriptblock]::Create((@($outerTry[0].CatchClauses[0].Body.Statements | ForEach-Object { $_.Extent.Text }) -join "`n"))
+            New-VsSourceBlock -Path $script:ServerInstaller -Extent @($outerTry[0].CatchClauses[0].Body.Statements)
         } else { $null }
 
         if (-not (Get-Command Write-VsLog -ErrorAction SilentlyContinue)) {
@@ -583,14 +584,14 @@ Describe 'Server installer outcome lines in the setup log (AU1 E-03)' {
                 $node.Clauses[0].Item1.Extent.Text -match "^\`$tokenResolution\.Source -eq 'kept'$"
         }, $true))
         $script:TokenIfCount = $tokenIf.Count
-        $script:TokenBlock = if ($tokenIf.Count -eq 1) { [scriptblock]::Create($tokenIf[0].Extent.Text) } else { $null }
+        $script:TokenBlock = if ($tokenIf.Count -eq 1) { New-VsSourceBlock -Path $script:ServerInstaller -Extent $tokenIf[0] } else { $null }
 
         # From the closing level up to the final exit: the last statements of the script.
         $statements = @($ast.EndBlock.Statements)
         $first = -1
         for ($i = 0; $i -lt $statements.Count; $i++) { if ($statements[$i].Extent.Text -match '^\$closingLevel\s*=') { $first = $i } }
         $script:ClosingTail = if ($first -ge 0) { @($statements[$first..($statements.Count - 1)] | ForEach-Object { $_.Extent.Text }) } else { @() }
-        $script:ClosingBlock = if ($script:ClosingTail.Count -eq 3) { [scriptblock]::Create(($script:ClosingTail[0..1] -join "`n")) } else { $null }
+        $script:ClosingBlock = if ($script:ClosingTail.Count -eq 3) { New-VsSourceBlock -Path $script:ServerInstaller -Extent $statements[$first..($first + 1)] } else { $null }
 
         if (-not (Get-Command Write-VsLog -ErrorAction SilentlyContinue)) {
             function script:Write-VsLog { param([string]$Message, [string]$Level = 'INFO', [string]$Context = '-', [string]$Color) }

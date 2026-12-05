@@ -14,6 +14,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $script:StaticIpPath = Join-Path (Join-Path (Join-Path $script:RepoRoot 'Powershell-MECM') 'clients') 'client_staticip.ps1'
     $tokens = $null
@@ -22,7 +23,7 @@ BeforeAll {
     foreach ($name in @('Set-StaticIpStatus', 'Get-ManagedNetworkState', 'Set-ManagedNetworkState')) {
         $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
         if (-not $fn) { throw "Funktion fehlt in client_staticip.ps1: $name" }
-        . ([scriptblock]::Create($fn.Extent.Text))
+        . (New-VsSourceBlock -Path $script:StaticIpPath -Extent $fn)
     }
 
     $script:ClientLog = New-Object System.Collections.Generic.List[object]

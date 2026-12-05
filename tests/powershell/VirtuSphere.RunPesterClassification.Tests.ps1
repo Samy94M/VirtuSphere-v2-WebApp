@@ -128,6 +128,20 @@ function Invoke-Pester {
                 $run.CodeCoverage.CommandsMissed += [pscustomobject]@{ File = 'C:\fake\VirtuSphere-Leer.ps1'; StartLine = 1; StartColumn = 1; EndLine = 1; EndColumn = 9 }
                 $run.CodeCoverage.CoveragePercent = ($hit.Count / 5) * 100
             }
+            # Direkt laufende Skripte (AW3): je zwei Befehle; alpha trifft den ersten,
+            # in 'partition-scripts-cold' trifft keiner einen.
+            if ([string]$env:VS_STUB_SCENARIO -like 'partition-scripts*') {
+                foreach ($path in @($Configuration.CodeCoverage.Path | Where-Object { (Split-Path ([string]$_) -Leaf) -notlike 'VirtuSphere-*.ps1' })) {
+                    $first = [pscustomobject]@{ File = [string]$path; StartLine = 1; StartColumn = 1; EndLine = 1; EndColumn = 9 }
+                    $second = [pscustomobject]@{ File = [string]$path; StartLine = 2; StartColumn = 1; EndLine = 2; EndColumn = 9 }
+                    if ($env:VS_STUB_SCENARIO -eq 'partition-scripts' -and $items -contains 'alpha.Tests.ps1') {
+                        $run.CodeCoverage.CommandsExecuted = @($run.CodeCoverage.CommandsExecuted) + $first
+                    } else {
+                        $run.CodeCoverage.CommandsMissed = @($run.CodeCoverage.CommandsMissed) + $first
+                    }
+                    $run.CodeCoverage.CommandsMissed = @($run.CodeCoverage.CommandsMissed) + $second
+                }
+            }
         }
         if ($env:VS_STUB_SCENARIO -eq 'partition-skips') {
             $run = Add-StubUnexecuted $run -Skipped @(foreach ($item in $items) { New-StubTest $item ('Block.skips in ' + $item) 'is skipped, because no NTFS' })
@@ -460,14 +474,72 @@ Describe 'run-pester.ps1 partitions the Pester suite into child processes' {
         $single.Output | Should -Match 'stub testregistry=True'
     }
 
-    It 'measures every library, derived from the tree by name, in every part and in the single process (AU6)' {
+    It 'measures every library and every directly run script, derived from the tree, in every part and in the single process (AU6, AW3)' {
         foreach ($arguments in @('', '-Partitions 1')) {
             $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy' -ExtraArguments $arguments
             $result.ExitCode | Should -Be 0
             $paths = @([regex]::Matches($result.Output, 'stub coverage paths=([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value })
             $paths.Count | Should -Be $(if ($arguments) { 1 } else { 3 })
-            $paths | Select-Object -Unique | Should -Be 'VirtuSphere-Deep.ps1,VirtuSphere-Top.ps1'
+            # Erst die Bibliotheken, dann die Skripte; die .md-Datei ist keines.
+            $paths | Select-Object -Unique | Should -Be 'VirtuSphere-Deep.ps1,VirtuSphere-Top.ps1,mecm_loop.ps1'
         }
+    }
+
+    It 'judges the directly run scripts against their own floor and the libraries against theirs (AW3)' {
+        $lockPath = Join-Path (Join-Path $script:PartitionRoot 'scripts') 'tool-lock.json'
+        $original = [System.IO.File]::ReadAllText($lockPath)
+        try {
+            $open = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-scripts'
+            [System.IO.File]::WriteAllText($lockPath, $original.Replace('"pesterCoverageFloorPercent": 55', '"pesterCoverageFloorPercent": 55, "pesterScriptCoverageFloorPercent": 50'), $script:Utf8)
+            $held = @('', '-Partitions 1' | ForEach-Object { Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-scripts' -ExtraArguments $_ })
+            [System.IO.File]::WriteAllText($lockPath, $original.Replace('"pesterCoverageFloorPercent": 55', '"pesterCoverageFloorPercent": 55, "pesterScriptCoverageFloorPercent": 51'), $script:Utf8)
+            $broken = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-scripts'
+        } finally {
+            [System.IO.File]::WriteAllText($lockPath, $original, $script:Utf8)
+        }
+        $open.ExitCode | Should -Be 0
+        $open.Output | Should -Match 'Coverage Skripte 50% \(ohne Floor\)'
+        foreach ($result in $held) {
+            $result.ExitCode | Should -Be 0
+            # Die Skripte zaehlen nicht in den Bibliothekswert: der bleibt drei von vier.
+            $result.Output | Should -Match 'Coverage vereinigt: 3 von 4 Befehlen'
+            $result.Output | Should -Match 'Coverage 75% \(Floor 55%\)'
+            $result.Output | Should -Match 'Coverage je Datei: mecm[\\/]mecm_loop\.ps1: 1 von 2 Befehlen'
+            $result.Output | Should -Match 'Coverage Skripte vereinigt: 1 von 2 Befehlen'
+            $result.Output | Should -Match 'Coverage Skripte 50% \(Floor 50%\)'
+        }
+        if (Test-Path 'HKCU:\') {
+            $broken.ExitCode | Should -Be 1
+            $broken.Output | Should -Match 'Coverage-Ratchet verletzt: 50% < Floor 51% \(direkt laufende Skripte'
+            $broken.Output | Should -Not -Match 'pass Pester \('
+        } else {
+            $broken.ExitCode | Should -Be 0
+            $broken.Output | Should -Match 'Coverage Skripte 50% unter Floor 51% - nur informativ'
+        }
+    }
+
+    It 'names a directly run script that no test executes, and the group floor judges it (AW3)' {
+        $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-scripts-cold'
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Match 'Coverage Hinweis: Skript mecm_loop\.ps1 fuehrt kein Test aus'
+        $result.Output | Should -Match 'Coverage Skripte 0% \(ohne Floor\)'
+        $result.Output | Should -Not -Match 'Coverage fehlt: mecm_loop'
+    }
+
+    It 'reports a tree without directly run scripts as infrastructure error when their floor is set (AW3)' {
+        $lockPath = Join-Path (Join-Path $script:PartitionRoot 'scripts') 'tool-lock.json'
+        $loop = Join-Path (Join-Path (Join-Path $script:PartitionRoot 'Powershell-MECM') 'mecm') 'mecm_loop.ps1'
+        $original = [System.IO.File]::ReadAllText($lockPath)
+        Move-Item -LiteralPath $loop -Destination ($loop + '.weg')
+        try {
+            [System.IO.File]::WriteAllText($lockPath, $original.Replace('"pesterCoverageFloorPercent": 55', '"pesterCoverageFloorPercent": 55, "pesterScriptCoverageFloorPercent": 50'), $script:Utf8)
+            $result = Invoke-StubRunner -Root $script:PartitionRoot -Scenario 'partition-healthy'
+        } finally {
+            [System.IO.File]::WriteAllText($lockPath, $original, $script:Utf8)
+            Move-Item -LiteralPath ($loop + '.weg') -Destination $loop
+        }
+        $result.ExitCode | Should -Be 3
+        $result.Output | Should -Match 'infrastructure_error .*kein direkt laufendes Skript fuer die Coverage gefunden'
     }
 
     It 'prints the measured commands per file and in total (AU6)' {

@@ -72,8 +72,8 @@ BeforeAll {
         $node.Condition.Extent.Text -eq '$true' -and $node.Extent.StartLineNumber -gt 70
     }, $true))
     if ($mainLoop.Count -ne 1) { throw 'Autoimporter-Hauptschleife konnte nicht eindeutig extrahiert werden.' }
-    $mainBody = $mainLoop[0].Body.Extent.Text
-    $script:CycleBlock = [scriptblock]::Create($mainBody.Substring(1, $mainBody.Length - 2))
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
+    $script:CycleBlock = New-VsSourceBlock -Path $script:Importer -Extent $mainLoop[0].Body.Statements
 
     # Synthetischer Bestand: Packages (Folder, Product, Version, Own), Apps in MECM
     # mit importiertem Manifest, Dateistand je Ordner.

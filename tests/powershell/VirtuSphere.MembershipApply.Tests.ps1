@@ -1,4 +1,5 @@
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $script:DeviceSyncPath = Join-Path (Join-Path (Join-Path $script:RepoRoot 'Powershell-MECM') 'mecm') 'mecm_new-device-sync.ps1'
     $vectorPath = Join-Path (Join-Path (Join-Path $script:RepoRoot 'Docker') 'WebAPI\tests\fixtures') 'mecm-plan-vectors.json'
@@ -11,7 +12,7 @@ BeforeAll {
         { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-VsStaleOwnedDisposition' },
         $true)
     if ($script:DispositionFunction) {
-        . ([scriptblock]::Create($script:DispositionFunction.Extent.Text))
+        . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $script:DispositionFunction)
     }
     $script:DispositionParseErrors = @($parseErrors)
     # H01-2: the replay checks the portal answer with the real helper from Common
@@ -22,7 +23,7 @@ BeforeAll {
         { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-VsPortalSuccess' },
         $true)
     if ($script:PortalSuccessFunction) {
-        . ([scriptblock]::Create($script:PortalSuccessFunction.Extent.Text))
+        . (New-VsSourceBlock -Path $commonPath -Extent $script:PortalSuccessFunction)
     }
     # TS1-K5: the pure clearance table from Common and its apply owner from the
     # device sync, both taken from the production files.
@@ -30,13 +31,13 @@ BeforeAll {
         { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-VsJournalClearance' },
         $true)
     if ($script:ClearanceFunction) {
-        . ([scriptblock]::Create($script:ClearanceFunction.Extent.Text))
+        . (New-VsSourceBlock -Path $commonPath -Extent $script:ClearanceFunction)
     }
     $script:ClearApplyFunction = $ast.Find(
         { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Clear-VsUncertainJournalEntries' },
         $true)
     if ($script:ClearApplyFunction) {
-        . ([scriptblock]::Create($script:ClearApplyFunction.Extent.Text))
+        . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $script:ClearApplyFunction)
     }
     # TS1-K7: the unambiguous-404 test is the real one from the journal module.
     $journalModulePath = Join-Path (Split-Path $script:DeviceSyncPath -Parent) 'VirtuSphere-MembershipJournal.ps1'
@@ -45,7 +46,7 @@ BeforeAll {
         { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-VsPortalUnknownVm' },
         $true)
     if ($script:UnknownVmFunction) {
-        . ([scriptblock]::Create($script:UnknownVmFunction.Extent.Text))
+        . (New-VsSourceBlock -Path $journalModulePath -Extent $script:UnknownVmFunction)
     }
     function New-K7PortalError {
         param([int]$Status, [string]$Body)
@@ -69,7 +70,7 @@ BeforeAll {
     function Invoke-StaleOwnedApplyBlock {
         param([array]$PlannedAdds, [array]$AppliedAdds, [array]$StaleOwned)
         & {
-            param($planned, $applied, $stale, $loopText)
+            param($planned, $applied, $stale, $loopBlock)
             $plan = @{ add = @($planned); stale_owned = @($stale) }
             $appliedMembershipAdds = New-Object System.Collections.Generic.List[object]
             foreach ($entry in @($applied)) { [void]$appliedMembershipAdds.Add($entry) }
@@ -93,16 +94,16 @@ BeforeAll {
                 [void]$journalWrites.Add($Entry)
             }
 
-            . ([scriptblock]::Create($loopText))
+            . $loopBlock
             [pscustomobject]@{ reports = $membershipReport.ToArray(); journal_writes = $journalWrites.ToArray() }
-        } $PlannedAdds $AppliedAdds $StaleOwned $script:StaleOwnedLoop.Extent.Text
+        } $PlannedAdds $AppliedAdds $StaleOwned (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $script:StaleOwnedLoop)
     }
 
     function Invoke-MembershipReplayBlock {
         param([array]$Entries, [hashtable]$MembershipStates = @{}, $PortalAnswer = [pscustomobject]@{ success = 'Data updated successfully' },
             $StatusCode = 500, [string[]]$ClearanceCauses = @(), $PortalError = $null)
         & {
-            param($givenEntries, $states, $ifText, $portalAnswer, $statusCode, $clearanceCauses, $portalError)
+            param($givenEntries, $states, $replayBlock, $portalAnswer, $statusCode, $clearanceCauses, $portalError)
             $journalEntries = @($givenEntries)
             $journalClearanceCauses = @($clearanceCauses)
             $rolloutRevision = 3
@@ -154,8 +155,7 @@ BeforeAll {
 
             # The marker after the replay block stands for the plan: a VM the
             # replay left alone reaches it, a blocked or deleted one does not.
-            $wrapped = 'do { ' + $ifText + '; $reachedAfterReplay = $true } while ($false)'
-            . ([scriptblock]::Create($wrapped))
+            . $replayBlock
             [pscustomobject]@{
                 api_bodies = $apiBodies.ToArray()
                 ack_groups = $ackGroups.ToArray()
@@ -165,7 +165,7 @@ BeforeAll {
                 item_failures = $itemFailures
                 reached_plan = $reachedAfterReplay
             }
-        } $Entries $MembershipStates $script:ReplayIf.Extent.Text $PortalAnswer $StatusCode $ClearanceCauses $PortalError
+        } $Entries $MembershipStates (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $script:ReplayIf -Prefix 'do {' -Suffix '; $reachedAfterReplay = $true } while ($false)') $PortalAnswer $StatusCode $ClearanceCauses $PortalError
     }
 
     function New-K5Entry {

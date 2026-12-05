@@ -1,6 +1,8 @@
-# Pester-Suite fuer den Umfang der Coverage-Messung (AU6). scripts/run-pester.ps1
-# misst jede Datei VirtuSphere-*.ps1 unter Powershell-MECM. Der Name traegt damit
-# eine Aussage: eine Bibliothek unter anderem Namen waere still ungemessen.
+# Pester-Suite fuer den Umfang der Coverage-Messung (AU6, AW3). scripts/run-pester.ps1
+# misst jede .ps1 unter Powershell-MECM in zwei Gruppen: Bibliotheken
+# (VirtuSphere-*.ps1) und direkt laufende Skripte (alle anderen), jede mit
+# eigenem Floor. Der Name traegt damit eine Aussage: eine Bibliothek unter
+# anderem Namen fiele in die Skriptgruppe und aus dem Bibliotheks-Floor.
 #
 # Ausfuehren:  Invoke-Pester tests/powershell/VirtuSphere.CoverageScope.Tests.ps1
 
@@ -36,10 +38,18 @@ BeforeAll {
     }
 }
 
-Describe 'Coverage: gemessen wird jede Bibliothek unter Powershell-MECM (AU6)' {
-    It 'leitet die Messliste im Runner aus dem Namensmuster ab' {
-        ([regex]::Matches($script:Runner, [regex]::Escape("-Recurse -File -Filter '" + $script:Pattern + "'"))).Count | Should -Be 1
-        $script:Runner | Should -Not -Match "'VirtuSphere-Common\.ps1'" -Because 'eine Namensliste veraltet still'
+Describe 'Coverage: gemessen wird jede Bibliothek und jedes direkt laufende Skript unter Powershell-MECM (AU6, AW3)' {
+    It 'leitet die Messliste im Runner aus dem Baum und dem Namensmuster ab' {
+        ([regex]::Matches($script:Runner, [regex]::Escape("-Recurse -File -Filter '*.ps1'"))).Count | Should -Be 1
+        ([regex]::Matches($script:Runner, [regex]::Escape("`$_.Name -like '" + $script:Pattern + "'"))).Count | Should -Be 1
+        ([regex]::Matches($script:Runner, [regex]::Escape("`$_.Name -notlike '" + $script:Pattern + "'"))).Count | Should -Be 1
+        $script:Runner | Should -Not -Match "'VirtuSphere-Common\.ps1'|'mecm_autoimporter\.ps1'|'install\.ps1'" -Because 'eine Namensliste veraltet still'
+    }
+
+    It 'der Baum hat beide Gruppen, sonst endet der Runner ohne Urteil' {
+        $files = @(Get-ChildItem -LiteralPath $script:PsRoot -Recurse -File -Filter '*.ps1' | Where-Object { $_.Extension -eq '.ps1' })
+        @($files | Where-Object { $_.Name -like $script:Pattern }).Count | Should -BeGreaterThan 0
+        @($files | Where-Object { $_.Name -notlike $script:Pattern }).Count | Should -BeGreaterThan 0
     }
 
     It 'jede Datei, die ein ausgeliefertes Skript per Dot-Source laedt, faellt unter das Muster und existiert' {

@@ -584,22 +584,36 @@ if (-not $SkipTests) {
     # (pesterCoverageFloorPercent) und wird nur auf Windows durchgesetzt: die
     # Registry-Testbloecke existieren unter pwsh/Linux nicht, dort waere
     # derselbe Floor unerreichbar.
-    # Die direkt laufenden Skripte (Installer, Schleifen, Client-Phasen) fehlen:
-    # ihre Tests schneiden Funktionen per [scriptblock]::Create aus dem AST. Der
-    # Tracer ordnet einen Befehl ueber seine Skriptdatei zu, und ein solcher
-    # Block hat keine; gemessen standen alle 13 auf 0 (AU6, 01.12.2026).
+    # Zweite Gruppe (AW3): jede andere .ps1 unter Powershell-MECM ist ein direkt
+    # laufendes Skript (Installer, Schleifen, Client-Phasen, Paketvorlage,
+    # Standortwerkzeuge), ebenfalls abgeleitet, nie gelistet. Ihre Tests laden
+    # Ausschnitte ueber New-VsSourceBlock (tests/powershell/VirtuSphere.SourceBlock.ps1),
+    # damit der Tracer die Befehle der Datei zuordnet; vor AW3 standen alle auf 0
+    # (AU6, 01.12.2026). Die Gruppe hat ihren eigenen Floor
+    # (pesterScriptCoverageFloorPercent); der Bibliotheks-Floor gilt weiter nur
+    # den Bibliotheken.
     $coverageFloor = $null
+    $scriptCoverageFloor = $null
     if ($lockedPester -and (Test-Path $lockPath)) {
         try {
             $lockData = Get-Content -Raw -Path $lockPath | ConvertFrom-Json
             if ($lockData.PSObject.Properties['pesterCoverageFloorPercent']) {
                 $coverageFloor = [double]$lockData.pesterCoverageFloorPercent
             }
+            if ($lockData.PSObject.Properties['pesterScriptCoverageFloorPercent']) {
+                $scriptCoverageFloor = [double]$lockData.pesterScriptCoverageFloorPercent
+            }
         } catch { Write-Debug $_ }
     }
-    $coveragePaths = @(Get-ChildItem -LiteralPath $scriptRoot -Recurse -File -Filter 'VirtuSphere-*.ps1' | Sort-Object FullName | ForEach-Object { $_.FullName })
-    if ($null -ne $coverageFloor -and $coveragePaths.Count -eq 0) {
+    $scriptFiles = @(Get-ChildItem -LiteralPath $scriptRoot -Recurse -File -Filter '*.ps1' | Where-Object { $_.Extension -eq '.ps1' } | Sort-Object FullName)
+    $libraryPaths = @($scriptFiles | Where-Object { $_.Name -like 'VirtuSphere-*.ps1' } | ForEach-Object { $_.FullName })
+    $directScriptPaths = @($scriptFiles | Where-Object { $_.Name -notlike 'VirtuSphere-*.ps1' } | ForEach-Object { $_.FullName })
+    $coveragePaths = @($libraryPaths) + @($directScriptPaths)
+    if ($null -ne $coverageFloor -and $libraryPaths.Count -eq 0) {
         Stop-WithoutVerdict 'keine Bibliothek fuer die Coverage gefunden'
+    }
+    if ($null -ne $scriptCoverageFloor -and $directScriptPaths.Count -eq 0) {
+        Stop-WithoutVerdict 'kein direkt laufendes Skript fuer die Coverage gefunden'
     }
     if ($null -ne $coverageFloor) {
         $config.CodeCoverage.Enabled = $true
@@ -709,7 +723,6 @@ if (-not $SkipTests) {
             $pesterFailed = $true
             $failed = $true
         } else {
-            $percent = [math]::Round([double]$coverage.CoveragePercent, 1)
             $fileRows = Get-PesterRunValue $coverage 'Files'
             if ($null -eq $fileRows) {
                 $fileRows = Get-PesterCoverageByFile @(foreach ($pair in @(@{ List = $coverage.CommandsExecuted; Hit = 1 }, @{ List = $coverage.CommandsMissed; Hit = 0 })) {
@@ -723,14 +736,53 @@ if (-not $SkipTests) {
                 $shown = ([string]$row.File).Replace($scriptRoot, '').TrimStart('\', '/')
                 Write-Host ('    Coverage je Datei: {0}: {1} von {2} Befehlen' -f $shown, $row.Hit, $row.Analyzed)
             }
-            $fileSums = $fileRows | Measure-Object -Property Hit, Analyzed -Sum
+            # Gruppen: was zur Skriptliste gehoert, ist ein direkt laufendes Skript;
+            # alles andere zaehlt wie bisher zu den Bibliotheken.
+            $scriptSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+            foreach ($path in $directScriptPaths) { [void]$scriptSet.Add([System.IO.Path]::GetFullPath($path)) }
+            $isScriptRow = { param($row) [string]$row.File -ne '' -and $scriptSet.Contains([System.IO.Path]::GetFullPath([string]$row.File)) }
+            $libraryRows = @($fileRows | Where-Object { -not (& $isScriptRow $_) })
+            $scriptRows = @($fileRows | Where-Object { & $isScriptRow $_ })
+            $groupPercent = {
+                param($rows)
+                $sums = @($rows) | Measure-Object -Property Hit, Analyzed -Sum
+                if (@($rows).Count -eq 0 -or [double]$sums[1].Sum -eq 0) { return [double]0 }
+                return [math]::Round(100 * [double]$sums[0].Sum / [double]$sums[1].Sum, 1)
+            }
+            $fileSums = $libraryRows | Measure-Object -Property Hit, Analyzed -Sum
             Write-Host ('    Coverage vereinigt: {0} von {1} Befehlen' -f $fileSums[0].Sum, $fileSums[1].Sum)
+            $percent = & $groupPercent $libraryRows
             $enforce = (Test-Path 'HKCU:\')
             # Eine Bibliothek ohne einen einzigen getroffenen Befehl laedt kein
             # Test; im Gesamtwert kann sie untergehen.
-            $untouched = @($fileRows | Where-Object { $_.Hit -eq 0 })
+            $untouched = @($libraryRows | Where-Object { $_.Hit -eq 0 })
             foreach ($row in $untouched) {
                 Write-Host ('    Coverage fehlt: {0} wird von keinem Test geladen' -f (Split-Path ([string]$row.File) -Leaf)) -ForegroundColor $(if ($enforce) { 'Red' } else { 'Yellow' })
+            }
+            # Direkt laufende Skripte: der Gruppen-Floor ist der Ratchet. Ein Skript
+            # ohne Treffer steht als Hinweis in der Ausgabe (manche pruefen ihre
+            # Tests nur am Text); ein Rueckfall auf [scriptblock]::Create haelt
+            # VirtuSphere.SourceBlock.Tests.ps1 auf.
+            if ($directScriptPaths.Count -gt 0) {
+                $scriptSums = $scriptRows | Measure-Object -Property Hit, Analyzed -Sum
+                Write-Host ('    Coverage Skripte vereinigt: {0} von {1} Befehlen' -f $(if ($scriptRows.Count) { $scriptSums[0].Sum } else { 0 }), $(if ($scriptRows.Count) { $scriptSums[1].Sum } else { 0 }))
+                foreach ($row in @($scriptRows | Where-Object { $_.Hit -eq 0 })) {
+                    Write-Host ('    Coverage Hinweis: Skript {0} fuehrt kein Test aus' -f (Split-Path ([string]$row.File) -Leaf)) -ForegroundColor Yellow
+                }
+                $scriptPercent = & $groupPercent $scriptRows
+                if ($null -eq $scriptCoverageFloor) {
+                    Write-Host ('    Coverage Skripte {0}% (ohne Floor)' -f $scriptPercent)
+                } elseif ($scriptPercent -lt $scriptCoverageFloor) {
+                    if ($enforce) {
+                        Write-Host ('    Coverage-Ratchet verletzt: {0}% < Floor {1}% (direkt laufende Skripte unter Powershell-MECM)' -f $scriptPercent, $scriptCoverageFloor) -ForegroundColor Red
+                        $pesterFailed = $true
+                        $failed = $true
+                    } else {
+                        Write-Host ('    Coverage Skripte {0}% unter Floor {1}% - nur informativ (kein Registry-Provider, Windows-Job setzt durch)' -f $scriptPercent, $scriptCoverageFloor) -ForegroundColor Yellow
+                    }
+                } else {
+                    Write-Host ('    Coverage Skripte {0}% (Floor {1}%)' -f $scriptPercent, $scriptCoverageFloor) -ForegroundColor Green
+                }
             }
             if ($enforce -and $untouched.Count -gt 0) {
                 $pesterFailed = $true
