@@ -483,10 +483,11 @@ Describe 'Rolloutrevision je Geraet im Ursachenbericht (MX1)' {
     BeforeAll {
         $script:SyncText = Get-Content -Path $script:DeviceSyncPath -Raw
         $syncAst = [System.Management.Automation.Language.Parser]::ParseFile($script:DeviceSyncPath, [ref]$null, [ref]$null)
+        . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
         foreach ($name in @('Add-VsReplayedDeviceBlock', 'Get-VsDeviceFingerprint')) {
             $fn = $syncAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
             if (-not $fn) { throw "Funktion fehlt im Device-Sync: $name" }
-            . ([scriptblock]::Create($fn.Extent.Text))
+            . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $fn)
         }
     }
 

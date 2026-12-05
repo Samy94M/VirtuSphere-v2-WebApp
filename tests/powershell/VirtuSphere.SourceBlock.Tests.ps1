@@ -19,10 +19,6 @@ BeforeAll {
     $script:TestRoot = $PSScriptRoot
     $script:HelperName = 'VirtuSphere.SourceBlock.ps1'
 
-    # Bis AW3b gehoeren diese Suiten dem Paket AW4 (Dateibesitz Block AW); ihre
-    # Stellen zieht AW3b nach und streicht dann diese Liste. Jede Datei hier
-    # muss noch eine Stelle haben, sonst veraltet die Ausnahme still.
-    $script:PendingUntilAW3b = @('VirtuSphere.DeviceSyncBlocks.Tests.ps1', 'VirtuSphere.RolloutIdentity.Tests.ps1')
 
     function Get-VsRootVariableName {
         param($Ast)
@@ -220,13 +216,7 @@ Describe 'Waechter: Skript-Tests laden Ausschnitte nur ueber New-VsSourceBlock (
     }
 
     It 'keine Stelle macht aus einem AST-Ausschnitt oder geschnittenem Quelltext direkt einen Block' {
-        $offenders = @($script:Sites | Where-Object { $_.Invalid -and $script:PendingUntilAW3b -notcontains $_.File } | ForEach-Object { '{0} ({1})' -f $_.Site, $_.Kind })
+        $offenders = @($script:Sites | Where-Object { $_.Invalid } | ForEach-Object { '{0} ({1})' -f $_.Site, $_.Kind })
         $offenders -join ' | ' | Should -BeNullOrEmpty
-    }
-
-    It 'jede bis AW3b ausgenommene Suite hat noch eine Stelle' {
-        foreach ($file in $script:PendingUntilAW3b) {
-            @($script:Sites | Where-Object { $_.File -eq $file -and $_.Invalid }).Count | Should -BeGreaterThan 0 -Because "$file ist nachgezogen; die Ausnahme gehoert gestrichen"
-        }
     }
 }

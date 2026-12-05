@@ -39,18 +39,19 @@ BeforeAll {
     $parseErrors = $null
     $script:DeviceSyncAst = [System.Management.Automation.Language.Parser]::ParseFile($script:DeviceSyncPath, [ref]$tokens, [ref]$parseErrors)
     $script:DeviceSyncParseErrors = @($parseErrors)
+    . (Join-Path $PSScriptRoot 'VirtuSphere.SourceBlock.ps1')
     foreach ($name in @(
         'Get-VsDeviceFingerprint', 'Test-VsDeviceBlockDue', 'Read-VsDeviceBlockState', 'Write-VsDeviceBlockState',
         'Get-VsPxeImportMac', 'Get-VsKnownCollectionMembershipState', 'Get-VsPostImportIdentity',
         'Write-VsDeviceLog', 'Add-VsReplayedDeviceBlock', 'Complete-VsPendingDeviceBlock')) {
         $fn = $script:DeviceSyncAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
         if (-not $fn) { throw "Funktion fehlt im Device-Sync: $name" }
-        . ([scriptblock]::Create($fn.Extent.Text))
+        . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $fn)
     }
     foreach ($constant in @('VsDeviceRecheckSeconds', 'VsDeviceBlockStateSchema', 'VsDeviceGatedCauses')) {
         $assign = $script:DeviceSyncAst.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq ('$script:' + $constant) }, $true)
         if (-not $assign) { throw "Konstante fehlt im Device-Sync: $constant" }
-        . ([scriptblock]::Create($assign.Extent.Text))
+        . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $assign)
     }
 
     # Stubs, damit Pester die MECM-Cmdlets mocken kann (ohne das MECM-PowerShell-Modul).
@@ -97,7 +98,7 @@ Describe 'New-VsDeviceCollection: exakter Name statt Wildcard-Treffer (AU1 K-02)
     BeforeAll {
         $fn = $script:DeviceSyncAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'New-VsDeviceCollection' }, $true)
         if (-not $fn) { throw 'Funktion fehlt im Device-Sync: New-VsDeviceCollection' }
-        . ([scriptblock]::Create($fn.Extent.Text))
+        . (New-VsSourceBlock -Path $script:DeviceSyncPath -Extent $fn)
 
         $script:Collections = New-Object System.Collections.Generic.List[object]
         $script:CollectionMoves = New-Object System.Collections.Generic.List[string]
