@@ -207,6 +207,13 @@ foreach ($item in @($plan.Items)) {
         if (-not [string]::IsNullOrWhiteSpace($cfg.Name) -and $adapter.Name -ne $cfg.Name) {
             Rename-NetAdapter -InputObject $adapter -NewName $cfg.Name -Confirm:$false -ErrorAction Stop
             $renamed = $true
+            # Nachlesen wie jeden anderen Schritt (AU11-B5): ein Umbenennen
+            # ohne Fehler, aber ohne Wirkung endete sonst gruen. Der Rueckweg
+            # benennt nur zurueck, was noch den Sollnamen traegt.
+            $liveName = [string](Get-NetAdapter -InterfaceIndex $adapter.ifIndex -ErrorAction Stop).Name
+            if ($liveName -ne [string]$cfg.Name) {
+                throw ("Adapter heisst nach dem Umbenennen '{0}' statt '{1}'." -f $liveName, $cfg.Name)
+            }
         }
 
         if ($item.Mode -eq $modeStatic) {

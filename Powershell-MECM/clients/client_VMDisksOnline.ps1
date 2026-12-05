@@ -627,7 +627,10 @@ try {
     }
 
     foreach ($operation in $openOperations) {
-        $operationMatches = @($identityMap[[string]$operation.Identity])
+        # Ohne Eintrag liefert die Tabelle $null, und @($null) zaehlt 1: die
+        # Operation galt dann als "abweichende Groesse" statt "trifft 0" (AU11-B9).
+        $operationMatches = @()
+        if ($identityMap.ContainsKey([string]$operation.Identity)) { $operationMatches = @($identityMap[[string]$operation.Identity]) }
         if ($operationMatches.Count -ne 1) {
             [void]$blockers.Add("Offene Disk-Operation '$($operation.Identity)' trifft $($operationMatches.Count) Datentraeger.")
         } elseif ([long]$operationMatches[0].Size -ne [long]$operation.ExpectedSize) {

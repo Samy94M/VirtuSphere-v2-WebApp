@@ -493,9 +493,13 @@ Describe 'Vollstaendiger Installerlauf (AU11 T-01)' -Skip:(-not $script:OnWindow
         It 'aendert nichts: <Case>' -ForEach @(
             @{ Case = 'ohne -ServerOnly (MC01)'; Arguments = @{ Upgrade = $true }; Prepare = {}; Expected = 'MC01: MECM-Serverinstaller ist bis zum gemeinsamen*' }
             @{ Case = 'Erstinstallation (MC01)'; Arguments = @{ WebApi = '192.0.2.5:8021'; PackagesShare = 'x' }; Prepare = {}; Expected = 'MC01: MECM-Serverinstaller ist bis zum gemeinsamen*' }
+            # Kein Parameterattribut wirft mehr vor dem Skript (AW1, B8).
+            @{ Case = 'Erstinstallation mit ungueltigem Scheme (MC01)'; Arguments = @{ WebApi = '192.0.2.5:8021'; PackagesShare = 'x'; Scheme = 'ftp'; CertThumbprint = 'kurz' }; Prepare = {}; Expected = 'MC01: MECM-Serverinstaller ist bis zum gemeinsamen*' }
             @{ Case = 'ungueltiges Intervall in der Registry'; Prepare = { New-ItemProperty -Path $script:RegistryPath -Name 'SiteHealthIntervalSeconds' -Value 5 -PropertyType DWord -Force | Out-Null }; Expected = '*SiteHealthIntervalSeconds liegt ausserhalb 60..3600; es wurde nichts geschrieben.' }
-            @{ Case = 'ungueltiges Scheme'; Prepare = { New-ItemProperty -Path $script:RegistryPath -Name 'Scheme' -Value 'ftp' -Force | Out-Null }; Expected = '*ftp*Scheme*' }
-            @{ Case = 'ungueltiger Fingerabdruck'; Prepare = { New-ItemProperty -Path $script:RegistryPath -Name 'CertThumbprint' -Value 'kurz' -Force | Out-Null }; Expected = '*kurz*CertThumbprint*' }
+            # Die eigene Meldung, nicht die lokalisierte des Parameterattributs
+            # (AW1, Befund AU11-B8): genau eine Pruefstelle nach dem Aufloesen.
+            @{ Case = 'ungueltiges Scheme'; Prepare = { New-ItemProperty -Path $script:RegistryPath -Name 'Scheme' -Value 'ftp' -Force | Out-Null }; Expected = "*Angegebener oder vorhandener Wert fuer Scheme ('ftp') muss http oder https sein; es wurde nichts geschrieben." }
+            @{ Case = 'ungueltiger Fingerabdruck'; Prepare = { New-ItemProperty -Path $script:RegistryPath -Name 'CertThumbprint' -Value 'kurz' -Force | Out-Null }; Expected = "*Angegebener oder vorhandener Wert fuer CertThumbprint ('kurz') ist kein SHA-1-Fingerabdruck aus 40 Hexzeichen; es wurde nichts geschrieben." }
             @{ Case = 'fehlende PackagesShare'; Prepare = { Remove-ItemProperty -Path $script:RegistryPath -Name 'PackagesShare' }; Expected = 'PackagesShare fehlt:*' }
             @{ Case = 'keine MECM-Konsole'; Prepare = { $script:AdminUi = '' }; Expected = 'SMS_ADMIN_UI_PATH nicht gesetzt*' }
             @{ Case = 'fehlende Paketvorlage'; Prepare = { [IO.Directory]::Delete((Join-Path $script:PackagesRoot 'Package_Vorlage'), $true) }; Expected = 'ServerOnly: Paketvorlage*es wurde nichts geschrieben.' }
@@ -683,5 +687,71 @@ Describe 'Restore-VsInstallTransaction: Vorlage und Registry (AU11 T-01)' -Skip:
         @($rules | Where-Object { $_.IdentityReference.Value -eq 'S-1-1-0' }) | Should -HaveCount 1
         { Set-VsRegistrySecurityDescriptor -Path 'HKU:\Software\X' -Acl $acl } | Should -Throw '*liegt nicht unter HKLM*'
         { Set-VsRegistrySecurityDescriptor -Path 'HKCU:\' -Acl $acl } | Should -Throw '*Wurzelknoten*'
+    }
+
+    It 'laesst die Live-Vorlage stehen, wenn das Vorlagen-Backup fehlt (AW1, B7)' {
+        $live = Join-Path $script:PackagesRoot 'Package_Vorlage'
+        $before = @(Get-TreeSnapshot -Root $live)
+        $errors = @(Restore-VsInstallTransaction -RegistrySnapshot (New-VsRegistryRollbackSnapshot -Path $script:RegistryPath) -TaskSnapshots $script:Snapshots `
+                -BackupPath $null -ActivatedFiles $script:Activated -TemplateBackupPath (Join-Path $script:PackagesRoot 'weg') -TemplateDestination $live -TemplateActivationStarted $true)
+
+        $errors[0] | Should -BeLike 'Datei-Rollback: Paketvorlagen-Backup fehlt:*'
+        Get-TreeSnapshot -Root $live | Should -Be $before -Because 'ohne Backup gibt es nichts, das die Vorlage ersetzen koennte'
+    }
+
+    It 'stellt die Rechte von vorher wieder her, auch Vererbung und Schutz (AW1, B2)' {
+        # Die echte Funktion; nur der Hive ist HKCU statt HKLM.
+        $adapted = $script:FunctionText['Set-VsRegistrySecurityDescriptor'].Replace("'HKLM:\'", "'HKCU:\'").Replace('RegistryHive]::LocalMachine', 'RegistryHive]::CurrentUser')
+        . ([scriptblock]::Create($adapted))
+        # Verglichen werden die Regeln und der Schutz der DACL. Das Steuerbit AI
+        # (SE_DACL_AUTO_INHERITED) setzt Windows bei jedem Schreiben einer
+        # ungeschuetzten DACL selbst; es aendert kein Recht.
+        $sddl = {
+            $text = (Get-Item -LiteralPath $script:RegistryPath).GetAccessControl().GetSecurityDescriptorSddlForm('Access')
+            if ($text -notmatch '^D:([A-Z]*)(\(.*)$') { throw "Unerwartete SDDL: $text" }
+            'D:' + ($Matches[1] -replace 'AI', '') + $Matches[2]
+        }
+        $before = & $sddl
+        $snapshot = New-VsRegistryRollbackSnapshot -Path $script:RegistryPath
+        # Wie die Haertung des Laufs: Vererbung abschalten, eine Regel dazu. Die
+        # geerbten Regeln bleiben als eigene stehen, damit der Testlauf ohne
+        # Adminrechte weiter lesen und schreiben darf.
+        $acl = (Get-Item -LiteralPath $script:RegistryPath).GetAccessControl()
+        $acl.SetAccessRuleProtection($true, $true)
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule((New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')), 'ReadKey', 'Allow')))
+        Set-VsRegistrySecurityDescriptor -Path $script:RegistryPath -Acl $acl
+        & $sddl | Should -Not -Be $before -Because 'die Haertung muss gewirkt haben, sonst beweist der Rueckweg nichts'
+
+        $errors = @(Restore-VsInstallTransaction -RegistrySnapshot $snapshot -TaskSnapshots @() -BackupPath $null -ActivatedFiles $script:Activated)
+
+        $errors | Should -Be @()
+        & $sddl | Should -Be $before
+    }
+
+    It 'sichert den (Standard)-Wert und schreibt ihn mit Typ zurueck (AW1, B4)' -ForEach @(
+        @{ Case = 'Zeichenfolge, danach geaendert'; Kind = 'String'; Value = 'Vorgabe'; Change = { New-ItemProperty -Path $script:RegistryPath -Name '(default)' -Value 'neu' -PropertyType String -Force | Out-Null } }
+        @{ Case = 'Zahl, danach entfernt'; Kind = 'DWord'; Value = 7; Change = { Clear-Item -LiteralPath $script:RegistryPath } }
+    ) {
+        New-ItemProperty -Path $script:RegistryPath -Name '(default)' -Value $Value -PropertyType $Kind -Force | Out-Null
+        $before = @(Get-RegistrySnapshot -Path $script:RegistryPath)
+        $before | Should -Contain ('|{0}|{1}' -f $Kind, $Value)
+        $snapshot = New-VsRegistryRollbackSnapshot -Path $script:RegistryPath
+        & $Change
+
+        $errors = @(Restore-VsInstallTransaction -RegistrySnapshot $snapshot -TaskSnapshots @() -BackupPath $null -ActivatedFiles $script:Activated)
+
+        $errors | Should -Be @()
+        Get-RegistrySnapshot -Path $script:RegistryPath | Should -Be $before
+    }
+
+    It 'entfernt einen (Standard)-Wert, den es vor dem Lauf nicht gab, und behaelt die uebrigen (AW1, B4)' {
+        $snapshot = New-VsRegistryRollbackSnapshot -Path $script:RegistryPath
+        New-ItemProperty -Path $script:RegistryPath -Name '(default)' -Value 'neu' -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $script:RegistryPath -Name 'ReportToken' -Value 'neuer-token' -PropertyType String -Force | Out-Null
+
+        $errors = @(Restore-VsInstallTransaction -RegistrySnapshot $snapshot -TaskSnapshots @() -BackupPath $null -ActivatedFiles $script:Activated)
+
+        $errors | Should -Be @()
+        Get-RegistrySnapshot -Path $script:RegistryPath | Should -Be $script:Before.Registry
     }
 }

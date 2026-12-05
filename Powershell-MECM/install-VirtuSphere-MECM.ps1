@@ -115,13 +115,18 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Upgrade')][switch]$Upgrade,
     [Parameter(ParameterSetName = 'Upgrade')][switch]$ServerOnly,
     [Parameter(Mandatory, ParameterSetName = 'Install')][string]$WebApi,
-    [Parameter(ParameterSetName = 'Install')][ValidateSet('http', 'https')][string]$Scheme = 'http',
+    # Scheme und CertThumbprint tragen bewusst kein Validate-Attribut: es haftet
+    # an der Variablen und warf schon beim Uebernehmen eines ungueltigen
+    # Registry-Werts mit der lokalisierten Attributmeldung, die eigene Pruefung
+    # nach dem Aufloesen war unerreichbar (AU11-B8). Geprueft wird genau dort,
+    # fuer angegebene und vorhandene Werte gleich.
+    [Parameter(ParameterSetName = 'Install')][string]$Scheme = 'http',
     # SHA-1-Fingerabdruck des Portal-Zertifikats, ohne Trennzeichen (so wie
     # certlm.msc ihn anzeigt). Nur mit -Scheme https sinnvoll und dann der EINZIGE
     # vorgesehene Weg, einem selbstsignierten Zertifikat zu vertrauen: hinterlegt
     # statt Pruefung abgeschaltet. Leer lassen, wenn das Zertifikat aus einer PKI
     # kommt, der dieser Server schon vertraut.
-    [Parameter(ParameterSetName = 'Install')][ValidatePattern('^([0-9A-Fa-f]{40})?$')][string]$CertThumbprint = '',
+    [Parameter(ParameterSetName = 'Install')][string]$CertThumbprint = '',
     [Parameter(ParameterSetName = 'Install')][string]$PackagesRoot = 'D:\VirtuSphere\Packages',
     [Parameter(Mandatory, ParameterSetName = 'Install')][string]$PackagesShare,
     [Parameter(ParameterSetName = 'Install')][string]$ReportToken = '',
@@ -446,8 +451,12 @@ foreach ($intervalName in $intervalBounds.Keys) {
     $configurationSources[$intervalName] = $resolution.Source
 }
 
-if ($Scheme -notin @('http', 'https')) { throw 'Vorhandenes Scheme muss http oder https sein; es wurde nichts geschrieben.' }
-if ([string]$CertThumbprint -notmatch '^([0-9A-Fa-f]{40})?$') { throw 'Vorhandener CertThumbprint ist ungueltig; es wurde nichts geschrieben.' }
+if ([string]$Scheme -notin @('http', 'https')) {
+    throw ("Angegebener oder vorhandener Wert fuer Scheme ('{0}') muss http oder https sein; es wurde nichts geschrieben." -f $Scheme)
+}
+if ([string]$CertThumbprint -notmatch '^([0-9A-Fa-f]{40})?$') {
+    throw ("Angegebener oder vorhandener Wert fuer CertThumbprint ('{0}') ist kein SHA-1-Fingerabdruck aus 40 Hexzeichen; es wurde nichts geschrieben." -f $CertThumbprint)
+}
 
 # --- Voraussetzungen --------------------------------------------------------
 Write-Step 'Pruefe Voraussetzungen'
@@ -592,6 +601,17 @@ function Set-VsRegistrySecurityDescriptor {
             [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,
             $rights)
         if (-not $key) { throw ("Registry-Schluessel fuer ACL-Write nicht gefunden: {0}" -f $Path) }
+        # SetAccessControl schreibt nur Abschnitte, die am Objekt als geaendert
+        # markiert sind. Ein unveraendert gelesener Deskriptor (der Snapshot im
+        # Rollback) schrieb deshalb nichts, und die gehaerteten Rechte blieben
+        # stehen (AU11-B2). Ein aus der SDDL neu gebautes Objekt traegt die DACL
+        # samt Schutz und Vererbung immer als geaendert. Owner und Gruppe
+        # aendert der Installer nie; dafuer fehlte auch das Recht am Schluessel.
+        $desired = New-Object System.Security.AccessControl.RegistrySecurity
+        $desired.SetSecurityDescriptorSddlForm(
+            $Acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access),
+            [System.Security.AccessControl.AccessControlSections]::Access)
+        $Acl = $desired
         $key.SetAccessControl($Acl)
     } finally {
         if ($key) { $key.Dispose() }
@@ -673,11 +693,13 @@ function Restore-VsInstallTransaction {
             if ([string]::IsNullOrWhiteSpace($TemplateDestination) -or [string]::IsNullOrWhiteSpace($TemplateBackupPath)) {
                 throw 'Paketvorlagen-Rollback besitzt keine vollstaendigen Pfade.'
             }
-            if (Test-Path -LiteralPath $TemplateDestination) {
-                Remove-Item -LiteralPath $TemplateDestination -Recurse -Force -ErrorAction Stop
-            }
+            # Erst pruefen, dann loeschen (AU11-B7): ohne Backup bleibt die
+            # Live-Vorlage stehen, statt dass gar keine mehr da ist.
             if (-not (Test-Path -LiteralPath $TemplateBackupPath)) {
                 throw ("Paketvorlagen-Backup fehlt: {0}" -f $TemplateBackupPath)
+            }
+            if (Test-Path -LiteralPath $TemplateDestination) {
+                Remove-Item -LiteralPath $TemplateDestination -Recurse -Force -ErrorAction Stop
             }
             Move-Item -LiteralPath $TemplateBackupPath -Destination $TemplateDestination -ErrorAction Stop
         }
@@ -691,10 +713,22 @@ function Restore-VsInstallTransaction {
             if (-not (Test-Path -LiteralPath $registryPath)) { New-Item -Path $registryPath -Force -ErrorAction Stop | Out-Null }
             $key = Get-Item -LiteralPath $registryPath -ErrorAction Stop
             $wantedNames = @($RegistrySnapshot.Values | ForEach-Object { [string]$_.Name })
-            foreach ($name in @($key.GetValueNames())) {
-                if ([string]$name -cnotin $wantedNames) { Remove-ItemProperty -LiteralPath $registryPath -Name $name -ErrorAction Stop }
+            $currentNames = @($key.GetValueNames() | ForEach-Object { [string]$_ })
+            # Der (Standard)-Wert heisst in der Registry '' (AU11-B4). Die
+            # Cmdlets binden keinen leeren Namen; New-ItemProperty erreicht ihn
+            # als '(default)', Remove-ItemProperty unter Windows PowerShell 5.1
+            # gar nicht. Steht er jetzt, aber nicht im Snapshot, leert Clear-Item
+            # alle Werte (Unterschluessel bleiben), und die Schleife unten
+            # schreibt den Snapshot vollstaendig zurueck.
+            if ($currentNames -contains '' -and $wantedNames -notcontains '') {
+                Clear-Item -LiteralPath $registryPath -ErrorAction Stop
+            } else {
+                foreach ($name in $currentNames) {
+                    if ($name -cnotin $wantedNames) { Remove-ItemProperty -LiteralPath $registryPath -Name $name -ErrorAction Stop }
+                }
             }
             foreach ($value in $RegistrySnapshot.Values) {
+                if ([string]$value.Name -eq '') { $value = [pscustomobject]@{ Name = '(default)'; Value = $value.Value; Kind = $value.Kind } }
                 New-ItemProperty -Path $registryPath -Name $value.Name -Value $value.Value -PropertyType $value.Kind -Force -ErrorAction Stop | Out-Null
             }
             Set-VsRegistrySecurityDescriptor -Path $registryPath -Acl $RegistrySnapshot.Acl

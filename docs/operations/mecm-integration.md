@@ -988,8 +988,11 @@ Wichtige Härtungen gegenüber den Altskripten:
 - **Upgrade und Re-Run als gemeinsame Transaktion.** Ein globaler Mutex schließt
   parallele Installer aus; nur das exakte, reparse-freie lokale Verzeichnis
   `%ProgramFiles%\VirtuSphere\mecm` darf ersetzt werden. Vor dem ersten
-  Registry-Write sichert der Installer alle Werte samt Typ und ACL sowie XML
-  und Laufzustand der vier eigenen Aufgaben. Der vollständige Altdateisatz
+  Registry-Write sichert der Installer alle Werte samt Typ, auch den
+  (Standard)-Wert, und die ACL samt Vererbungsschutz sowie XML und
+  Laufzustand der vier eigenen Aufgaben. Der Rückweg schreibt die gesicherte
+  ACL tatsächlich zurück, und die Live-Paketvorlage wird erst ersetzt, wenn ihr
+  Backup vorhanden ist. Der vollständige Altdateisatz
   bleibt bis nach Start, Verifikation und Abschlussmarker erhalten. Scheitert
   ein Schritt, werden zuerst alle neuen Aufgabenprozesse stillgelegt, danach
   Dateien und Registry und zuletzt die alten Taskdefinitionen restauriert.
@@ -1184,7 +1187,9 @@ Kernpunkte:
   Lauf für dieselbe MAC dokumentiert hat. Leeres DNS im statischen Soll erhält
   den aktuellen DNS-Stand; DHCP setzt DNS auf automatische Ermittlung zurück.
   `Tentative` wird begrenzt abgewartet, `Duplicate` und `Invalid` scheitern.
-  Eine lokal bestätigte IP-Konfiguration behauptet nicht, dass das Portal aus
+  Jeder Schritt wird nachgelesen, auch der neue Adaptername: trägt die Karte
+  danach nicht den Sollnamen, scheitert sie vor jeder weiteren Änderung, und
+  die Phase endet rot. Eine lokal bestätigte IP-Konfiguration behauptet nicht, dass das Portal aus
   dem neuen Netz erreichbar ist; die terminale Phasenmeldung bleibt best effort.
 - **Diskvertrag (disks):** Neue Offline-RAW-Datenträger erhalten vor dem ersten
   Storage-Write ein versioniertes Eigentumsjournal unter

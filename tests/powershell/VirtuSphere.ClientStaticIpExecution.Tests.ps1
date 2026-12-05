@@ -18,6 +18,7 @@ BeforeDiscovery {
     # Wirkungslosigkeit. Danach steht der Adapter wie vor dem Lauf.
     $script:StaticFaults = @(
         @{ Step = 'rename';      Kind = 'error'; Message = '*eingespielt: rename*' }
+        @{ Step = 'rename';      Kind = 'still'; Message = "*Adapter heisst nach dem Umbenennen 'Ethernet0' statt 'LAN'*" }
         @{ Step = 'removeaddr';  Kind = 'error'; Message = '*eingespielt: removeaddr*' }
         @{ Step = 'removeroute'; Kind = 'error'; Message = '*eingespielt: removeroute*' }
         @{ Step = 'dhcp';        Kind = 'error'; Message = '*eingespielt: dhcp*' }
@@ -35,6 +36,7 @@ BeforeDiscovery {
     )
     $script:DhcpFaults = @(
         @{ Step = 'rename';      Kind = 'error'; Message = '*eingespielt: rename*' }
+        @{ Step = 'rename';      Kind = 'still'; Message = "*Adapter heisst nach dem Umbenennen 'Ethernet0' statt 'LAN'*" }
         @{ Step = 'removeaddr';  Kind = 'error'; Message = '*eingespielt: removeaddr*' }
         @{ Step = 'removeroute'; Kind = 'error'; Message = '*eingespielt: removeroute*' }
         @{ Step = 'dhcp';        Kind = 'error'; Message = '*eingespielt: dhcp*' }
@@ -93,8 +95,10 @@ BeforeAll {
         'Rename-NetAdapter' = {
             [CmdletBinding()] param($InputObject, $NewName, [bool]$Confirm = $true)
             if ($Confirm) { throw 'Rename-NetAdapter ohne -Confirm:$false haengt unter SYSTEM' }
-            if (Test-NetStep 'rename' $InputObject.ifIndex $NewName) { Write-Error 'eingespielt: rename'; return }
-            (Find-Net $InputObject.ifIndex).Name = $NewName
+            $fault = Test-NetStep 'rename' $InputObject.ifIndex $NewName
+            if ($fault -eq 'error') { Write-Error 'eingespielt: rename'; return }
+            # 'still': ohne Fehler zurueck, der Name bleibt (AW1, Befund AU11-B5).
+            if ($fault -ne 'still') { (Find-Net $InputObject.ifIndex).Name = $NewName }
         }
         'Get-NetIPInterface' = { [CmdletBinding()] param($InterfaceIndex, $AddressFamily) [pscustomobject]@{ Dhcp = (Find-Net $InterfaceIndex).Dhcp } }
         'Set-NetIPInterface' = {
