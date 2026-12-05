@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
-  "updatedAt": "2026-11-29T10:11:33.951Z",
-  "reason": "NB-A and NB-B: required mark and legend on the deploy form and the mission import, deploy page says prerequisite instead of blocker",
+  "updatedAt": "2026-12-05T22:10:29.939Z",
+  "reason": "AW2: help link to the job states in the head of the deploy job list",
   "runner": {
     "runnerId": "virtusphere-visual-linux-x64-chromium-1228-noble",
     "platform": "linux",
@@ -186,9 +186,9 @@
     "maskColor": "#ff00ff"
   },
   "files": {
-    "dark/deploy-desktop.png": "92d1c149f81e4e5e36495818609e6a07e9e3cceccb4bd2522a9ccdaffd079db7",
-    "dark/deploy-mobile.png": "37d5068ed544d61522f3ca7c68e1cb573662a32a3ce40764a74653f5fd646951",
-    "dark/deploy-wrap.png": "2c2ec6b2ba6f5878f1b8bbb49094267471e33d202532d17409e6a2dea0ac696a",
+    "dark/deploy-desktop.png": "01f378905c07aec4cc52b7b0408a4b8f976c4957d45ef7b803c06633b111207f",
+    "dark/deploy-mobile.png": "226efb8b149818ee2013b6496fb57376c91c8ce32a2bec366680965ef8d01db4",
+    "dark/deploy-wrap.png": "b1c8033013152d50121dfcb110203b491f779bd9d8002805b95bbe3a440314a8",
     "dark/missions-desktop.png": "b78a7d2f56761428d9ae5924a976d548491f4ba1ab28b1f386470815270b1eb0",
     "dark/missions-mobile.png": "91155ca361a8eb2cfa9246074d350cf719a4b7b7a55f74622a48619d388106c8",
     "dark/missions-wrap.png": "e904cb3157b010096e295f007fb0d1a1055e19022f8ec036401cea7a2a8b2191",
@@ -198,9 +198,9 @@
     "dark/system-status-desktop.png": "9d0e3b348f48587c6f776e61a024abd9d60965452a03d0b1405da7cd5ee6202c",
     "dark/system-status-mobile.png": "f0fc03132e92499a03f2bb8208f5e57b9d090a8e608e6709002cebaa6730aefd",
     "dark/system-status-wrap.png": "de2937e7722da072a650cb12b24594cff190689e8a596c9cb8aff4f197971128",
-    "light/deploy-desktop.png": "a73c4fa1f807f16c8dc9d18cc16a102b9b91f4f81e1e743ac0ea7f6a5fc8af71",
-    "light/deploy-mobile.png": "4fdbd150fb9ee1a1c6e19a11ed0ec2f2585752b3f79c1416b96dfc07a7c6ec26",
-    "light/deploy-wrap.png": "c5ce227f2ad77cf5b95529875d79139303e23ff9c81ba075e3d1010643f101c6",
+    "light/deploy-desktop.png": "2ec7d49e3616c7c4c70b12e07b087d79c10cf817a3c056cd05652e8625b14dce",
+    "light/deploy-mobile.png": "4774a55bf4567adb97c9850b8e04319465853183d949a1959605cbdb564caa02",
+    "light/deploy-wrap.png": "728b9fac4c08372d08cc1bdc48d94f033ebee633d688002f7d4b7ac246afd2db",
     "light/missions-desktop.png": "df50b392b18d0476cddccca6f3415dcd53f4038235b05d584f409fbd5a11afce",
     "light/missions-mobile.png": "4a9b4b98ee9754c0fe9b3797a720ab271ae0077213b81b8363c98ae8aa941b55",
     "light/missions-wrap.png": "6493074f5a76a5eea5189e66001dc618a30f216aa4e59ffbf10ee35b0475dead",
