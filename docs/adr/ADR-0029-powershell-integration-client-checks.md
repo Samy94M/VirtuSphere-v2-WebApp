@@ -204,6 +204,9 @@ What changed, with the decision above unchanged:
   client installer, `mecm_site-health.ps1` and the two site tools, whose
   tests read their text only.
 
-`VirtuSphere.DeviceSyncBlocks.Tests.ps1` and `VirtuSphere.RolloutIdentity.Tests.ps1`
-follow in AW3b; until then the guard names them as a dated exception and fails
-once either no longer needs it.
+AW3b (2026-12-06) moved `VirtuSphere.DeviceSyncBlocks.Tests.ps1` and
+`VirtuSphere.RolloutIdentity.Tests.ps1` to the helper; the guard has no
+exception left. Measured after AW3b, three runs each: libraries 8721 of 10099
+commands (86.4 %), direct scripts 4038/4039 of 6075 (66.5 %). On 2026-12-06
+the user raised the floors to 86.0 % (`pesterCoverageFloorPercent`, from
+84.5 %) and 66.0 % (`pesterScriptCoverageFloorPercent`, from 65.0 %).
