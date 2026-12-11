@@ -118,6 +118,9 @@ final class DeployClaimsCliTest extends TestCase
         $this->skipUnlessNoForeignActiveJob();
         $admin = $this->insertUser('admin');
         $running = $this->insertJob(VIRTUSPHERE_DEPLOY_STATUS_RUNNING, self::WORKER);
+        // A queued job is locked by the pause but not waited for: the audit row
+        // names the one running job, not the queue.
+        $this->insertJob(VIRTUSPHERE_DEPLOY_STATUS_QUEUED, null, scheduledLater: true);
 
         $pause = $this->runCli(['--pause', '--actor=' . $admin]);
 
@@ -158,11 +161,12 @@ final class DeployClaimsCliTest extends TestCase
     }
 
     /**
-     * A pause while only queued jobs exist lands on `pause_after_current` (the
-     * pause locks every active job), and with nothing running no job end turns it
-     * into `paused`. The window is still ready: no new job is taken.
+     * CP1: a pause while only queued jobs exist is a pause at once. Before CP1 it
+     * landed on `pause_after_current`, which only a job end confirms, and with
+     * nothing running none ended: the service said "pausing after the current
+     * job" with no current job for as long as the queue waited.
      */
-    public function testPauseAfterCurrentWithOnlyQueuedJobsIsReady(): void
+    public function testAPauseOverOnlyQueuedJobsPausesAtOnce(): void
     {
         $this->skipUnlessNoForeignActiveJob();
         $admin = $this->insertUser('admin');
@@ -171,11 +175,31 @@ final class DeployClaimsCliTest extends TestCase
         $pause = $this->runCli(['--pause', '--actor=' . $admin]);
 
         self::assertSame(0, $pause['exit'], $pause['output']);
-        self::assertStringContainsString('pause: requested, intake now pause_after_current', $pause['output']);
+        self::assertStringContainsString('pause: requested, intake now paused', $pause['output']);
         self::assertStringContainsString('active jobs: none', $pause['output']);
-        self::assertStringContainsString('note:        pause_after_current with nothing running', $pause['output']);
-        self::assertSame(VIRTUSPHERE_DEPLOY_CLAIM_PAUSE_AFTER_CURRENT, $this->claimRow()['claim_state']);
-        self::assertGreaterThan(0, $queued);
+        self::assertStringNotContainsString('note:', $pause['output']);
+        self::assertSame(VIRTUSPHERE_DEPLOY_CLAIM_PAUSED, $this->claimRow()['claim_state']);
+        $rows = $this->auditRows(VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLAIM_PAUSED, $admin);
+        self::assertCount(1, $rows);
+        self::assertSame(['new_state' => 'paused', 'source' => 'cli'], $rows[0]['context'], 'a queued job is not the job the pause waited for');
+        self::assertSame(VIRTUSPHERE_DEPLOY_STATUS_QUEUED, $this->jobStatus($queued), 'the queued job stays queued');
+    }
+
+    /**
+     * The state a release before CP1 leaves behind when it paused over a queue
+     * with nothing running: still ready, because no new job is taken, with a note.
+     */
+    public function testALeftOverPauseAfterCurrentWithNothingRunningIsReady(): void
+    {
+        $this->skipUnlessNoForeignActiveJob();
+        $this->setClaimState(VIRTUSPHERE_DEPLOY_CLAIM_PAUSE_AFTER_CURRENT);
+        $this->insertJob(VIRTUSPHERE_DEPLOY_STATUS_QUEUED, null, scheduledLater: true);
+
+        $status = $this->runCli(['--status']);
+
+        self::assertSame(0, $status['exit'], $status['output']);
+        self::assertStringContainsString('claim_state: pause_after_current', $status['output']);
+        self::assertStringContainsString('note:        pause_after_current with nothing running', $status['output']);
     }
 
     /** @return iterable<string, array{list<string>}> */
@@ -261,14 +285,15 @@ final class DeployClaimsCliTest extends TestCase
 
     private function skipUnlessNoForeignActiveJob(): void
     {
+        // Queued jobs of others change neither the verdict nor the pause target.
         $foreign = (int) (repo_fetch_one(
             $this->db,
-            'SELECT COUNT(*) AS c FROM deploy_jobs WHERE status IN (?, ?, ?) AND (mission_id IS NULL OR mission_id <> ?)',
-            'sssi',
-            [VIRTUSPHERE_DEPLOY_STATUS_QUEUED, VIRTUSPHERE_DEPLOY_STATUS_RUNNING, VIRTUSPHERE_DEPLOY_STATUS_CANCELLING, $this->missionId]
+            'SELECT COUNT(*) AS c FROM deploy_jobs WHERE status IN (?, ?) AND (mission_id IS NULL OR mission_id <> ?)',
+            'ssi',
+            [VIRTUSPHERE_DEPLOY_STATUS_RUNNING, VIRTUSPHERE_DEPLOY_STATUS_CANCELLING, $this->missionId]
         )['c'] ?? 0);
         if ($foreign > 0) {
-            self::markTestSkipped('Other active jobs exist; the window verdict and the pause target are global.');
+            self::markTestSkipped('Other running or cancelling jobs exist; the window verdict and the pause target are global.');
         }
     }
 
@@ -343,6 +368,11 @@ final class DeployClaimsCliTest extends TestCase
         $stmt = $this->db->prepare('UPDATE deploy_jobs SET status = ? WHERE id = ?');
         $stmt->bind_param('si', $status, $jobId);
         $stmt->execute();
+    }
+
+    private function jobStatus(int $jobId): string
+    {
+        return (string) (repo_fetch_one($this->db, 'SELECT status FROM deploy_jobs WHERE id = ?', 'i', [$jobId])['status'] ?? '');
     }
 
     private function insertUncertainUnit(int $jobId): void

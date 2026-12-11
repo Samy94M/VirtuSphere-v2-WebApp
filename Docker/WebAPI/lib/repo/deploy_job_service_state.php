@@ -27,8 +27,8 @@ function repo_deploy_attention_job_ids(mysqli $db, string $sql, string $types, a
  *
  * Three transitions, all compare-and-swap against the singleton runtime row:
  *
- *   accepting            -> pause_after_current   operator, while a job is active
- *   accepting            -> paused                operator, while nothing is active
+ *   accepting            -> pause_after_current   operator, while a job runs or cancels
+ *   accepting            -> paused                operator, while none does (queued jobs stay queued)
  *   pause_after_current  -> paused                the WORKER, after its job ended
  *   paused | pause_after_current -> accepting     operator
  *
@@ -92,6 +92,9 @@ function repo_deploy_claim_state(mysqli $db): array
  *
  * Idempotent: requesting a pause twice is not an error and does not write a
  * second row, so a double click cannot produce a second audit line.
+ *
+ * `job_ids` are the running and cancelling jobs the pause waits for, empty when
+ * it reached `paused` or changed nothing.
  */
 function repo_deploy_request_claim_pause(mysqli $db, int $userId): array
 {
@@ -102,11 +105,23 @@ function repo_deploy_request_claim_pause(mysqli $db, int $userId): array
             return $before + ['changed' => false, 'job_ids' => []];
         }
 
+        // Every active job is LOCKED, queued ones included: the claim locks its
+        // queued job before the runtime row, so holding them here is what makes
+        // "nothing runs" stay true until this write commits. Only a running or
+        // cancelling job is one the pause has to WAIT for (CP1): with nothing
+        // but queued jobs no job end would ever confirm `pause_after_current`,
+        // and the service would show "pausing after the current job" with no
+        // current job for the whole maintenance window.
         $placeholders = implode(',', array_fill(0, count(VIRTUSPHERE_DEPLOY_JOB_ACTIVE_STATUSES), '?'));
-        $stmt = $db->prepare('SELECT id FROM deploy_jobs WHERE status IN (' . $placeholders . ') ORDER BY id FOR UPDATE');
+        $stmt = $db->prepare('SELECT id, status FROM deploy_jobs WHERE status IN (' . $placeholders . ') ORDER BY id FOR UPDATE');
         $stmt->bind_param(str_repeat('s', count(VIRTUSPHERE_DEPLOY_JOB_ACTIVE_STATUSES)), ...VIRTUSPHERE_DEPLOY_JOB_ACTIVE_STATUSES);
         $stmt->execute();
-        $jobIds = array_map(static fn (array $row): int => (int) $row['id'], repo_fetch_all($stmt->get_result()));
+        $jobIds = [];
+        foreach (repo_fetch_all($stmt->get_result()) as $row) {
+            if ((string) $row['status'] !== VIRTUSPHERE_DEPLOY_STATUS_QUEUED) {
+                $jobIds[] = (int) $row['id'];
+            }
+        }
 
         $target = $jobIds !== []
             ? VIRTUSPHERE_DEPLOY_CLAIM_PAUSE_AFTER_CURRENT

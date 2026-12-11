@@ -170,8 +170,8 @@ function deploy_claims_report(array $status): void
     }
     fwrite(STDOUT, "verdict:     READY, no new job is taken and nothing is running or cancelling\n");
     if ($claim['state'] === VIRTUSPHERE_DEPLOY_CLAIM_PAUSE_AFTER_CURRENT) {
-        // The portal shows "paused after the current job" here. Only the end of
-        // a job turns it into `paused`, and with nothing running none will end.
+        // Left by a pause of a release before CP1 over a queue with nothing
+        // running: only the end of a job turns it into `paused`, and none will end.
         fwrite(STDOUT, "note:        pause_after_current with nothing running takes no new job, exactly like paused\n");
     }
 }

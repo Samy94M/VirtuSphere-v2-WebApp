@@ -106,11 +106,11 @@ function deploy_claim_resume_with_audit(mysqli $db, int $actorId): bool
  * Whether the services may be stopped for a maintenance window, and why not.
  *
  * `ready` is exactly "takes no new job and nothing runs or cancels". It does
- * NOT require `paused`: a pause requested while only queued jobs exist lands on
- * `pause_after_current` (the pause locks every active job, queued ones
- * included), and only the end of a job turns that into `paused`. With nothing
- * running no job ends, so the state can stay there for the whole window, and
- * it is just as safe: the claim gate admits new work only under `accepting`.
+ * NOT require `paused`: a release before CP1 paused onto `pause_after_current`
+ * whenever any job was queued, and only the end of a job turns that into
+ * `paused`. With nothing running no job ends, so such a state can stay for the
+ * whole window (the window runs the OLD release's pause), and it is just as
+ * safe: the claim gate admits new work only under `accepting`.
  * Queued jobs and `uncertain` create units are reported, never part of the
  * verdict: the first may wait out the window, the second are noted, not waited
  * for (docs/operations/update.md, step 3.1).

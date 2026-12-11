@@ -130,6 +130,14 @@ the idempotence and the one `deploy.claim_paused` row per real change are
 shared. The command requires an active actor holding `system.config`, the
 permission of the button, and marks its row with `source: cli`. It offers no
 resume: the runbook resumes only after the browser check, and that check needs
-the portal anyway. Its verdict "ready for the window" is "not accepting, nothing
-running or cancelling" rather than `paused`, because a pause over a queue with
-nothing running stays `pause_after_current` until a job ends.
+the portal anyway.
+
+The pause target follows the sentence above: `pause_after_current` exists for
+work that is already changing ESXi, so only a running or cancelling job selects
+it. The pause still locks every active job, queued ones included, since that
+lock is what serializes it against a claim. Before this amendment a queued job
+alone selected `pause_after_current`, which only a job end confirms; with
+nothing running none ended, and the service reported "pausing after the current
+job" with no current job. A state left that way by an older release is why the
+CLI's verdict "ready for the window" is "not accepting, nothing running or
+cancelling" rather than `paused`.

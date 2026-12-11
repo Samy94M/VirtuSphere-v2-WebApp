@@ -269,12 +269,14 @@ docker compose exec -T php php /var/www/html/lib/deploy_claims.php --pause --act
 | 3 | `verdict: NOT PAUSED`: Der Dienst nimmt Aufträge an. |
 | anderer | Fehler, Meldung auf STDERR (etwa Datenbank nicht erreichbar). |
 
-Stehen beim Pausieren nur eingereihte Aufträge an, bleibt die Annahme auf
-„Pausiert nach dem aktuellen Auftrag“ (`pause_after_current`): Diesen Zustand
-beendet erst das Ende eines Auftrags, und solange keiner läuft, endet keiner. Der
-Dienst nimmt auch dann keinen Auftrag an; der Befehl meldet Exit 0 mit einem
-Hinweis. Fortsetzen gibt es nur im Portal (Schritt 3.9), weil dort vorher die
-Prüfung im Browser steht.
+Stehen beim Pausieren nur eingereihte Aufträge an, geht die Annahme sofort auf
+„Nimmt keine Aufträge an“. Ein Stand vor CP1 lässt sie in diesem Fall auf
+„Pausiert nach dem aktuellen Auftrag“ (`pause_after_current`) stehen: Diesen
+Zustand beendet erst das Ende eines Auftrags, und solange keiner läuft, endet
+keiner. Da im Wartungsfenster noch der alte Stand pausiert, kann das beim ersten
+Update auf einen Stand mit CP1 noch vorkommen. Der Dienst nimmt auch dann keinen
+Auftrag an; der Befehl meldet Exit 0 mit einem Hinweis. Fortsetzen gibt es nur
+im Portal (Schritt 3.9), weil dort vorher die Prüfung im Browser steht.
 
 ### 3.2 Backup und Restore-Test
 
@@ -366,8 +368,9 @@ der Migration aus, damit niemand das Portal mit halb neuem Stand benutzt.
 
 Vorher die Prüfung aus Schritt 3.1 wiederholen: Im Portal unter **Systemstatus >
 Bereitstellungsdienst** steht die Auftragsannahme auf „Nimmt keine Aufträge an“
-(„Pausiert nach dem aktuellen Auftrag“ nur, wenn bloß eingereihte Aufträge
-warten, siehe 3.1), und kein Auftrag ist mehr laufend oder abbrechend. Per
+(„Pausiert nach dem aktuellen Auftrag“ nur, wenn ein Stand vor CP1 über bloß
+eingereihten Aufträgen pausiert hat, siehe 3.1), und kein Auftrag ist mehr
+laufend oder abbrechend. Per
 Befehl: `docker compose exec -T php php /var/www/html/lib/deploy_claims.php --status`
 endet mit Exit 0 (`verdict: READY`). Läuft noch einer, den Stopp nicht ausführen. Ein Stopp
 beendet einen laufenden Auftrag nicht: der Bereitstellungsdienst führt ihn weiter, und erst nach
