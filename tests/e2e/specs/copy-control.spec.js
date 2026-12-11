@@ -185,8 +185,11 @@ test('a help command and a help path copy their exact value and confirm inside t
     expect(name, 'K11: the name of a short static value names the value').toContain(value);
     await expectIdle(button, LABELS.en);
 
+    // Keyboard, as an operator without a mouse would: a mouse click does not
+    // focus a button in every engine (WebKit), Enter on a focused one does.
     await resetCopies(page);
-    await button.click();
+    await button.focus();
+    await button.press('Enter');
     await expect(button).toHaveAttribute('data-copy-state', 'done');
     await expect(button.locator('.copy-label-done')).toBeVisible();
     await expect(button.locator('.copy-label-idle')).toBeHidden();
