@@ -88,6 +88,8 @@ final class DeployJobRepoFacadeContractTest extends TestCase
         'repo_deploy_request_claim_pause',
         'repo_deploy_resume_claims',
         'repo_deploy_confirm_claim_pause',
+        // CP1: the job facts the maintenance-window CLI reports and decides on.
+        'repo_deploy_claim_window_facts',
         'deploy_claim_state_allows_new_work',
         'repo_deploy_queue_pressure',
         'repo_deploy_active_job_summary',

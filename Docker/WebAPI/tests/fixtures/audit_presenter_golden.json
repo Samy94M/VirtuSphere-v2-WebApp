@@ -50,6 +50,7 @@
     "deploy_cancelled_group_count": "aborted deploy group 4 (5 jobs)",
     "deploy_cancelled_job": "cancelled deploy job id 812",
     "deploy_claim_paused_after_current": "deploy job intake set to pause_after_current",
+    "deploy_claim_paused_cli": "deploy job intake set to pause_after_current while job id 812 was active, via the command line",
     "deploy_claim_paused_while_job": "deploy job intake set to paused while job id 812 was active",
     "deploy_claim_resumed": "deploy job intake resumed",
     "deploy_cleanup_retry_queued": "queued remote cleanup retry for deploy job id 812 (execution 7)",

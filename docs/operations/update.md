@@ -227,10 +227,54 @@ Aufruf nicht auf dem Docker-Host: siehe
 ### 3.1 Aufträge anhalten
 
 Im Portal unter **Systemstatus > Bereitstellungsdienst** „Nach aktuellem Auftrag
-pausieren“ wählen. Offene, laufende, abbrechende und `uncertain` Aufträge
-notieren. Laufende Aufträge bis zu ihrem Ende laufen lassen; einen Auftrag mit
-unklarem Ausgang nicht abbrechen und nicht neu einreihen. Erst weiter, wenn kein
-Auftrag mehr läuft.
+pausieren“ wählen oder auf dem Docker-Host denselben Schritt per Befehl ausführen
+(unten). Offene, laufende, abbrechende und `uncertain` Aufträge notieren.
+Laufende Aufträge bis zu ihrem Ende laufen lassen; einen Auftrag mit unklarem
+Ausgang nicht abbrechen und nicht neu einreihen. Eingereihte Aufträge dürfen
+stehen bleiben; sie starten erst nach dem Fortsetzen in Schritt 3.9. Erst weiter,
+wenn kein Auftrag mehr läuft oder abbricht.
+
+**Per Befehl.** Der Befehl gehört zum laufenden Stand: Er wirkt erst in einem
+Wartungsfenster, in dem der noch laufende alte Release ihn schon enthält (ab dem
+ersten Release mit diesem Absatz im CHANGELOG, Paket CP1). Fehlt die Datei, den
+Schritt im Portal ausführen.
+
+```bash
+cd /opt/VirtuSphere-v2-WebApp
+docker compose exec -T php php /var/www/html/lib/deploy_claims.php --pause --actor=<Benutzer-ID> --wait; echo "exit $?"
+```
+
+- `--actor=<Benutzer-ID>` ist Pflicht und nennt den Portalbenutzer, der pausiert
+  (Spalte ID unter **Benutzer**). Er muss aktiv sein und die Berechtigung haben,
+  die auch der Knopf im Systemstatus verlangt (`system.config`, heute die Rolle
+  Administrator); sonst ändert der Befehl nichts (Exit 2). Die Pause schreibt
+  dieselbe Zeile unter **Protokolle** wie der Knopf, mit dem Zusatz „über die
+  Kommandozeile“, und der Systemstatus nennt diesen Benutzer als den, der
+  pausiert hat. Ein zweiter Aufruf ändert nichts und schreibt keine Zeile.
+- Der Befehl meldet den erreichten Zustand (`paused`, oder
+  `pause_after_current`, solange ein Auftrag läuft) und die IDs der laufenden und
+  abbrechenden Aufträge, danach die Lage: laufende, abbrechende und eingereihte
+  Aufträge, Aufträge mit `uncertain` Einheiten und als letzte Zeile das Urteil.
+- `--wait` wartet bis zu 900 Sekunden, bis kein Auftrag mehr läuft oder abbricht,
+  und meldet jede Änderung, sonst einmal je Minute; `--wait=<Sekunden>` setzt die
+  Frist (höchstens 86400). Strg+C beendet das Warten und ändert nichts.
+- `--status` statt `--pause --actor=…` liest nur, mit derselben Ausgabe und
+  denselben Exitcodes, auch mit `--wait`.
+
+| Exit | Bedeutung |
+|---|---|
+| 0 | `verdict: READY`: Der Dienst nimmt keine Aufträge an, keiner läuft oder bricht ab. |
+| 1 | `verdict: WAIT`: Die Annahme ist angehalten, aber ein Auftrag läuft oder bricht noch ab (auch: `--wait` ist abgelaufen). |
+| 2 | Aufruf falsch oder `--actor` abgelehnt; nichts geändert. |
+| 3 | `verdict: NOT PAUSED`: Der Dienst nimmt Aufträge an. |
+| anderer | Fehler, Meldung auf STDERR (etwa Datenbank nicht erreichbar). |
+
+Stehen beim Pausieren nur eingereihte Aufträge an, bleibt die Annahme auf
+„Pausiert nach dem aktuellen Auftrag“ (`pause_after_current`): Diesen Zustand
+beendet erst das Ende eines Auftrags, und solange keiner läuft, endet keiner. Der
+Dienst nimmt auch dann keinen Auftrag an; der Befehl meldet Exit 0 mit einem
+Hinweis. Fortsetzen gibt es nur im Portal (Schritt 3.9), weil dort vorher die
+Prüfung im Browser steht.
 
 ### 3.2 Backup und Restore-Test
 
@@ -322,8 +366,10 @@ der Migration aus, damit niemand das Portal mit halb neuem Stand benutzt.
 
 Vorher die Prüfung aus Schritt 3.1 wiederholen: Im Portal unter **Systemstatus >
 Bereitstellungsdienst** steht die Auftragsannahme auf „Nimmt keine Aufträge an“
-(nicht „Pausiert nach dem aktuellen Auftrag“), und kein Auftrag
-ist mehr laufend oder abbrechend. Läuft noch einer, den Stopp nicht ausführen. Ein Stopp
+(„Pausiert nach dem aktuellen Auftrag“ nur, wenn bloß eingereihte Aufträge
+warten, siehe 3.1), und kein Auftrag ist mehr laufend oder abbrechend. Per
+Befehl: `docker compose exec -T php php /var/www/html/lib/deploy_claims.php --status`
+endet mit Exit 0 (`verdict: READY`). Läuft noch einer, den Stopp nicht ausführen. Ein Stopp
 beendet einen laufenden Auftrag nicht: der Bereitstellungsdienst führt ihn weiter, und erst nach
 der Frist von 600 Sekunden (`stop_grace_period` in `docker-compose.yml`) beendet
 Docker den Worker hart, mitten in einem Playbook.

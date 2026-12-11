@@ -170,6 +170,8 @@ function audit_event_description(string $eventCode, string $objectType, ?string 
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLAIM_PAUSED => audit_t($locale, 'claim_paused', [
             'state' => audit_code_label($locale, 'claim_state', (string) ($context['new_state'] ?? VIRTUSPHERE_DEPLOY_CLAIM_PAUSED)),
             'claim_job_part' => isset($context['job_id']) ? audit_t($locale, 'claim_job_part', ['job' => (string) $context['job_id']]) : '',
+            // CP1: only a CLI row carries `source`; a portal row reads as before.
+            'claim_source_part' => ($context['source'] ?? null) === 'cli' ? audit_t($locale, 'claim_source_cli_part') : '',
         ]),
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLAIM_RESUMED => audit_t($locale, 'claim_resumed'),
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLEANUP_RETRIED => audit_t(

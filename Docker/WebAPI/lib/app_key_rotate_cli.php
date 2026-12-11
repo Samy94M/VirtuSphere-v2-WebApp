@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/app_key_rotate.php';
+require_once __DIR__ . '/cli_actor.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/envboot.php';
 require_once __DIR__ . '/backup_status.php';
@@ -45,13 +46,8 @@ function app_key_rotate_parse_arguments(array $arguments): ?array
  */
 function app_key_rotate_actor_id(string $raw): ?int
 {
-    if (preg_match('/^[1-9][0-9]{0,9}$/', $raw) !== 1) {
-        return null;
-    }
-    $id = (int) $raw;
-
-    // mysqli binds an integer as a 32-bit value: a larger id would be stored as a different one.
-    return $id <= 2147483647 ? $id : null;
+    // The rule is shared with the claim pause CLI (CP1): lib/cli_actor.php.
+    return cli_actor_user_id($raw);
 }
 
 /** Whether a deploy user with this id exists. The audit row names the user only when one does. */

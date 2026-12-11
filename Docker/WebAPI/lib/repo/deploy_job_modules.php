@@ -22,6 +22,7 @@ const VIRTUSPHERE_DEPLOY_JOB_REPO_MODULES = [
     'lib/repo/deploy_jobs.php',
     'lib/repo/deploy_job_input.php',
     'lib/repo/deploy_job_service_state.php',
+    'lib/repo/deploy_job_claim_window.php',
     'lib/repo/deploy_job_queries.php',
     'lib/repo/deploy_job_scope.php',
     'lib/repo/deploy_job_recovery_actions.php',

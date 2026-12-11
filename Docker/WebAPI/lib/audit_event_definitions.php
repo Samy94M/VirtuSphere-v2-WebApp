@@ -223,7 +223,9 @@ function audit_event_registry(): array
         // Object id : the claim axis belongs to the service as a
         // whole, not to a job or a mission, and inventing an id for it would
         // put a row in the trail that points at nothing.
-        VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLAIM_PAUSED => audit_definition(VIRTUSPHERE_LOG_CATEGORY_DEPLOY, ['system'], $change, ['new_state'], ['job_id'], 'nullable'),
+        // CP1: `source` is present only on a pause from the maintenance-window
+        // CLI (`cli`); a portal row carries none, like every row before it.
+        VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLAIM_PAUSED => audit_definition(VIRTUSPHERE_LOG_CATEGORY_DEPLOY, ['system'], $change, ['new_state'], ['job_id', 'source'], 'nullable'),
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_CLAIM_RESUMED => audit_definition(VIRTUSPHERE_LOG_CATEGORY_DEPLOY, ['system'], $change, ['new_state'], [], 'nullable'),
         VIRTUSPHERE_AUDIT_EVENT_DEPLOY_RECOVERY_REVIEWED => audit_definition(VIRTUSPHERE_LOG_CATEGORY_DEPLOY, ['system'], $change, ['reviewed_count', 'requested_count'], ['manual_count'], 'nullable'),
         // Success AND failure: a refused retry is the interesting row, because

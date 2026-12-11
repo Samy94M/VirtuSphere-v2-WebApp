@@ -62,7 +62,9 @@ nicht.
 
 1. **Dienst pausieren.** Bereitstellungsdienst pausieren und warten, bis kein
    Auftrag mehr läuft. Wartende Aufträge dürfen stehen bleiben; sie starten erst
-   nach Schritt 8.
+   nach Schritt 8. Im Portal oder per Befehl wie im
+   [Update-Runbook](update.md), Schritt 3.1
+   (`lib/deploy_claims.php --pause --actor=<Benutzer-ID> --wait`).
 2. **Backup vorher.** `sudo sh scripts/backup.sh` ausführen und das Tripel mit
    `sudo sh scripts/restore_test.sh` prüfen ([Backup und Restore](backup.md)). Das
    Werkzeug verlangt für `--apply`, dass die letzte Zeile der Backup-Statusdatei

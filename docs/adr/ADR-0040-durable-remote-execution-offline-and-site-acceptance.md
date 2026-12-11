@@ -118,3 +118,18 @@ this protocol instead of opening it: Create permanently runs on the worker path
 of ADR-0041, one VM at a time, over the worker's own SSH connection. `create` and the
 composed `full` pipeline therefore stay permanently outside the runner policy;
 no 8R-S result activates them. Nothing else in this ADR changes.
+
+## Amendment 2026-12-11: The claim pause also from the Docker host (CP1)
+
+A maintenance window starts on the Docker host, and its first step is the claim
+pause. Besides the System status button the pause therefore has a command,
+`lib/deploy_claims.php` (`--status`, `--pause --actor=<user id>`, `--wait`). It
+is the same operator action, not a sixth one: both channels call one owner,
+`deploy_claim_pause_with_audit()` in `lib/deploy_claim_control.php`, so the CAS,
+the idempotence and the one `deploy.claim_paused` row per real change are
+shared. The command requires an active actor holding `system.config`, the
+permission of the button, and marks its row with `source: cli`. It offers no
+resume: the runbook resumes only after the browser check, and that check needs
+the portal anyway. Its verdict "ready for the window" is "not accepting, nothing
+running or cancelling" rather than `paused`, because a pause over a queue with
+nothing running stays `pause_after_current` until a job ends.

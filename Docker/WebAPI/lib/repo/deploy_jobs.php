@@ -33,6 +33,7 @@ require_once __DIR__ . '/status_events.php';
  * Ownership map:
  * - deploy_job_input.php       payload normalization, retry decision, schedule
  * - deploy_job_service_state.php  the claim axis and the service snapshot reads
+ * - deploy_job_claim_window.php   the job facts of a maintenance window (CP1)
  * - deploy_job_queries.php     list/detail/log reads, mission VM resolution
  * - deploy_job_recovery_actions.php  the three operator recovery actions
  * - deploy_job_log_search.php  the filtered log reads: step markers and search
@@ -46,6 +47,7 @@ require_once __DIR__ . '/status_events.php';
 require_once __DIR__ . '/deploy_job_modules.php';
 require_once __DIR__ . '/deploy_job_input.php';
 require_once __DIR__ . '/deploy_job_service_state.php';
+require_once __DIR__ . '/deploy_job_claim_window.php';
 require_once __DIR__ . '/deploy_job_queries.php';
 require_once __DIR__ . '/deploy_job_scope.php';
 require_once __DIR__ . '/deploy_job_recovery_actions.php';

@@ -21,6 +21,11 @@ if (PHP_SAPI !== 'cli') {
  * would be a button that looks like the others and is not. The plan's own list
  * of portal actions (section 21.3) does not contain it either.
  *
+ * The direction is one way: a portal action may ALSO get a command, this switch
+ * never gets a button. The claim pause has both since CP1 (`lib/deploy_claims.php`),
+ * because a maintenance window starts on the Docker host and this switch
+ * requires that pause; both channels share one owner, `deploy_claim_pause_with_audit()`.
+ *
  * It refuses rather than persuades: `deploy_supervisor_switch_blockers()`
  * returns the COMPLETE list of unmet conditions, and this prints all of them,
  * because an operator preparing a window needs to know everything that is in
