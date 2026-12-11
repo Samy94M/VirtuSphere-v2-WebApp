@@ -197,6 +197,25 @@
     margin: 0;
 }
 
+/* HK2/K8: code in the help text reads as code, and the copy button in a line of
+   text is not taller than the line. The text colour stays the sentence's own
+   (--text on --surface-muted is above 12:1 in both themes; the warning box
+   colour above 5:1). The button takes the line height of the body text (22px =
+   20px + the 2px border), so a line with a button is as tall as one without.
+   Only here: buttons on the other pages keep their size. */
+
+.help-page code {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--surface-muted);
+}
+
+.help-page .copy-control .copy-button {
+    min-height: 0;
+    padding: 0 8px;
+    line-height: 20px;
+}
+
 /* Print: the help text of the open tab, nothing of the portal around it. */
 
 @media print {

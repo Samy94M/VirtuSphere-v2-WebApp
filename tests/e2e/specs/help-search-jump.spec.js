@@ -249,11 +249,48 @@ test('warnings stand in boxes, commands and paths are code with a copy button', 
 
   const command = page.locator('#panel-stack .copy-control').filter({ has: page.locator('code', { hasText: /^sudo sh scripts\/backup\.sh$/ }) }).first();
   await expect(command.locator('.copy-button')).toHaveCount(1);
-  const path = page.locator('#panel-stack code.copy-value', { hasText: /^docs\/operations\/backup\.md$/ }).first();
-  await expect(path).toHaveCount(1);
+  // HK2/K6: a document of the project folder is code without a button, a path on
+  // the host or in the project keeps its button.
+  const documentPath = page.locator('#panel-stack code.help-code', { hasText: /^docs\/operations\/backup\.md$/ }).first();
+  await expect(documentPath).toHaveCount(1);
+  await expect(page.locator('#panel-stack .copy-control', { has: page.locator('code', { hasText: /^docs\// }) })).toHaveCount(0);
+  await expect(page.locator('#panel-stack code.copy-value', { hasText: /^docs\// })).toHaveCount(0);
+  const path = page.locator('#panel-stack .copy-control code.copy-value', { hasText: /^Docker\/backups\/$/ }).first();
+  await expect(path.locator('xpath=following-sibling::button[contains(@class, "copy-button")]')).toHaveCount(1);
   // The quotes of the catalog sentence went with the code element.
   const quoted = await page.locator('#panel-stack').evaluate((panel) => panel.textContent.includes('„sudo sh') || panel.textContent.includes('"sudo sh'));
   expect(quoted).toBe(false);
+
+  // HK2/K8: the button in a line of text is not taller than the line, code is
+  // lightly filled and reads at 4.5:1 or better in both themes.
+  await path.scrollIntoViewIfNeeded();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    const measured = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('#panel-stack .copy-control .copy-button')].find((el) => el.offsetParent !== null);
+      const paragraph = button.closest('p, li');
+      const lineHeight = parseFloat(getComputedStyle(paragraph).lineHeight);
+      const channels = (color) => color.match(/[\d.]+/g).map(Number);
+      const luminance = ([r, g, b]) => {
+        const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+      const codes = [...document.querySelectorAll('#panel-stack code')].filter((el) => el.offsetParent !== null);
+      const fills = codes.map((el) => {
+        const style = getComputedStyle(el);
+        return { fill: style.backgroundColor, ratio: ratio(channels(style.color), channels(style.backgroundColor)) };
+      });
+      return { button: button.getBoundingClientRect().height, lineHeight, fills };
+    });
+    expect(measured.button, theme + ': button height').toBeLessThanOrEqual(measured.lineHeight);
+    expect(measured.fills.length).toBeGreaterThan(0);
+    for (const fill of measured.fills) {
+      expect(fill.fill, theme + ': code is filled').not.toBe('rgba(0, 0, 0, 0)');
+      expect(fill.ratio, theme + ': code contrast').toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  await page.evaluate(() => { delete document.documentElement.dataset.theme; });
 });
 
 test('print shows only the help text of the open tab', async ({ page }) => {
