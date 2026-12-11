@@ -117,10 +117,12 @@ test('the audit table shows the correlation id and copies it on demand', async (
   await expect(copy).toBeFocused();
   await copy.press('Enter');
 
-  // Announced on every engine: either the copy worked or it did not, and the
-  // operator is told which. An empty status would be the silent catch the
+  // Shown inside the button and announced on every engine (HK1/K2): where the
+  // Clipboard API refuses, the older copy path takes over, so the outcome is
+  // a success everywhere. An empty status would be the silent catch the
   // portal rules forbid.
-  await expect(row.locator('[data-copy-status]'), 'the copy is confirmed visibly').toBeVisible();
+  await expect(copy, 'the copy is confirmed visibly').toHaveAttribute('data-copy-state', 'done');
+  await expect(copy.locator('.copy-label-done')).toBeVisible();
   await expect(row.locator('[data-copy-status]')).not.toBeEmpty();
 
   // The value itself is verifiable only where the clipboard can be read back.
@@ -132,18 +134,35 @@ test('the audit table shows the correlation id and copies it on demand', async (
   // help promises for a browser without clipboard access.
   await expect(row.locator('.correlation-id code')).toHaveText(TRACE);
 
-  // A refused write is a normal branch, not a caught success: the same button
-  // reports it, keeps focus and leaves the id as it was.
+  // A refused write falls back to the older copy path (HK1/K1), whose copy
+  // event carries the id; the same button reports success and keeps focus.
+  await expect(copy).not.toHaveAttribute('data-copy-state', /./, { timeout: 5000 });
   await page.evaluate(() => {
+    window.__copies = [];
+    window.addEventListener('copy', (event) => { window.__copies.push(event.clipboardData.getData('text/plain')); });
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: () => Promise.reject(new Error('fixture refusal')) },
     });
   });
   await copy.press('Enter');
+  await expect(copy).toHaveAttribute('data-copy-state', 'done');
   await expect(copy).toBeFocused();
-  await expect(row.locator('[data-copy-status]')).toHaveClass(/is-error/);
+  expect(await page.evaluate(() => window.__copies)).toEqual([TRACE]);
+
+  // Only when both paths fail is it a failure, and a normal branch rather than
+  // a caught success: the button says so, keeps focus, the status carries the
+  // full sentence and the id is selected for Ctrl+C, unchanged.
+  await expect(copy).not.toHaveAttribute('data-copy-state', /./, { timeout: 5000 });
+  await page.evaluate(() => {
+    document.execCommand = () => false;
+  });
+  await copy.press('Enter');
+  await expect(copy).toHaveAttribute('data-copy-state', 'failed');
+  await expect(copy.locator('.copy-label-done')).toBeHidden();
+  await expect(copy).toBeFocused();
   await expect(row.locator('[data-copy-status]')).toContainText('not available');
+  expect(await page.evaluate(() => window.getSelection().toString())).toBe(TRACE);
   await expect(row.locator('.correlation-id code')).toHaveText(TRACE);
 });
 

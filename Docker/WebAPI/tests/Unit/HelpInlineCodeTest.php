@@ -31,7 +31,8 @@ final class HelpInlineCodeTest extends TestCase
 
         self::assertStringContainsString('<code class="copy-value">sudo sh scripts/backup.sh</code>', $out);
         self::assertStringContainsString('data-copy-value="sudo sh scripts/backup.sh"', $out);
-        self::assertStringContainsString('aria-label="Copy Command"', $out);
+        // K11 (HK1): the value is part of the name, so buttons in one paragraph differ.
+        self::assertStringContainsString('aria-label="Copy Command: sudo sh scripts/backup.sh"', $out);
         self::assertStringNotContainsString('„', $out);
         self::assertStringStartsWith('<p>Run <span class="copy-control">', $out);
         self::assertStringEndsWith(' on the host.</p>', $out);
@@ -55,7 +56,8 @@ final class HelpInlineCodeTest extends TestCase
         self::assertStringContainsString('<code class="copy-value">docs/operations/backup.md</code>', $out);
         self::assertStringContainsString('<code class="copy-value">/var/log/virtusphere-backup.log</code>', $out);
         self::assertStringContainsString('<code class="copy-value">%ProgramData%\\VirtuSphere\\Logs</code>', $out);
-        self::assertStringContainsString('aria-label="Copy Path"', $out);
+        self::assertStringContainsString('aria-label="Copy Path: docs/operations/backup.md"', $out);
+        self::assertStringContainsString('aria-label="Copy Path: /var/log/virtusphere-backup.log"', $out);
         self::assertStringEndsWith('</span>.</li>', $out);
     }
 

@@ -71,9 +71,13 @@ return [
     'unsaved_leave' => 'Seite verlassen',
     'copy' => 'Kopieren',
     'copy_value' => ':label kopieren',
+    // K11: Name eines Knopfs an einem kurzen statischen Wert, damit mehrere Knöpfe in einem Absatz verschieden heißen.
+    'copy_value_named' => ':label kopieren: :value',
     'copy_done' => 'Kopiert',
     'command' => 'Befehl',
-    'copy_failed' => 'Kopieren ist nicht verfügbar. Markieren Sie den angezeigten Wert von Hand.',
+    'copy_failed' => 'Kopieren ist nicht verfügbar. Kopieren Sie den angezeigten Wert von Hand.',
+    // Beschriftung im Knopf, wenn beide Kopierwege scheitern; nicht breiter als „Kopieren“.
+    'copy_failed_short' => 'Fehler',
 
     // Verbindungsfehler (VIRTUSPHERE_INVENTORY_ERROR_*): Klartext für das Portal.
     'conn_dns' => 'Der Host „:host“ konnte nicht aufgelöst werden. Prüfen Sie den Hostnamen.',

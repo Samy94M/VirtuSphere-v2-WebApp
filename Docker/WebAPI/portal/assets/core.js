@@ -734,13 +734,23 @@
     // button is an accelerator, never the only way to get the id.
     //
     // The confirmation is announced as well as shown. A silent success looks
-    // exactly like a silent failure, and clipboard writes DO fail (an insecure
+    // exactly like a silent failure, and clipboard writes DO fail. An insecure
     // origin has no navigator.clipboard at all, which is the normal case on a
-    // LAN portal served over plain HTTP before the HTTPS flow is enabled). So
-    // the failure branch is a real branch with its own message, not a catch
-    // that shrugs.
+    // LAN portal served over plain HTTP with a host name or IP (K1, HK1). There
+    // the click falls back to the browser's older copy command on a short-lived
+    // read-only text field; only when both paths fail is the click a failure,
+    // with its own label and message, never a catch that shrugs.
+    //
+    // The outcome shows inside the button (data-copy-state switches between
+    // stacked labels of equal width, K2) and goes to the visually hidden
+    // status line for screen readers, so no sentence around the button moves.
     function initCopyButtons() {
         var RESET_MS = 2000;
+
+        // K7: a copy button is shown only where its handler runs. The portal
+        // head sets this mark before the body; this is the fallback for a head
+        // without that early script.
+        document.documentElement.setAttribute('data-js', '');
 
         function sourceFor(button) {
             var sourceId = button.getAttribute('data-copy-source') || '';
@@ -777,20 +787,107 @@
             document.querySelectorAll('[data-copy-source]').forEach(syncSourceButton);
         }
 
-        function announce(button, message, ok) {
-            var status = button.parentNode ? button.parentNode.querySelector('[data-copy-status]') : null;
-            if (!status) {
+        function statusFor(button) {
+            var next = button.nextElementSibling;
+            if (next && next.hasAttribute('data-copy-status')) {
+                return next;
+            }
+            return button.parentNode ? button.parentNode.querySelector('[data-copy-status]') : null;
+        }
+
+        // A static value whose visible text is exactly the copied value is
+        // selected after a failure, so Ctrl+C is enough. Focus stays on the
+        // button; a link (its label is not the URL) and a form field (an
+        // unfocused field's selection is not the document selection) are not
+        // selected.
+        function selectShownValue(button, value) {
+            if (!button.hasAttribute('data-copy-value')) {
                 return;
             }
-            status.textContent = message;
-            status.classList.toggle('is-error', !ok);
-            status.hidden = false;
-            window.clearTimeout(Number(status.getAttribute('data-copy-timer')) || 0);
-            status.setAttribute('data-copy-timer', String(window.setTimeout(function () {
-                status.hidden = true;
+            var holder = button.closest('.copy-control, .correlation-id');
+            var shown = holder ? holder.querySelector('.copy-value, code') : null;
+            var selection = window.getSelection ? window.getSelection() : null;
+            if (!shown || !selection || shown.textContent !== value) {
+                return;
+            }
+            var range = document.createRange();
+            range.selectNodeContents(shown);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+
+        function announce(button, value, ok) {
+            var status = statusFor(button);
+            var message = button.getAttribute(ok ? 'data-copy-done' : 'data-copy-failed') || '';
+            button.setAttribute('data-copy-state', ok ? 'done' : 'failed');
+            if (status) {
+                // Emptied first, so a second identical outcome is announced again.
                 status.textContent = '';
-                status.classList.remove('is-error');
+                status.textContent = message;
+            }
+            if (!ok) {
+                selectShownValue(button, value);
+            }
+            window.clearTimeout(Number(button.getAttribute('data-copy-timer')) || 0);
+            button.setAttribute('data-copy-timer', String(window.setTimeout(function () {
+                button.removeAttribute('data-copy-state');
+                button.removeAttribute('data-copy-timer');
+                if (status) {
+                    status.textContent = '';
+                }
             }, RESET_MS)));
+        }
+
+        // The older copy path for a page without navigator.clipboard (or one
+        // whose clipboard refused): a short-lived read-only field beside the
+        // button, so it also works inside a modal dialog, selected and copied
+        // with execCommand('copy'), then removed in the same call. The copy
+        // listener puts the exact value on the clipboard, byte for byte, so
+        // field normalisation cannot change it. Focus returns to the button
+        // without scrolling; the field is out of flow and moves nothing.
+        function legacyCopy(button, value) {
+            var field = document.createElement('textarea');
+            var selection = window.getSelection ? window.getSelection() : null;
+            var saved = [];
+            var copied = false;
+            var index;
+            if (selection) {
+                for (index = 0; index < selection.rangeCount; index += 1) {
+                    saved.push(selection.getRangeAt(index));
+                }
+            }
+            function onCopy(event) {
+                if (event.clipboardData && typeof event.clipboardData.setData === 'function') {
+                    event.clipboardData.setData('text/plain', value);
+                    event.preventDefault();
+                }
+            }
+            field.className = 'copy-scratch';
+            field.value = value;
+            field.readOnly = true;
+            field.tabIndex = -1;
+            field.setAttribute('aria-hidden', 'true');
+            button.parentNode.insertBefore(field, button.nextSibling);
+            document.addEventListener('copy', onCopy, true);
+            try {
+                field.focus({ preventScroll: true });
+                field.select();
+                field.setSelectionRange(0, field.value.length);
+                copied = document.execCommand('copy') === true;
+            } catch (error) {
+                copied = false;
+            } finally {
+                document.removeEventListener('copy', onCopy, true);
+                field.parentNode.removeChild(field);
+                button.focus({ preventScroll: true });
+                if (selection) {
+                    selection.removeAllRanges();
+                    saved.forEach(function (range) {
+                        selection.addRange(range);
+                    });
+                }
+            }
+            return copied;
         }
 
         document.addEventListener('click', function (event) {
@@ -800,24 +897,23 @@
             }
             event.preventDefault();
             var value = currentValue(button);
-            var done = button.getAttribute('data-copy-done') || '';
-            var failed = button.getAttribute('data-copy-failed') || '';
             if (value === '') {
                 syncSourceButton(button);
                 return;
             }
+            function fallback() {
+                announce(button, value, legacyCopy(button, value));
+            }
             if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
-                announce(button, failed, false);
+                fallback();
                 return;
             }
             try {
                 navigator.clipboard.writeText(value).then(function () {
-                    announce(button, done, true);
-                }).catch(function () {
-                    announce(button, failed, false);
-                });
+                    announce(button, value, true);
+                }, fallback);
             } catch (error) {
-                announce(button, failed, false);
+                fallback();
             }
         });
 

@@ -483,10 +483,9 @@ a.card:hover {
     overflow-wrap: anywhere;
 }
 
-/* A correlation id plus its copy accelerator and the confirmation that follows.
-   Inline-flex so the three parts stay on one line inside a table cell, and the
-   status keeps its own space instead of pushing the id sideways when it
-   appears. */
+/* A correlation id or copied value plus its copy accelerator. Inline-flex so
+   both stay on one line inside a table cell. The status line is out of flow
+   (.sr-only) and the confirmation shows inside the button (HK1/K2). */
 
 .correlation-id,
 .copy-control {
@@ -508,13 +507,62 @@ a.card:hover {
     font-size: 12px;
 }
 
-.copy-status {
-    color: var(--success);
-    font-size: 12px;
+/* HK1/K2: the outcome shows inside the button. Its three labels share one grid
+   cell, so the button is always as wide as the widest of them ("Kopieren" in
+   German) and never changes size; the sentence around it does not move. The
+   status line beside it (.copy-status) is .sr-only, a live region only. */
+
+.copy-labels {
+    display: inline-grid;
 }
 
-.copy-status.is-error {
+/* K7: without JavaScript a copy button does nothing, so it is not shown and
+   leaves no gap; the value stays selectable text. data-js is set by the head
+   script of layout_header() before the body is parsed (and by core.js), so
+   with JavaScript the buttons are there from the first paint. */
+
+html:not([data-js]) .copy-button {
+    display: none;
+}
+
+.copy-label {
+    grid-area: 1 / 1;
+    text-align: center;
+}
+
+.copy-label-done,
+.copy-label-failed,
+.copy-button[data-copy-state] .copy-label-idle {
+    visibility: hidden;
+}
+
+.copy-button[data-copy-state="done"] .copy-label-done,
+.copy-button[data-copy-state="failed"] .copy-label-failed {
+    visibility: visible;
+}
+
+/* Only the failure changes colour: --danger keeps at least 6:1 on the ghost
+   fill in both themes, --success would sit at 4.5:1 under the hover filter. */
+
+.copy-button[data-copy-state="failed"] {
     color: var(--danger);
+}
+
+/* The short-lived field of the older copy path (core.js legacyCopy()). Out of
+   flow at its static position beside the button, so selecting it neither
+   scrolls nor moves anything, and invisible for the instant it exists. */
+
+.copy-scratch {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    overflow: hidden;
+    opacity: 0;
+    resize: none;
+    pointer-events: none;
 }
 
 .diagnostics {

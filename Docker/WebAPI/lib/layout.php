@@ -206,6 +206,10 @@ function layout_header(string $title, array $user, string $active = 'dashboard',
     <link rel="icon" type="image/png" sizes="64x64" href="<?php echo h(layout_asset_url('assets/img/logo-64.png')); ?>">
 <?php layout_app_styles($assetPage); ?>
     <script nonce="<?php echo $nonce; ?>">
+        // HK1/K7: scripts run. Set before the body is parsed, so controls that
+        // exist only with JavaScript (the copy buttons) are there from the first
+        // paint and nothing moves; without JavaScript they stay hidden.
+        document.documentElement.setAttribute('data-js', '');
         try {
             var theme = localStorage.getItem('virtusphere.theme');
             if (theme === 'dark' || theme === 'light') {

@@ -71,9 +71,13 @@ return [
     'unsaved_leave' => 'Leave page',
     'copy' => 'Copy',
     'copy_value' => 'Copy :label',
+    // K11: name of a button beside a short static value, so several buttons in one paragraph differ.
+    'copy_value_named' => 'Copy :label: :value',
     'copy_done' => 'Copied',
     'command' => 'Command',
-    'copy_failed' => 'Copying is not available. Select the displayed value manually.',
+    'copy_failed' => 'Copying is not available. Copy the displayed value manually.',
+    // Label inside the button when both copy paths fail.
+    'copy_failed_short' => 'Failed',
 
     // Connection failures (VIRTUSPHERE_INVENTORY_ERROR_*): portal wording.
     'conn_dns' => 'The host ":host" could not be resolved. Check the host name.',
