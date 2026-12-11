@@ -387,7 +387,10 @@ test.describe('without JavaScript', () => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto('help.php?lang=en');
     await expect(page.locator('#panel-stack code.copy-value', { hasText: SCHEDULE }).first(), 'the value stays selectable text').toBeAttached();
-    expect(await page.locator('.copy-button').count(), 'the buttons are in the markup').toBeGreaterThan(30);
+    // HK2: not a fixed count (K6 took the buttons from the document paths): the
+    // button of the schedule command is in the markup, and so is at least one more.
+    await expect(page.locator('#panel-stack .copy-control', { has: page.locator('code.copy-value', { hasText: SCHEDULE }) }).locator('.copy-button'), 'the button of the value is in the markup').toHaveCount(1);
+    expect(await page.locator('.copy-button').count(), 'the buttons are in the markup').toBeGreaterThan(0);
     await expect(page.locator('.copy-button:visible')).toHaveCount(0);
     // Not displayed at all, so no gap stays behind the value.
     const displays = await page.locator('.copy-button').evaluateAll((buttons) => [...new Set(buttons.map((b) => getComputedStyle(b).display))]);

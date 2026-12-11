@@ -204,7 +204,8 @@
    20px + the 2px border), so a line with a button is as tall as one without.
    Only here: buttons on the other pages keep their size. */
 
-.help-page code {
+.help-page code,
+code.help-code {
     padding: 0 4px;
     border-radius: 4px;
     background: var(--surface-muted);
