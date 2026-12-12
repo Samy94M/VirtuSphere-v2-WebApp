@@ -221,8 +221,12 @@ test('H2: the contents column keeps the current entry and its actions in view an
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(LAPTOP);
   await page.goto('help.php#help-status-esxi');
-  const reduced = await contentsState(page, 'panel-system-status');
-  expect(reduced.currentVisible).toBe(true);
+  // The spy runs in an animation frame after the browser's jump; the load
+  // event can come first (WebKit), so wait for its result instead of reading
+  // at once. A column that never follows still fails here.
+  await expect.poll(async () => (await contentsState(page, 'panel-system-status')).currentVisible, {
+    message: 'reduced motion: current entry in view after a jump on load',
+  }).toBe(true);
   await page.emulateMedia({ reducedMotion: null });
 
   // Narrow: the contents stay above the text, unchanged, the actions after the list.
