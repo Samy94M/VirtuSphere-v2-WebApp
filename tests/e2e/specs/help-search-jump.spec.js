@@ -321,3 +321,347 @@ test('without script every tab is shown and the search stays hidden', async ({ b
     await context.close();
   }
 });
+
+// --- HL2: search with the keyboard (H5), a limit per tab (H6), umlauts and the
+// "/" key (H10), tables (H3) and the head line (H7) in print. Texts are fixed
+// per language, so each case sets its language (the session of a role may
+// carry the language of another spec) and resets it.
+
+async function withLanguage(page, lang, body) {
+  try {
+    await page.goto(`dashboard.php?lang=${lang}`);
+    await body();
+  } finally {
+    await page.emulateMedia({ media: 'screen' });
+    await page.goto('dashboard.php?lang=auto');
+  }
+}
+
+const SEARCH_LABEL = { en: 'Search help', de: 'Hilfe durchsuchen' };
+// The limit per tab the package sets (H6).
+const PER_TAB = 10;
+// A4 portrait minus the browser's 10 mm print margin on each side, at 96 dpi:
+// the width of the printed text block (no @page rule in the help).
+const PRINT_WIDTH = Math.round(((210 - 20) / 25.4) * 96);
+
+function hitLinks(page) {
+  return page.locator('[data-help-search-results] a[data-help-hit]');
+}
+
+test('H5: Enter in the search field opens the first hit', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    await input.fill('package_version_not_higher');
+    // No wait for the list: Enter searches at once.
+    await input.press('Enter');
+    await expect(page.locator('#tab-system-status')).toHaveAttribute('aria-selected', 'true');
+    const mark = page.locator('#panel-system-status mark.help-hit');
+    await expect(mark).toHaveCount(1);
+    await expect(mark).toHaveText(/package_version_not_higher/i);
+    await expect(mark).toBeInViewport();
+  });
+});
+
+test('H5: the arrow keys walk the list, up from the first hit and Escape return to the field', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    await input.fill('backup');
+    const links = hitLinks(page);
+    await expect.poll(() => links.count()).toBeGreaterThan(1);
+
+    await input.press('ArrowDown');
+    await expect(links.nth(0)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(links.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(links.nth(0)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(input).toBeFocused();
+
+    await input.press('ArrowDown');
+    await expect(links.nth(0)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('backup');
+    await expect(page.locator('[data-help-search-results]')).toBeVisible();
+  });
+});
+
+test('H5: an open hit offers the way back to the list and the next hit, and they leave with the mark', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    await input.fill('backup');
+    const links = hitLinks(page);
+    await expect.poll(() => links.count()).toBeGreaterThan(1);
+    await links.nth(0).click();
+
+    const nav = page.locator('[data-help-hit-nav]');
+    await expect(nav).toHaveCount(1);
+    const next = nav.getByRole('button', { name: 'Next match' });
+    const back = nav.getByRole('button', { name: 'Back to the matches' });
+    await expect(next).toBeVisible();
+    await expect(back).toBeVisible();
+    // The focus moves to "Next match", which carries the matched block as its
+    // description, so a screen reader still hears the hit.
+    await expect(next).toBeFocused();
+    await expect(next).toHaveAccessibleDescription(/backup/i);
+    await expect.poll(() => next.evaluate((button) => {
+      const block = document.getElementById(button.getAttribute('aria-describedby'));
+      return !!block && block.classList.contains('help-hit-block') && !!block.querySelector('mark.help-hit');
+    })).toBe(true);
+
+    // No further fixed row: neither the controls nor anything around them is
+    // fixed or sticky, and each control is a target of at least 24 px.
+    const shape = await nav.evaluate((element) => {
+      let node = element;
+      let fixed = false;
+      while (node && node !== document.body) {
+        if (['fixed', 'sticky'].includes(getComputedStyle(node).position)) {
+          fixed = true;
+        }
+        node = node.parentElement;
+      }
+      const sizes = [...element.querySelectorAll('button')].map((button) => {
+        const rect = button.getBoundingClientRect();
+        return Math.min(rect.width, rect.height);
+      });
+      return { fixed, smallest: Math.min(...sizes) };
+    });
+    expect(shape.fixed).toBe(false);
+    expect(shape.smallest).toBeGreaterThanOrEqual(24);
+
+    const firstBlock = await page.locator('.help-hit-block').evaluate((block) => block.textContent);
+    await next.click();
+    await expect.poll(() => page.locator('.help-hit-block').evaluate((block) => block.textContent)).not.toBe(firstBlock);
+    await expect(page.locator('mark.help-hit')).toHaveCount(1);
+    await expect(page.locator('mark.help-hit')).toBeInViewport();
+    await expect(nav).toHaveCount(1);
+
+    await page.locator('[data-help-hit-nav]').getByRole('button', { name: 'Back to the matches' }).click();
+    await expect(links.nth(1)).toBeFocused();
+    await expect(links.nth(1)).toBeInViewport();
+
+    await input.focus();
+    await input.press('Escape');
+    await expect(page.locator('[data-help-hit-nav]')).toHaveCount(0);
+    await expect(page.locator('mark.help-hit')).toHaveCount(0);
+  });
+});
+
+test('H6: the limit holds per tab, every tab with a hit is listed with its real count', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    const status = page.locator('[data-help-search-status]');
+    for (const word of ['vm', 'job']) {
+      // Empty first, so the list read below is the one of this word and not
+      // the previous one still standing during the input delay.
+      await input.fill('');
+      await expect(status).toHaveText('');
+      await input.fill(word);
+      await expect(status).toHaveText(/\d+ match/);
+      const seen = await page.evaluate((word) => {
+        const island = JSON.parse(document.querySelector('[data-help-i18n]').textContent);
+        const variants = [word];
+        (island.synonyms || []).forEach((group) => {
+          const lower = group.map((entry) => entry.toLowerCase());
+          if (lower.includes(word)) {
+            lower.forEach((entry) => { if (!variants.includes(entry)) variants.push(entry); });
+          }
+        });
+        // The tabs whose help text holds the word in one block, read from the
+        // page (contents column and copy controls are no help text).
+        const blocks = 'p, li, td, th, dt, dd, summary, figcaption, h2, h3, h4';
+        const tabs = [...document.querySelectorAll('[data-tab-panel]')].filter((panel) => [...panel.querySelectorAll(blocks)]
+          .filter((node) => !node.closest('[data-help-toc], [data-help-print-head]') && !node.querySelector(blocks))
+          .some((node) => variants.some((variant) => node.textContent.toLowerCase().includes(variant))))
+          .map((panel) => document.querySelector(`[data-tab-target="${panel.id}"]`).textContent.trim());
+        const order = [...document.querySelectorAll('[data-tab-panel]')].map((panel) => document.querySelector(`[data-tab-target="${panel.id}"]`).textContent.trim());
+        const groups = [...document.querySelectorAll('[data-help-search-results] h2.help-search-tab')].map((heading) => {
+          const match = heading.textContent.match(/^(.*) \((\d+)\)$/);
+          const list = heading.nextElementSibling;
+          const after = list.nextElementSibling;
+          const button = after && after.matches('[data-help-search-all]') ? after : null;
+          return { tab: match[1], count: Number(match[2]), shown: list.querySelectorAll('a[data-help-hit]').length, button: button ? button.textContent : null };
+        });
+        const total = Number(document.querySelector('[data-help-search-status]').textContent.match(/\d+/)[0]);
+        return { tabs, order, groups, total, synonyms: variants.length > 1 };
+      }, word);
+
+      expect(seen.tabs.length, word + ': zero-match guard').toBeGreaterThan(0);
+      expect([...seen.groups.map((group) => group.tab)].sort(), word + ': every tab with a hit is listed').toEqual([...seen.tabs].sort());
+      expect(seen.groups.reduce((sum, group) => sum + group.count, 0), word + ': the counts add up to the total').toBe(seen.total);
+      // The order stays: tabs whose hits hold the typed word itself first,
+      // then page order. A word without synonyms is in every hit, so its tabs
+      // stand in page order.
+      if (!seen.synonyms) {
+        expect(seen.groups.map((group) => group.tab), word + ': tabs in page order').toEqual(seen.tabs);
+      }
+      for (const group of seen.groups) {
+        expect(group.shown, `${word} ${group.tab}`).toBe(Math.min(group.count, PER_TAB));
+        if (group.count > PER_TAB) {
+          expect(group.button, `${word} ${group.tab}: the button names the real count`).toBe(`Show all ${group.count} matches in this tab`);
+        } else {
+          expect(group.button, `${word} ${group.tab}`).toBeNull();
+        }
+      }
+      expect(seen.groups.some((group) => group.count > PER_TAB), word + ': a tab over the limit').toBe(true);
+
+      // The button shows the rest of its tab and moves the focus to the first
+      // hit it added.
+      const wide = seen.groups.find((group) => group.count > PER_TAB);
+      const heading = page.locator('[data-help-search-results] h2.help-search-tab', { hasText: `${wide.tab} (${wide.count})` });
+      const list = heading.locator('xpath=following-sibling::ol[1]');
+      await page.locator('[data-help-search-results] [data-help-search-all]', { hasText: `Show all ${wide.count} matches` }).click();
+      await expect(list.locator('a[data-help-hit]')).toHaveCount(wide.count);
+      await expect(list.locator('a[data-help-hit]').nth(PER_TAB)).toBeFocused();
+    }
+  });
+});
+
+test('H10: ae, oe, ue and ss find the umlaut, and the mark covers the whole word', async ({ page }) => {
+  await withLanguage(page, 'de', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.de });
+    const status = page.locator('[data-help-search-status]');
+    await input.fill('Schlüssel');
+    await expect(status).toHaveText(/^\d+ Treffer$/);
+    const withUmlaut = await status.textContent();
+    await input.fill('schluessel');
+    await expect(status).toHaveText(withUmlaut);
+
+    const marks = page.locator('[data-help-search-results] a[data-help-hit] mark');
+    await expect(marks.first()).toHaveText(/^schlüssel$/i);
+    const texts = await marks.allTextContents();
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) {
+      expect(text, 'the mark is the original word, not shifted').toMatch(/^schlüssel$/i);
+    }
+
+    await hitLinks(page).first().click();
+    await expect(page.locator('mark.help-hit')).toHaveText(/^schlüssel$/i);
+  });
+});
+
+test('H10: the "/" key reaches the search field from the page, not from a field', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    await expect(input).toHaveAttribute('aria-keyshortcuts', '/');
+
+    await page.locator('#panel-overview h2').first().click();
+    await page.keyboard.press('/');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+
+    // Inside the field the key is a character.
+    await page.keyboard.type('a/b');
+    await expect(input).toHaveValue('a/b');
+    await input.fill('');
+  });
+});
+
+for (const lang of ['en', 'de']) {
+  test(`H3 ${lang}: no help table reaches past the printed page, and codes break only at _ or -`, async ({ page }) => {
+    await withLanguage(page, lang, async () => {
+      await page.setViewportSize({ width: PRINT_WIDTH, height: 1000 });
+      await page.goto('help.php');
+      const panels = await page.locator('[data-tab-panel]').evaluateAll((nodes) => nodes.map((node) => node.id));
+      await page.emulateMedia({ media: 'print' });
+      let tables = 0;
+      let causeCells = 0;
+      for (const id of panels) {
+        await page.goto(`help.php#${id}`);
+        await expect(page.locator(`#${id}`)).toBeVisible();
+        const found = await page.locator(`#${id}`).evaluate((panel) => {
+          const limit = document.documentElement.clientWidth;
+          const problems = [];
+          const list = [...panel.querySelectorAll('table')];
+          let codes = 0;
+          list.forEach((table, index) => {
+            const right = table.getBoundingClientRect().right;
+            if (right > limit + 0.5) {
+              problems.push(`table ${index} ends at ${Math.round(right)} px, page ${limit} px`);
+            }
+            const wrap = table.closest('.table-wrap');
+            if (wrap && wrap.scrollWidth > wrap.clientWidth + 1) {
+              problems.push(`table ${index} is clipped by its wrap by ${wrap.scrollWidth - wrap.clientWidth} px`);
+            }
+            table.querySelectorAll('td, th').forEach((cell) => {
+              if (cell.scrollWidth > cell.clientWidth + 1 || cell.getBoundingClientRect().right > limit + 0.5) {
+                problems.push(`table ${index} cell "${cell.textContent.trim().slice(0, 30)}" is cut`);
+              }
+            });
+            // A line break inside a code: the character after it starts a new
+            // line; the one before it must be "_" or "-".
+            table.querySelectorAll('code').forEach((code) => {
+              codes++;
+              const node = code.firstChild;
+              if (!node || node.nodeType !== Node.TEXT_NODE) {
+                return;
+              }
+              const text = node.nodeValue;
+              let lastTop = null;
+              for (let i = 0; i < text.length; i++) {
+                const range = document.createRange();
+                range.setStart(node, i);
+                range.setEnd(node, i + 1);
+                const rect = range.getClientRects()[0];
+                if (!rect) {
+                  continue;
+                }
+                if (lastTop !== null && rect.top > lastTop + 2 && !/[_-]/.test(text[i - 1])) {
+                  problems.push(`code "${text}" breaks inside a word: "${text.slice(0, i)} / ${text.slice(i)}"`);
+                }
+                lastTop = rect.top;
+              }
+            });
+          });
+          return { tables: list.length, codes, problems };
+        });
+        expect(found.problems, `${lang} ${id}`).toEqual([]);
+        tables += found.tables;
+        if (id === 'panel-system-status') {
+          causeCells = found.codes;
+        }
+      }
+      expect(tables, 'zero-match guard: the help has tables').toBeGreaterThan(0);
+      expect(causeCells, 'zero-match guard: the cause table of the ESXi inventory was measured').toBeGreaterThan(0);
+    });
+  });
+}
+
+for (const lang of ['en', 'de']) {
+  test(`H7 ${lang}: a printed tab begins with the head line of help, tab, date and version`, async ({ page }) => {
+    const release = phpJson("echo 'JSON' . json_encode(portal_release()) . 'JSON';", ['lib/release_version.php']);
+    await withLanguage(page, lang, async () => {
+      await openHelp(page, '#panel-users');
+      const head = page.locator('#panel-users [data-help-print-head]');
+      await expect(head).toHaveCount(1);
+      // On screen it takes no room and is not read.
+      await expect(head).toBeHidden();
+      await expect(head).toHaveAttribute('aria-hidden', 'true');
+
+      await page.emulateMedia({ media: 'print' });
+      await expect(head).toBeVisible();
+      await expect(page.locator('[data-help-print-head]:visible')).toHaveCount(1);
+      await expect(head.locator('[data-help-print-title]')).toHaveText(lang === 'de' ? 'VirtuSphere Hilfe' : 'VirtuSphere Help');
+      await expect(head.locator('[data-help-print-tab]')).toHaveText((await page.locator('#tab-users').textContent()).trim());
+      await expect(head.locator('[data-help-print-date]')).toHaveText(lang === 'de' ? /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$/ : /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      if (release !== null) {
+        await expect(head.locator('[data-help-print-version]')).toHaveText(`Version ${release}`);
+      } else {
+        await expect(head.locator('[data-help-print-version]')).not.toHaveText('');
+      }
+      const above = await page.locator('#panel-users').evaluate((panel) => {
+        const box = panel.querySelector('[data-help-print-head]').getBoundingClientRect();
+        const first = panel.querySelector('.help-panel-body h2, .help-panel-body p, section h2');
+        return box.bottom <= first.getBoundingClientRect().top + 1;
+      });
+      expect(above, 'the head stands above the text').toBe(true);
+    });
+  });
+}

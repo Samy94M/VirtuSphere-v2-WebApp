@@ -23,6 +23,8 @@ require_once __DIR__ . '/../lib/password_policy.php';
 // lives next to the importer, not in constants.php.
 require_once __DIR__ . '/../lib/mission_transfer.php';
 require_once __DIR__ . '/../lib/help_page.php';
+// HL2/H7: the head line of a printed tab.
+require_once __DIR__ . '/../lib/help_print.php';
 // AU8: commands and paths as code, and the texts of the search.
 require_once __DIR__ . '/../lib/help_render.php';
 
@@ -47,8 +49,11 @@ layout_header(__t('help.title'), $user, 'help');
           // ones this reader may open; without script the field stays hidden
           // and every tab is shown in full. ?>
     <div class="panel help-search" role="search" data-help-search hidden>
-        <label for="help-search-input"><?php echo h(__t('help.search_label')); ?></label>
-        <input type="search" id="help-search-input" autocomplete="off" spellcheck="false" placeholder="<?php echo h(__t('help.search_placeholder')); ?>" data-help-search-input>
+        <?php // HL2/H10: "/" reaches the field (help.js); the key beside the
+              // label is the only visible hint, the attribute tells it to
+              // assistive technology. ?>
+        <label for="help-search-input"><?php echo h(__t('help.search_label')); ?> <kbd class="help-search-key" aria-hidden="true">/</kbd></label>
+        <input type="search" id="help-search-input" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" placeholder="<?php echo h(__t('help.search_placeholder')); ?>" data-help-search-input>
         <p class="muted help-search-status" role="status" data-help-search-status></p>
         <div class="help-search-results" data-help-search-results hidden></div>
     </div>
@@ -67,11 +72,15 @@ layout_header(__t('help.title'), $user, 'help');
     // Each panel renders into a buffer first: its table of contents is read
     // from the sections it actually rendered (help_panel_with_toc()), and its
     // commands and paths become code with a copy control (help_render_inline_code()).
+    // HL2/H7: each panel opens with the head line of its printout, read once
+    // for the page (help_print_head()).
+    $printHead = help_print_head_values(time(), portal_release());
     foreach (VIRTUSPHERE_HELP_PANELS as $panel => $definition) {
         if (help_panel_visible($panel, $user)) {
             ob_start();
             require __DIR__ . '/../lib/help/' . $definition['partial'];
-            echo help_panel_with_toc(help_render_inline_code((string) ob_get_clean()), $panel);
+            $panelHtml = help_panel_with_toc(help_render_inline_code((string) ob_get_clean()), $panel);
+            echo help_panel_with_print_head($panelHtml, $panel, help_print_head((string) ($helpTabs[$panel] ?? ''), $printHead));
         }
     }
     ?>

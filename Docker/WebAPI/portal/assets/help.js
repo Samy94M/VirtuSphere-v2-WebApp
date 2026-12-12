@@ -1,5 +1,6 @@
-// Help page (AU8): search over every rendered tab, the hit marked where the
-// jump lands, the table of contents that follows the reader (its list kept on
+// Help page (AU8): search over every rendered tab (umlauts folded, a limit per
+// tab, keyboard and the "/" key: HL2), the hit marked where the jump lands
+// with the way back to the list and to the next hit (HL2), the table of contents that follows the reader (its list kept on
 // the current entry, HL1), the sticky offsets, the notice for a missing jump
 // target (HL1) and the print button. Loaded on help.php only
 // (layout_script_registry()).
@@ -25,7 +26,8 @@
         }
     }
 
-    var MAX_HITS = 50;
+    // HL2/H6: the limit holds per tab, so every tab with a hit is listed.
+    var PER_TAB = 10;
     var BLOCKS = 'p, li, td, th, dt, dd, summary, figcaption, h2, h3, h4';
     var ANCHORS = 'h2[id], h3[id], h4[id], details[id], section[id]';
     var panels = Array.prototype.slice.call(root.querySelectorAll('[data-tab-panel]'));
@@ -40,8 +42,46 @@
         return String(text || '').replace(/\s+/g, ' ').trim();
     }
 
-    function lower(text) {
-        return text.toLocaleLowerCase();
+    // HL2/H10: the search compares a folded form, lower case with ä, ö, ü and ß
+    // written as ae, oe, ue and ss, in the query and in the text alike, so
+    // "schluessel" finds "Schlüssel". Plain ASCII folds to itself, so an English
+    // search is unchanged. map[i] is the position in the original text of the
+    // i-th folded character (and map[length] the end), so a mark found in the
+    // folded form covers the original word, never half a letter.
+    var FOLD = {'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss'};
+
+    function fold(text) {
+        var source = String(text);
+        var folded = '';
+        var map = [];
+        for (var i = 0; i < source.length; i++) {
+            var low = source.charAt(i).toLocaleLowerCase();
+            var part = Object.prototype.hasOwnProperty.call(FOLD, low) ? FOLD[low] : low;
+            for (var k = 0; k < part.length; k++) {
+                folded += part.charAt(k);
+                map.push(i);
+            }
+        }
+        map.push(source.length);
+        return {text: folded, map: map};
+    }
+
+    // The first of the words (in their order: longest first) found in the
+    // folded text from the folded position `from`, as a folded range.
+    function nextWord(folded, words, from) {
+        var best = null;
+        words.forEach(function (word) {
+            var at = folded.indexOf(word, from);
+            if (at !== -1 && (best === null || at < best.at || (at === best.at && word.length > best.length))) {
+                best = {at: at, length: word.length};
+            }
+        });
+        return best;
+    }
+
+    // A folded range as a range of the original text (whole letters).
+    function originalRange(folding, at, length) {
+        return {start: folding.map[at], end: folding.map[at + length - 1] + 1};
     }
 
     // --- Sticky offsets -----------------------------------------------------
@@ -191,13 +231,16 @@
 
     var index = null;
 
-    // The words of a copy control ("Kopieren") are no help text.
+    // The words of a copy control ("Kopieren") and of the controls at an open
+    // hit (HL2) are no help text.
+    var NOT_TEXT = '.copy-button, [data-copy-status], [data-help-hit-nav]';
+
     function blockText(node) {
-        if (!node.querySelector('.copy-button, [data-copy-status]')) {
+        if (!node.querySelector(NOT_TEXT)) {
             return node.textContent;
         }
         var copy = node.cloneNode(true);
-        Array.prototype.slice.call(copy.querySelectorAll('.copy-button, [data-copy-status]')).forEach(function (control) {
+        Array.prototype.slice.call(copy.querySelectorAll(NOT_TEXT)).forEach(function (control) {
             control.parentNode.removeChild(control);
         });
         return copy.textContent;
@@ -211,8 +254,9 @@
             var walker = document.createTreeWalker(panel, NodeFilter.SHOW_ELEMENT, {
                 acceptNode: function (node) {
                     // The contents column repeats the headings; the copy
-                    // control's status line is no help text.
-                    if (node.matches('[data-help-toc], [data-copy-status], svg')) {
+                    // control's status line, the controls at an open hit and
+                    // the print head are no help text.
+                    if (node.matches('[data-help-toc], [data-copy-status], [data-help-hit-nav], [data-help-print-head], svg')) {
                         return NodeFilter.FILTER_REJECT;
                     }
                     return NodeFilter.FILTER_ACCEPT;
@@ -234,7 +278,7 @@
                             title: anchorTitle(anchor),
                             block: node,
                             text: text,
-                            lower: lower(text)
+                            folded: fold(text).text
                         });
                     }
                 }
@@ -250,7 +294,7 @@
     // or a cause code pasted as it stands ranks first.
     var synonymGroups = (Array.isArray(i18n.synonyms) ? i18n.synonyms : []).map(function (group) {
         return group.map(function (word) {
-            return lower(String(word));
+            return fold(String(word)).text;
         });
     });
 
@@ -269,7 +313,7 @@
     }
 
     function parseQuery(raw) {
-        var phrase = lower(normalize(raw).replace(/^["„“]+|["„“]+$/g, ''));
+        var phrase = fold(normalize(raw).replace(/^["„“]+|["„“]+$/g, '')).text;
         var terms = phrase === '' ? [] : phrase.split(' ').map(variants);
         return {phrase: phrase, terms: terms};
     }
@@ -277,7 +321,7 @@
     function matches(entry, query) {
         return query.terms.every(function (alternatives) {
             return alternatives.some(function (word) {
-                return entry.lower.indexOf(word) !== -1;
+                return entry.folded.indexOf(word) !== -1;
             });
         });
     }
@@ -292,7 +336,7 @@
             if (word === '') {
                 return;
             }
-            var at = entry.lower.indexOf(word);
+            var at = entry.folded.indexOf(word);
             if (at !== -1 && (best === null || at < best.at || (at === best.at && word.length > best.length))) {
                 best = {at: at, length: word.length};
             }
@@ -320,50 +364,89 @@
         });
     }
 
-    function excerpt(entry, query) {
-        var hit = firstHit(entry, query);
-        var start = hit ? Math.max(0, hit.at - 70) : 0;
-        var end = Math.min(entry.text.length, (hit ? hit.at + hit.length : 0) + 110);
-        var text = (start > 0 ? '… ' : '') + entry.text.slice(start, end) + (end < entry.text.length ? ' …' : '');
-        var words = markWords(query);
-        var fragment = document.createDocumentFragment();
-        var textLower = lower(text);
+    // Text with the query's words marked, found in the folded form and marked
+    // in the original (whole letters, so "schluessel" marks "Schlüssel").
+    function appendMarked(fragment, text, words) {
+        var folding = fold(text);
         var position = 0;
-        while (position < text.length) {
-            var next = -1;
-            var length = 0;
-            words.forEach(function (word) {
-                var at = textLower.indexOf(word, position);
-                if (at !== -1 && (next === -1 || at < next || (at === next && word.length > length))) {
-                    next = at;
-                    length = word.length;
-                }
-            });
-            if (next === -1) {
-                fragment.appendChild(document.createTextNode(text.slice(position)));
+        var original = 0;
+        while (position < folding.text.length) {
+            var hit = nextWord(folding.text, words, position);
+            if (hit === null) {
                 break;
             }
-            if (next > position) {
-                fragment.appendChild(document.createTextNode(text.slice(position, next)));
+            var range = originalRange(folding, hit.at, hit.length);
+            var start = Math.max(range.start, original);
+            if (range.end > start) {
+                if (start > original) {
+                    fragment.appendChild(document.createTextNode(text.slice(original, start)));
+                }
+                var mark = document.createElement('mark');
+                mark.textContent = text.slice(start, range.end);
+                fragment.appendChild(mark);
+                original = range.end;
             }
-            var mark = document.createElement('mark');
-            mark.textContent = text.slice(next, next + length);
-            fragment.appendChild(mark);
-            position = next + length;
+            position = hit.at + hit.length;
+            while (position < folding.text.length && folding.map[position] < original) {
+                position++;
+            }
         }
+        if (original < text.length) {
+            fragment.appendChild(document.createTextNode(text.slice(original)));
+        }
+    }
+
+    function excerpt(entry, query) {
+        var hit = firstHit(entry, query);
+        var start = 0;
+        var end = Math.min(entry.text.length, 110);
+        if (hit) {
+            var range = originalRange(fold(entry.text), hit.at, hit.length);
+            start = Math.max(0, range.start - 70);
+            end = Math.min(entry.text.length, range.end + 110);
+        }
+        var text = (start > 0 ? '… ' : '') + entry.text.slice(start, end) + (end < entry.text.length ? ' …' : '');
+        var fragment = document.createDocumentFragment();
+        appendMarked(fragment, text, markWords(query));
         return fragment;
     }
+
+    // The hits of the current query in the order of the list (tab by tab), so
+    // "Next match" and the arrow keys follow what the reader sees.
+    var current = {hits: [], query: null, index: -1};
 
     function clearResults() {
         results.hidden = true;
         results.textContent = '';
         status.textContent = '';
+        current = {hits: [], query: null, index: -1};
+    }
+
+    function hitLink(entry, position, query) {
+        var item = document.createElement('li');
+        var link = document.createElement('a');
+        link.href = '#' + entry.anchor.id;
+        link.setAttribute('data-help-hit', String(position));
+        var title = document.createElement('strong');
+        title.textContent = entry.title;
+        var text = document.createElement('span');
+        text.className = 'help-search-excerpt';
+        text.appendChild(excerpt(entry, query));
+        link.appendChild(title);
+        link.appendChild(text);
+        link.addEventListener('click', function (event) {
+            event.preventDefault();
+            showHit(position);
+        });
+        item.appendChild(link);
+        return item;
     }
 
     function render(raw) {
         var query = parseQuery(raw);
         if (query.phrase.length < 2) {
             clearResults();
+            clearMarks();
             return;
         }
         if (index === null) {
@@ -374,20 +457,25 @@
         });
         // The literal phrase first, then page order (tab by tab).
         hits.sort(function (a, b) {
-            var aPhrase = a.lower.indexOf(query.phrase) !== -1 ? 0 : 1;
-            var bPhrase = b.lower.indexOf(query.phrase) !== -1 ? 0 : 1;
+            var aPhrase = a.folded.indexOf(query.phrase) !== -1 ? 0 : 1;
+            var bPhrase = b.folded.indexOf(query.phrase) !== -1 ? 0 : 1;
             return aPhrase - bPhrase || a.panelOrder - b.panelOrder;
         });
         results.textContent = '';
+        clearMarks();
         if (hits.length === 0) {
+            current = {hits: [], query: null, index: -1};
             status.textContent = fill(i18n.none, ':query', normalize(raw));
             results.hidden = true;
             return;
         }
         status.textContent = fill(hits.length === 1 ? i18n.results_one : i18n.results_many, ':count', hits.length);
-        var shown = hits.slice(0, MAX_HITS);
+        // Groups keep the order of their best hit: the tab with the literal
+        // phrase comes first, the others follow in page order. Every hit is
+        // kept (H6): the heading counts the tab's real hits, the list shows
+        // the first PER_TAB and a button the rest.
         var groups = [];
-        shown.forEach(function (entry) {
+        hits.forEach(function (entry) {
             var group = groups.filter(function (candidate) {
                 return candidate.panel === entry.panel;
             })[0];
@@ -397,48 +485,71 @@
             }
             group.entries.push(entry);
         });
-        // Groups keep the order of their best hit: the tab with the literal
-        // phrase comes first, the others follow in page order.
+        var ordered = [];
         groups.forEach(function (group) {
+            var first = ordered.length;
+            ordered = ordered.concat(group.entries);
             var heading = document.createElement('h2');
             heading.className = 'help-search-tab';
             heading.textContent = group.tab + ' (' + group.entries.length + ')';
             results.appendChild(heading);
             var list = document.createElement('ol');
-            group.entries.forEach(function (entry) {
-                var item = document.createElement('li');
-                var link = document.createElement('a');
-                link.href = '#' + entry.anchor.id;
-                link.setAttribute('data-help-hit', '');
-                var title = document.createElement('strong');
-                title.textContent = entry.title;
-                var text = document.createElement('span');
-                text.className = 'help-search-excerpt';
-                text.appendChild(excerpt(entry, query));
-                link.appendChild(title);
-                link.appendChild(text);
-                link.addEventListener('click', function (event) {
-                    event.preventDefault();
-                    showHit(entry, query);
-                });
-                item.appendChild(link);
-                list.appendChild(item);
+            group.entries.slice(0, PER_TAB).forEach(function (entry, offset) {
+                list.appendChild(hitLink(entry, first + offset, query));
             });
             results.appendChild(list);
+            if (group.entries.length > PER_TAB) {
+                var all = document.createElement('button');
+                all.type = 'button';
+                all.className = 'button button-ghost help-search-all';
+                all.setAttribute('data-help-search-all', '');
+                all.textContent = fill(i18n.all, ':count', group.entries.length);
+                all.addEventListener('click', function () {
+                    showAll(list, all, group, first, query);
+                    var next = list.querySelector('[data-help-hit="' + (first + PER_TAB) + '"]');
+                    if (next) {
+                        next.focus();
+                    }
+                });
+                results.appendChild(all);
+            }
         });
-        if (hits.length > shown.length) {
-            var more = document.createElement('p');
-            more.className = 'muted';
-            more.textContent = fill(i18n.more, ':count', hits.length - shown.length);
-            results.appendChild(more);
-        }
+        current = {hits: ordered, query: query, index: -1};
         results.hidden = false;
+    }
+
+    function showAll(list, button, group, first, query) {
+        group.entries.slice(PER_TAB).forEach(function (entry, offset) {
+            list.appendChild(hitLink(entry, first + PER_TAB + offset, query));
+        });
+        if (button.parentNode) {
+            button.parentNode.removeChild(button);
+        }
+    }
+
+    // The link of a hit in the list; a hit beyond the first PER_TAB of its tab
+    // is shown first.
+    function linkOf(position) {
+        var link = results.querySelector('[data-help-hit="' + position + '"]');
+        if (!link) {
+            Array.prototype.slice.call(results.querySelectorAll('[data-help-search-all]')).forEach(function (button) {
+                if (!results.querySelector('[data-help-hit="' + position + '"]')) {
+                    button.click();
+                }
+            });
+            link = results.querySelector('[data-help-hit="' + position + '"]');
+        }
+        return link;
     }
 
     // --- Showing a hit ----------------------------------------------------------
     // The jump goes through the fragment, so core.js selects the tab, scrolls
     // and moves the focus as for any other help link; this only adds the mark
-    // on the block that matched and brings that block into view.
+    // on the block that matched, brings that block into view and puts the
+    // controls back to the list and to the next hit beside it (H5).
+    var hitNav = null;
+    var describedBlock = null;
+
     function clearMarks() {
         Array.prototype.slice.call(root.querySelectorAll('mark.help-hit')).forEach(function (mark) {
             var parent = mark.parentNode;
@@ -448,29 +559,38 @@
         Array.prototype.slice.call(root.querySelectorAll('.help-hit-block')).forEach(function (block) {
             block.classList.remove('help-hit-block');
         });
+        if (hitNav && hitNav.parentNode) {
+            hitNav.parentNode.removeChild(hitNav);
+        }
+        hitNav = null;
+        if (describedBlock) {
+            describedBlock.removeAttribute('id');
+            describedBlock = null;
+        }
     }
 
     function markIn(block, query) {
         var words = markWords(query);
         var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
             acceptNode: function (text) {
-                return text.parentElement && text.parentElement.closest('.copy-button, [data-copy-status]')
+                return text.parentElement && text.parentElement.closest(NOT_TEXT)
                     ? NodeFilter.FILTER_REJECT
                     : NodeFilter.FILTER_ACCEPT;
             }
         });
         var node = walker.nextNode();
         while (node) {
-            var textLower = lower(node.nodeValue);
+            var folding = fold(node.nodeValue);
             for (var i = 0; i < words.length; i++) {
-                var at = textLower.indexOf(words[i]);
+                var at = folding.text.indexOf(words[i]);
                 if (at !== -1) {
-                    var range = document.createRange();
-                    range.setStart(node, at);
-                    range.setEnd(node, at + words[i].length);
+                    var range = originalRange(folding, at, words[i].length);
+                    var dom = document.createRange();
+                    dom.setStart(node, range.start);
+                    dom.setEnd(node, range.end);
                     var mark = document.createElement('mark');
                     mark.className = 'help-hit';
-                    range.surroundContents(mark);
+                    dom.surroundContents(mark);
                     return mark;
                 }
             }
@@ -479,18 +599,80 @@
         return null;
     }
 
-    function showHit(entry, query) {
+    function navButton(text, attribute, action) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'button button-ghost';
+        button.setAttribute(attribute, '');
+        button.textContent = text;
+        button.addEventListener('click', action);
+        return button;
+    }
+
+    // The controls stand after the matched block where its parent takes them
+    // (a paragraph, a heading, a question), inside it where it does not (a list
+    // item, a cell). The focused control carries the block as its description,
+    // so a screen reader still hears the hit after the focus moved there.
+    function placeNav(block, position) {
+        hitNav = document.createElement('span');
+        hitNav.className = 'help-hit-nav';
+        hitNav.setAttribute('data-help-hit-nav', '');
+        hitNav.appendChild(navButton(i18n.back, 'data-help-hit-back', function () {
+            backToList(position);
+        }));
+        var next = null;
+        if (position + 1 < current.hits.length) {
+            next = navButton(i18n.next, 'data-help-hit-next', function () {
+                showHit(position + 1);
+            });
+            hitNav.appendChild(next);
+        }
+        if (block.matches('li, td, th, dt, dd')) {
+            block.appendChild(hitNav);
+        } else {
+            block.insertAdjacentElement('afterend', hitNav);
+        }
+        if (!block.id) {
+            block.id = 'help-hit-text';
+            describedBlock = block;
+        }
+        Array.prototype.slice.call(hitNav.querySelectorAll('button')).forEach(function (button) {
+            button.setAttribute('aria-describedby', block.id);
+        });
+        return next || hitNav.querySelector('button');
+    }
+
+    function backToList(position) {
+        var link = linkOf(position);
+        window.scrollTo(0, 0);
+        if (link) {
+            link.focus();
+        } else {
+            input.focus();
+        }
+    }
+
+    function showHit(position) {
+        var entry = current.hits[position];
+        var query = current.query;
+        if (!entry || !query) {
+            return;
+        }
         clearMarks();
+        current.index = position;
         openDetails(entry.block);
         var id = entry.anchor.id;
         // After core.js has jumped to the section (its focus and scroll run one
-        // frame after the hashchange), the matched block is brought into view.
+        // frame after the hashchange), the matched block is brought into view
+        // and the focus moves to "Next match" (or "Back to the matches").
         function markAfterJump() {
             window.requestAnimationFrame(function () {
                 window.requestAnimationFrame(function () {
                     entry.block.classList.add('help-hit-block');
                     var mark = markIn(entry.block, query);
+                    var control = placeNav(entry.block, position);
                     (mark || entry.block).scrollIntoView({block: 'center'});
+                    control.focus({preventScroll: true});
                 });
             });
         }
@@ -511,6 +693,18 @@
         }
     }
 
+    // The controls of the list the arrow keys walk: hit links and the buttons
+    // that show the rest of a tab, in the order of the list.
+    function listControls() {
+        return Array.prototype.slice.call(results.querySelectorAll('a[data-help-hit], button[data-help-search-all]'));
+    }
+
+    // HL2/H10: "/" reaches the field from anywhere on the page that is no
+    // field itself.
+    function typingTarget(target) {
+        return target instanceof Element && (target.isContentEditable || target.matches('input, textarea, select'));
+    }
+
     if (search && input && status && results) {
         search.hidden = false;
         var timer = 0;
@@ -521,12 +715,55 @@
             }, 150);
         });
         input.addEventListener('keydown', function (event) {
+            if (event.isComposing) {
+                return;
+            }
             if (event.key === 'Escape' && input.value !== '') {
                 event.preventDefault();
+                window.clearTimeout(timer);
                 input.value = '';
                 clearResults();
                 clearMarks();
+            } else if (event.key === 'Enter') {
+                // H5: Enter opens the first hit.
+                event.preventDefault();
+                window.clearTimeout(timer);
+                render(input.value);
+                if (current.hits.length > 0) {
+                    showHit(0);
+                }
+            } else if (event.key === 'ArrowDown') {
+                var controls = listControls();
+                if (controls.length > 0 && !results.hidden) {
+                    event.preventDefault();
+                    controls[0].focus();
+                }
             }
+        });
+        results.addEventListener('keydown', function (event) {
+            var controls = listControls();
+            var at = controls.indexOf(document.activeElement);
+            if (at === -1) {
+                return;
+            }
+            if (event.key === 'ArrowDown' && at + 1 < controls.length) {
+                event.preventDefault();
+                controls[at + 1].focus();
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                (at === 0 ? input : controls[at - 1]).focus();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                input.focus();
+            }
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || typingTarget(event.target)) {
+                return;
+            }
+            event.preventDefault();
+            input.focus();
+            input.select();
         });
     }
 

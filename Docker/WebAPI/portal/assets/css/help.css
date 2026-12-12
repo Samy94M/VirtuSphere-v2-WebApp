@@ -90,6 +90,51 @@
     border-radius: 2px;
 }
 
+/* HL2/H5: beside the open hit, the way back to the list and to the next hit.
+   It scrolls with the text (no further fixed row) and leaves with the mark.
+   Each control is a block target of at least 24 px (axe target-size). */
+
+.help-page .help-hit-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 0;
+}
+
+.help-page .help-hit-nav .button {
+    min-width: 24px;
+    min-height: 24px;
+}
+
+/* HL2/H6: the button that shows the rest of a tab's hits sits under its list,
+   as wide as its text. */
+
+.help-search-results .help-search-all {
+    justify-self: start;
+    min-width: 24px;
+    min-height: 24px;
+}
+
+/* HL2/H10: the key that reaches the search, beside its label. */
+
+.help-search .help-search-key {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 0.85em;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+/* HL2/H7: the head line of a printed tab is for paper only. */
+
+.help-page .help-print-head {
+    display: none;
+}
+
 /* Panels sit in a block box, not in the .stack grid: a panel that is
    hidden="until-found" keeps a box (it must, or the browser's find could not
    search it), and in a grid every such box would add a row gap. */
@@ -389,5 +434,63 @@ code.help-code {
 
     .help-page .help-hit-block {
         outline: 0;
+    }
+
+    .help-page .help-hit-nav {
+        display: none;
+    }
+
+    /* HL2/H7: each printed tab begins with the head line (help_print_head()). */
+    .help-page .help-print-head {
+        display: block;
+        margin: 0 0 12px;
+        padding: 0 0 6px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .help-page .help-print-head p {
+        margin: 0;
+    }
+
+    /* HL2/H3: a table fits the printed page. On screen a wide table scrolls
+       inside .table-wrap (base.css: min-width 720 px, overflow auto, at most
+       70vh high); on paper that box cut the table at its right edge. Here the
+       table takes the page width, its cells wrap, a row stays on one page and
+       the head row repeats. A code (a cause code) does not break inside a
+       word: the screen rule that lets code wrap anywhere (base.css) is lifted,
+       so it breaks only where the browser may break a word, at a hyphen. */
+    .help-page .table-wrap {
+        overflow: visible;
+        max-height: none;
+        border: 0;
+    }
+
+    .help-page table {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .help-page thead {
+        display: table-header-group;
+    }
+
+    .help-page tr {
+        break-inside: avoid;
+    }
+
+    .help-page th {
+        position: static;
+    }
+
+    .help-page th,
+    .help-page td {
+        padding: 6px 8px;
+        overflow-wrap: break-word;
+    }
+
+    .help-page td code,
+    .help-page th code {
+        overflow-wrap: normal;
+        word-break: normal;
     }
 }

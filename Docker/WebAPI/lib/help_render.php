@@ -178,7 +178,10 @@ function help_search_island(): array
         'results_one' => __t('help.search_results_one'),
         'results_many' => __t('help.search_results_many'),
         'none' => __t('help.search_none'),
-        'more' => __t('help.search_more'),
+        // HL2: the limit holds per tab (H6), the controls at an open hit (H5).
+        'all' => __t('help.search_all'),
+        'back' => __t('help.search_back'),
+        'next' => __t('help.search_next'),
         'synonyms' => $groups,
     ];
 }

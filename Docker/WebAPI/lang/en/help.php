@@ -21,12 +21,18 @@ return [
     'search_results_one' => ':count match',
     'search_results_many' => ':count matches',
     'search_none' => 'No matches for ":query".',
-    'search_more' => ':count more matches are not listed. Narrow the search with another word.',
+    // HL2: limit per tab, controls at the open hit.
+    'search_all' => 'Show all :count matches in this tab',
+    'search_back' => 'Back to the matches',
+    'search_next' => 'Next match',
     // Search words, never shown: groups separated by semicolons, words by commas.
     // A reader who types another tool's word finds the portal's word.
     'search_synonyms' => 'task, job; VLAN, port group; protocol, log',
     'toc_top' => 'Back to top',
     'toc_print' => 'Print this tab',
+    // HL2: head line of the printout (invisible on screen).
+    'toc_print_head' => 'VirtuSphere Help',
+    'toc_print_version' => 'Version :version',
     // HL1: skip link past the table of contents into the text of the tab.
     'toc_skip' => 'Skip table of contents',
     // HL1: one text for a jump target that does not exist and one the role may

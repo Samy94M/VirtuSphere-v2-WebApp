@@ -21,12 +21,18 @@ return [
     'search_results_one' => ':count Treffer',
     'search_results_many' => ':count Treffer',
     'search_none' => 'Keine Treffer für „:query“.',
-    'search_more' => 'Weitere :count Treffer sind nicht aufgeführt. Grenzen Sie die Suche mit einem weiteren Wort ein.',
+    // HL2: Grenze je Reiter, Bedienelement am geöffneten Treffer.
+    'search_all' => 'Alle :count Treffer in diesem Reiter zeigen',
+    'search_back' => 'Zurück zur Trefferliste',
+    'search_next' => 'Nächster Treffer',
     // Suchwörter, nie angezeigt: Gruppen durch Semikolon, Wörter durch Komma.
     // Wer das Wort eines anderen Werkzeugs tippt, findet das Wort des Portals.
     'search_synonyms' => 'Job, Auftrag; VLAN, Portgruppe; Log, Protokoll',
     'toc_top' => 'Nach oben',
     'toc_print' => 'Diesen Reiter drucken',
+    // HL2: Kopfzeile des Ausdrucks (am Bildschirm unsichtbar).
+    'toc_print_head' => 'VirtuSphere Hilfe',
+    'toc_print_version' => 'Version :version',
     // HL1: Sprunglink über das Inhaltsverzeichnis in den Text des Reiters.
     'toc_skip' => 'Inhaltsverzeichnis überspringen',
     // HL1: Ein Text für ein Sprungziel, das es nicht gibt, und eines, das die
