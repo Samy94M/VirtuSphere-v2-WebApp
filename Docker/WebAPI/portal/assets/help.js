@@ -549,6 +549,7 @@
     // controls back to the list and to the next hit beside it (H5).
     var hitNav = null;
     var describedBlock = null;
+    var hitCall = 0;
 
     function clearMarks() {
         Array.prototype.slice.call(root.querySelectorAll('mark.help-hit')).forEach(function (mark) {
@@ -662,12 +663,21 @@
         current.index = position;
         openDetails(entry.block);
         var id = entry.anchor.id;
+        // N1: only the latest call marks and moves the focus. A second call
+        // before the frames of the first have run (a double click on a hit
+        // whose section is already the address) left two sets of controls
+        // and a nested mark, of which clearMarks() knew only the last.
+        hitCall += 1;
+        var call = hitCall;
         // After core.js has jumped to the section (its focus and scroll run one
         // frame after the hashchange), the matched block is brought into view
         // and the focus moves to "Next match" (or "Back to the matches").
         function markAfterJump() {
             window.requestAnimationFrame(function () {
                 window.requestAnimationFrame(function () {
+                    if (call !== hitCall) {
+                        return;
+                    }
                     entry.block.classList.add('help-hit-block');
                     var mark = markIn(entry.block, query);
                     var control = placeNav(entry.block, position);

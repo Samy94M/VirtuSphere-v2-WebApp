@@ -451,6 +451,81 @@ test('H5: an open hit offers the way back to the list and the next hit, and they
   });
 });
 
+// N1 (PL1): a hit link clicked twice before the first jump has marked its
+// block leaves one set of controls and one mark, also after "Next match".
+async function animationFrames(page, count) {
+  await page.evaluate((frames) => new Promise((resolve) => {
+    const step = (left) => (left === 0 ? resolve() : window.requestAnimationFrame(() => step(left - 1)));
+    step(frames);
+  }), count);
+}
+
+test('N1: a double click on a hit leaves one mark and one set of controls', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    await input.fill('backup');
+    const links = hitLinks(page);
+    await expect.poll(() => links.count()).toBeGreaterThan(1);
+    await links.nth(0).dblclick();
+
+    const nav = page.locator('[data-help-hit-nav]');
+    const next = page.getByRole('button', { name: 'Next match' });
+    await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-help-hit-next'))).toBe(true);
+    // Every callback a click queued has run once a few frames have passed.
+    await animationFrames(page, 4);
+    await expect(nav).toHaveCount(1);
+    await expect(page.locator('mark.help-hit')).toHaveCount(1);
+    await expect(page.locator('mark.help-hit mark.help-hit')).toHaveCount(0);
+    await expect(page.locator('.help-hit-block')).toHaveCount(1);
+    await expect(next).toBeFocused();
+
+    const firstBlock = await page.locator('.help-hit-block').evaluate((block) => block.textContent);
+    await next.click();
+    await expect.poll(() => page.locator('.help-hit-block').evaluate((block) => block.textContent)).not.toBe(firstBlock);
+    await animationFrames(page, 4);
+    await expect(nav).toHaveCount(1);
+    await expect(page.locator('mark.help-hit')).toHaveCount(1);
+    await expect(page.locator('.help-hit-block')).toHaveCount(1);
+
+    await input.focus();
+    await input.press('Escape');
+    await expect(nav).toHaveCount(0);
+    await expect(page.locator('mark.help-hit')).toHaveCount(0);
+  });
+});
+
+// N1, second way: the hit's section is already the address (back from it to
+// the list), so the first click fires no hashchange and nothing moves before
+// both clicks are in.
+test('N1: a double click on the hit just left leaves one mark and one set of controls', async ({ page }) => {
+  await withLanguage(page, 'en', async () => {
+    await openHelp(page);
+    const input = page.getByRole('searchbox', { name: SEARCH_LABEL.en });
+    await input.fill('backup');
+    const links = hitLinks(page);
+    await expect.poll(() => links.count()).toBeGreaterThan(1);
+    await links.nth(0).click();
+    const nav = page.locator('[data-help-hit-nav]');
+    await expect(nav).toHaveCount(1);
+    await nav.getByRole('button', { name: 'Back to the matches' }).click();
+    await expect(links.nth(0)).toBeFocused();
+
+    await links.nth(0).dblclick();
+    await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-help-hit-next'))).toBe(true);
+    await animationFrames(page, 4);
+    await expect(nav).toHaveCount(1);
+    await expect(page.locator('mark.help-hit')).toHaveCount(1);
+    await expect(page.locator('mark.help-hit mark.help-hit')).toHaveCount(0);
+    await expect(page.locator('.help-hit-block')).toHaveCount(1);
+
+    await input.focus();
+    await input.press('Escape');
+    await expect(nav).toHaveCount(0);
+    await expect(page.locator('mark.help-hit')).toHaveCount(0);
+  });
+});
+
 test('H6: the limit holds per tab, every tab with a hit is listed with its real count', async ({ page }) => {
   await withLanguage(page, 'en', async () => {
     await openHelp(page);
