@@ -328,3 +328,85 @@ test('PL1: the sign-in page stays in the middle and never scrolls sideways', asy
     await context.close();
   }
 });
+
+// N2 (PL1): below 861 px the sidebar stands above the content as a head bar in
+// one column of the shell grid. The shell is at least as high as the window, so
+// on a short page there is free height, and it belongs under the content: the
+// head bar is as high as its own content at every window height, closed and
+// open. Above 860 px the sidebar keeps the full window height.
+const NARROW_WIDTHS = [860, 768];
+const HEIGHTS = [1000, 1600];
+const SHELL_PAGES = [
+  ['account', 'account.php'],
+  ['missions', 'missions.php?type=missions'],
+];
+
+function shellFacts() {
+  const side = document.querySelector('.sidebar');
+  const height = side.getBoundingClientRect().height;
+  // What the content asks for: the same element, not stretched by the grid.
+  const before = side.style.alignSelf;
+  side.style.alignSelf = 'start';
+  const own = side.getBoundingClientRect().height;
+  side.style.alignSelf = before;
+  const top = (el) => el.getBoundingClientRect().top + window.scrollY;
+  const sideTop = top(side);
+  return {
+    height,
+    own,
+    sideBottom: sideTop + height,
+    sideTop,
+    mainTop: top(document.querySelector('.app-main')),
+    topbarTop: top(document.querySelector('.topbar')),
+    windowHeight: window.innerHeight,
+    pageHeight: document.documentElement.scrollHeight,
+  };
+}
+
+for (const [name, address] of SHELL_PAGES) {
+  test(`PL1 N2: on ${name} below 861 px the head bar is as high as its content and the free height lies under the content`, async ({ page }) => {
+    let freeSeen = false;
+    for (const width of NARROW_WIDTHS) {
+      for (const open of [false, true]) {
+        const heights = [];
+        for (const height of HEIGHTS) {
+          const at = `${name} ${width}x${height}${open ? ' menu open' : ''}`;
+          await page.setViewportSize({ width, height });
+          await page.goto(address);
+          await settle(page);
+          if (open) {
+            await page.locator('[data-nav-toggle]').click();
+            await expect(page.locator('.sidebar')).toHaveClass(/nav-open/);
+          }
+          const facts = await page.evaluate(shellFacts);
+          if (facts.pageHeight <= facts.windowHeight) {
+            freeSeen = true;
+          }
+          expect(Math.abs(facts.height - facts.own), `${at}: head bar ${facts.height} px, its content ${facts.own} px`).toBeLessThanOrEqual(0.5);
+          expect(Math.abs(facts.mainTop - facts.sideBottom), `${at}: content right under the head bar`).toBeLessThanOrEqual(0.5);
+          expect(Math.abs(facts.topbarTop - facts.mainTop), `${at}: topbar at the top of the content`).toBeLessThanOrEqual(0.5);
+          heights.push(facts.height);
+        }
+        expect(Math.abs(heights[0] - heights[1]), `${name} ${width}${open ? ' menu open' : ''}: head bar ${heights.join(' / ')} px at ${HEIGHTS.join(' / ')} px window height`).toBeLessThanOrEqual(0.5);
+      }
+    }
+    if (name === 'account') {
+      // The case only proves something if the window has height to spare.
+      expect(freeSeen, `${name}: the page is shorter than a ${HEIGHTS[1]} px window`).toBe(true);
+    }
+  });
+}
+
+test('PL1 N2: above 860 px the sidebar keeps the full window height at every window height', async ({ page }) => {
+  for (const height of HEIGHTS) {
+    const at = `account 1280x${height}`;
+    await page.setViewportSize({ width: 1280, height });
+    await page.goto('account.php');
+    await settle(page);
+    const facts = await page.evaluate(shellFacts);
+    expect(Math.abs(facts.height - facts.windowHeight), `${at}: sidebar ${facts.height} px`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(facts.sideTop), `${at}: sidebar at the top`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(facts.mainTop), `${at}: content at the top`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(facts.topbarTop), `${at}: topbar at the top`).toBeLessThanOrEqual(0.5);
+  }
+});

@@ -256,7 +256,7 @@
 }
 
 /* R5/G31: inside a row every line runs to the row's width. The reading measure
-   of panels.css (78ch) caught only the muted introductions, such as the one
+   of panels.css (78ch then, 92ch since PL1) caught only the muted introductions, such as the one
    under the autoimporter's distribution heading, so that one paragraph wrapped
    at about 650px while the notes and facts around it ran on. */
 .panel .status-row p.muted {

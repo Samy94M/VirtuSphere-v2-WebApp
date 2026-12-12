@@ -281,8 +281,12 @@
 }
 
 @media (max-width: 860px) {
+    /* The sidebar becomes a head bar above the content. The shell is at least
+       as high as the window, and two auto rows would share the spare height,
+       so the head bar grew with the window (N2). The content row takes it. */
     .app-shell {
         grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
     }
 
     .sidebar {
