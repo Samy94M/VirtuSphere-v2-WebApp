@@ -188,11 +188,14 @@
 /* Prose stops at a reading measure. Explanations ran across the whole panel,
    170 to 190 characters a line in the VM editor, the credentials and the help
    (G10, PR-R2). Only bare, muted and hint paragraphs and list items: a
-   paragraph that is a box (an alert, a status line) keeps its width. */
+   paragraph that is a box (an alert, a status line) keeps its width. The
+   measure is 92 characters since PL1 (Variante A, user decision 11.12.2026;
+   78 before), so text uses more of a wide card. This is the one place that
+   sets it; the help's warning boxes follow it (help.css). */
 
 .panel p:is(:not([class]), .muted, .hint),
 .panel li {
-    max-width: 78ch;
+    max-width: 92ch;
 }
 
 /* Keep a filter form and its table, and a table and its follow-up create form,

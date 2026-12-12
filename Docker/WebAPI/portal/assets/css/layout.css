@@ -269,8 +269,14 @@
     display: inline;
 }
 
+/* The content grows with the screen up to 1760 px (PL1, Variante A, user
+   decision 11.12.2026). At 1360 px it left a strip of 312 px empty right of
+   the content at 1920 px and 952 px at 2560 px. Up to 2008 px (248 px sidebar
+   plus 1760 px) it now fills the window; up to 1608 px nothing changes. It
+   stays left-aligned beside the sidebar. */
+
 .content {
-    width: min(1360px, 100%);
+    width: min(1760px, 100%);
     padding: 22px 24px 40px;
 }
 

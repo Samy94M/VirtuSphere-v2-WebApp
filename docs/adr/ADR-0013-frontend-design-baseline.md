@@ -205,3 +205,11 @@ and were removed with it.
   `UNCONFIRMED_BY_DESIGN` no longer exists.
 - `status.css` stays after every sheet it ties with in specificity;
   `forced-colors.css` is the last sheet (`layout_style_registry()`).
+
+## Note (2026-12-13): content width and reading measure (PL1)
+
+- The content column grows to 1760 px (was 1360 px) and prose paragraphs and
+  list items in a panel stop at 92ch (was 78ch), user decision 11.12.2026
+  (`docs/ai/reference/portal.md` R63). A `p.hint` inside a `.form-grid-full`
+  follows the panel measure; the ~78ch of rule (4) above still holds for a
+  hint that is no paragraph, and field widths (~22rem) are unchanged.

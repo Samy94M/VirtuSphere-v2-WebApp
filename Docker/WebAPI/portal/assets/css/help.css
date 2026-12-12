@@ -311,9 +311,18 @@
     margin-bottom: 10px;
 }
 
+/* PL1 (Variante A, user decision 11.12.2026): in the wide view the text block
+   is no wider than its cards need for the reading measure (92 characters plus
+   the card's padding of 2 x 20 px and border of 2 x 1 px), and text and
+   contents stand together in the middle, so the room left over is split
+   between both sides instead of lying right of the text. The contents column
+   keeps 14 to 18 rem; where the window is too narrow for both at full width
+   (1366 px), the text takes what is left as before. */
+
 @media (min-width: 1100px) {
     .help-panel-layout {
-        grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+        grid-template-columns: minmax(0, calc(92ch + 42px)) minmax(14rem, 18rem);
+        justify-content: center;
         align-items: start;
     }
 
@@ -354,10 +363,11 @@
     }
 }
 
-/* Warning boxes inside the help text keep the reading measure of the prose. */
+/* Warning boxes inside the help text keep the reading measure of the prose
+   (92 characters since PL1, panels.css). */
 
 .help-page .help-note {
-    max-width: calc(78ch + 32px);
+    max-width: calc(92ch + 32px);
 }
 
 .help-page .help-note p {
