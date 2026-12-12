@@ -316,11 +316,15 @@ test.describe('H8 for a reader without the settings tab', () => {
   test.use({ storageState: ROLES.user.storageState });
 
   test('a section of a tab this role cannot open gives the same notice', async ({ page }) => {
-    await page.setViewportSize(LAPTOP);
-    await page.goto('help.php#help-settings-https');
-    await expect(page.locator('#tab-settings')).toHaveCount(0);
-    await expect(page.locator('#tab-overview')).toHaveAttribute('aria-selected', 'true');
-    await expect(missingNotice(page)).toHaveText(MISSING_EN);
+    // English explicitly: the session of this role may carry the language
+    // another spec chose for it.
+    await withLanguage(page, 'en', async () => {
+      await page.setViewportSize(LAPTOP);
+      await page.goto('help.php#help-settings-https');
+      await expect(page.locator('#tab-settings')).toHaveCount(0);
+      await expect(page.locator('#tab-overview')).toHaveAttribute('aria-selected', 'true');
+      await expect(missingNotice(page)).toHaveText(MISSING_EN);
+    });
   });
 });
 

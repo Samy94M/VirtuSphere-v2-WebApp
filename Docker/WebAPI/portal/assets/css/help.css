@@ -212,10 +212,13 @@
    entry keeps the room of the mark, and a hidden bold copy of its label
    (data-label) lies under the visible one, so an entry is always as tall as
    its bold form: nothing moves when the mark wanders. --accent-strong is above
-   7:1 on the card in both themes. */
+   7:1 on the card in both themes. As a block an entry is no link inside a line
+   of text any more, so it keeps the 24 px target size (WCAG 2.5.8). */
 
 .help-toc li > a {
     display: grid;
+    align-content: center;
+    min-height: 24px;
     border-left: 3px solid transparent;
     padding-left: 6px;
 }
