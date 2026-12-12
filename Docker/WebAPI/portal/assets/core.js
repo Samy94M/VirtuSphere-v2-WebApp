@@ -334,8 +334,51 @@
             if (focus) {
                 tab.focus();
             }
+            keepTabInRow(tab);
             if (updateHash && window.history && window.history.replaceState) {
                 window.history.replaceState(null, '', '#' + target);
+            }
+        }
+
+        // HL1/H4: a tab row that scrolls sideways in itself (help.css keeps the
+        // help's row on one line) shows the selected tab.
+        function keepTabInRow(tab) {
+            if (list.scrollWidth <= list.clientWidth) {
+                return;
+            }
+            var row = list.getBoundingClientRect();
+            var box = tab.getBoundingClientRect();
+            if (box.left < row.left) {
+                list.scrollLeft -= row.left - box.left + 8;
+            } else if (box.right > row.right) {
+                list.scrollLeft += box.right - row.right + 8;
+            }
+        }
+
+        // HL1/H1: where the tab row stays in view while the page scrolls (the
+        // help from 861 px wide and 700 px high), a reader picks a tab from
+        // deep inside the previous one, and the page kept that scroll position:
+        // the new tab showed somewhere in its middle or end. It now starts
+        // directly under the fixed rows. A page that stands above the row does
+        // not move. A row that scrolls away with the page (settings) is only
+        // used with the row, and so the start of the panel below it, in view.
+        function showPanelStart(tab) {
+            if (getComputedStyle(list).position !== 'sticky') {
+                return;
+            }
+            var panel = document.getElementById(tab.getAttribute('data-tab-target'));
+            if (!panel) {
+                return;
+            }
+            var covered = 0;
+            [document.querySelector('.topbar'), list].forEach(function (element) {
+                if (element && getComputedStyle(element).position === 'sticky') {
+                    covered = Math.max(covered, element.getBoundingClientRect().bottom);
+                }
+            });
+            var top = panel.getBoundingClientRect().top;
+            if (top < covered) {
+                window.scrollTo(0, Math.max(0, window.scrollY + top - covered - 12));
             }
         }
 
@@ -370,6 +413,7 @@
             var tab = event.target.closest('[data-tab-target]');
             if (tab) {
                 activate(tab, false, true);
+                showPanelStart(tab);
             }
         });
 
@@ -409,6 +453,7 @@
             if (next !== -1) {
                 event.preventDefault();
                 activate(tabs[next], true, true);
+                showPanelStart(tabs[next]);
             }
         });
 

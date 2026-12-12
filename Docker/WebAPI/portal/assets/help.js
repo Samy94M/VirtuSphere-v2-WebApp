@@ -1,6 +1,8 @@
 // Help page (AU8): search over every rendered tab, the hit marked where the
-// jump lands, the table of contents that follows the reader, the sticky offsets
-// and the print button. Loaded on help.php only (layout_script_registry()).
+// jump lands, the table of contents that follows the reader (its list kept on
+// the current entry, HL1), the sticky offsets, the notice for a missing jump
+// target (HL1) and the print button. Loaded on help.php only
+// (layout_script_registry()).
 // The texts come from the [data-help-i18n] JSON island (ADR-0014); the tab
 // panels hold only what this reader may open, so the search cannot find text
 // of a tab the reader has no permission for. core.js owns the tabs and the
@@ -101,6 +103,73 @@
 
     openHashDetails();
     window.addEventListener('hashchange', openHashDetails);
+
+    // --- Missing jump target (HL1/H8) ----------------------------------------
+    // An address whose target is not on this page (a section that does not
+    // exist, or one of a tab this role may not open: help.php renders only the
+    // tabs the reader may open) used to open "Overview" without a word. It
+    // still does, and the status above the help says why, in one text for both
+    // cases so the page does not tell which sections other roles see. The next
+    // jump or tab switch takes it away.
+    var missing = root.querySelector('[data-help-missing]');
+
+    function hashTargetMissing() {
+        var raw = window.location.hash.replace(/^#/, '');
+        if (raw === '') {
+            return false;
+        }
+        var id = '';
+        try {
+            id = decodeURIComponent(raw);
+        } catch (error) {
+            return true;
+        }
+        return id === '' || document.getElementById(id) === null;
+    }
+
+    function clearMissing() {
+        if (missing) {
+            missing.textContent = '';
+        }
+    }
+
+    function updateMissing(bringIntoView) {
+        if (!missing) {
+            return;
+        }
+        clearMissing();
+        if (!hashTargetMissing()) {
+            return;
+        }
+        var note = document.createElement('p');
+        note.className = 'alert alert-info';
+        note.textContent = missing.getAttribute('data-message') || '';
+        missing.appendChild(note);
+        // A jump from deep inside a tab: bring the notice out from under the
+        // sticky topbar (nothing else moves the page for a missing target).
+        var top = note.getBoundingClientRect().top;
+        var covered = stickyOffset().topbar;
+        if (bringIntoView && top < covered) {
+            window.scrollTo(0, Math.max(0, window.scrollY + top - covered - 12));
+        }
+    }
+
+    updateMissing(false);
+    window.addEventListener('hashchange', function () {
+        updateMissing(true);
+    });
+    if (tabList) {
+        tabList.addEventListener('click', function (event) {
+            if (event.target.closest('[data-tab-target]')) {
+                clearMissing();
+            }
+        });
+        tabList.addEventListener('keydown', function (event) {
+            if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) !== -1) {
+                clearMissing();
+            }
+        });
+    }
 
     // --- Index ----------------------------------------------------------------
     function tabLabel(panel) {
@@ -497,14 +566,61 @@
         if (!current && links.length > 0) {
             current = links[0];
         }
+        var changed = false;
         links.forEach(function (link) {
             if (link === current) {
+                if (link.getAttribute('aria-current') !== 'location') {
+                    changed = true;
+                }
                 link.setAttribute('aria-current', 'location');
             } else {
                 link.removeAttribute('aria-current');
             }
         });
+        if (changed && current) {
+            keepEntryInView(toc, current);
+        }
     }
+
+    // HL1/H2: on a wide screen the contents column scrolls in itself under its
+    // head (help.css); the current entry is kept in view below the head. Only
+    // the column's own scroll position changes, never the page's, and only
+    // when the current entry changes (or an entry takes the keyboard focus),
+    // so a reader who scrolls the column by hand is not pulled back while the
+    // page stands still. It jumps without animation, which also suits
+    // prefers-reduced-motion.
+    function keepEntryInView(toc, link) {
+        if (toc.scrollHeight <= toc.clientHeight) {
+            return;
+        }
+        var box = toc.getBoundingClientRect();
+        var head = toc.querySelector('.help-toc-head');
+        var top = head && head.getBoundingClientRect().height > 0 ? head.getBoundingClientRect().bottom : box.top;
+        var bottom = box.bottom;
+        var entry = link.getBoundingClientRect();
+        var margin = Math.min(48, (bottom - top) / 4);
+        if (entry.top < top + margin) {
+            toc.scrollTop -= top + margin - entry.top;
+        } else if (entry.bottom > bottom - margin) {
+            toc.scrollTop += entry.bottom - (bottom - margin);
+        }
+    }
+
+    panels.forEach(function (panel) {
+        var toc = panel.querySelector('[data-help-toc]');
+        if (toc) {
+            toc.addEventListener('focusin', function (event) {
+                var link = event.target.closest('ol a');
+                if (link) {
+                    // After the browser's own scroll to the focused entry,
+                    // which may leave it under the head.
+                    window.requestAnimationFrame(function () {
+                        keepEntryInView(toc, link);
+                    });
+                }
+            });
+        }
+    });
 
     function scheduleSpy() {
         if (!spyScheduled) {

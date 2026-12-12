@@ -282,9 +282,16 @@ function help_panel_sections(string $html): array
  *
  * AU8: the contents and the sections sit in one layout box, so a wide screen
  * shows the contents as a column beside the text that stays in view while
- * the reader scrolls (help.css); a narrow screen keeps it above the text. The
- * column ends with the way back to the top of the tab and, for script, the
- * print button (help.js shows it).
+ * the reader scrolls (help.css); a narrow screen keeps it above the text.
+ *
+ * HL1: the column opens with a head of skip link into the text of the tab
+ * (H9), heading, the way back to the top of the tab and, for script, the print
+ * button (help.js shows it). On a wide screen the head stays at the top while
+ * the column scrolls in itself (H2); a narrow screen still shows the actions
+ * after the list (help.css). Each entry carries its label once more in data-label:
+ * help.css stacks a bold copy of it under the visible text, so the entry is as
+ * tall as its bold form and nothing moves when the mark of the current entry
+ * (bold, edge mark) wanders (H12).
  */
 function help_panel_with_toc(string $html, string $panel): string
 {
@@ -293,20 +300,27 @@ function help_panel_with_toc(string $html, string $panel): string
         return $html;
     }
     $titleId = 'toc-' . $panel;
+    $bodyId = 'text-' . $panel;
+    // The labels are escaped text already (help_panel_sections()), so they can
+    // stand in the attribute as they are.
+    $entry = static fn (string $href, string $label): string => '<a href="' . h($href) . '" data-label="' . $label . '"><span>' . $label . '</span></a>';
     $items = '';
     foreach ($sections as $section) {
         $children = '';
         foreach ($section['children'] as $child) {
-            $children .= '<li><a href="' . h(help_anchor_url($child['id'])) . '">' . $child['label'] . '</a></li>';
+            $children .= '<li>' . $entry(help_anchor_url($child['id']), $child['label']) . '</li>';
         }
-        $items .= '<li><a href="' . h(help_url($panel, $section['id'])) . '">' . $section['label'] . '</a>'
+        $items .= '<li>' . $entry(help_url($panel, $section['id']), $section['label'])
             . ($children === '' ? '' : '<ol>' . $children . '</ol>') . '</li>';
     }
     $nav = '<nav class="panel help-toc" aria-labelledby="' . h($titleId) . '" data-help-toc>'
+        . '<div class="help-toc-head">'
+        . '<a class="help-toc-skip" href="#' . h($bodyId) . '" data-help-toc-skip>' . h(__t('help.toc_skip')) . '</a>'
         . '<h2 id="' . h($titleId) . '">' . h(__t('help.toc_label')) . '</h2>'
-        . '<ol>' . $items . '</ol>'
         . '<p class="help-toc-actions"><a href="' . h(help_url($panel)) . '">' . h(__t('help.toc_top')) . '</a>'
         . ' <button type="button" class="button button-ghost" data-help-print hidden>' . h(__t('help.toc_print')) . '</button></p>'
+        . '</div>'
+        . '<ol>' . $items . '</ol>'
         . '</nav>';
 
     $opening = '~<div\b[^>]*\bid="panel-' . preg_quote($panel, '~') . '"[^>]*>~';
@@ -320,7 +334,7 @@ function help_panel_with_toc(string $html, string $panel): string
     }
 
     return substr($html, 0, $at)
-        . "\n        " . '<div class="help-panel-layout">' . $nav . '<div class="stack help-panel-body">'
+        . "\n        " . '<div class="help-panel-layout">' . $nav . '<div class="stack help-panel-body" id="' . h($bodyId) . '" tabindex="-1">'
         . substr($html, $at, $closing - $at)
         . '</div></div>' . "\n    "
         . substr($html, $closing);

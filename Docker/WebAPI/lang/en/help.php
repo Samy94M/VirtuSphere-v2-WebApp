@@ -27,6 +27,11 @@ return [
     'search_synonyms' => 'task, job; VLAN, port group; protocol, log',
     'toc_top' => 'Back to top',
     'toc_print' => 'Print this tab',
+    // HL1: skip link past the table of contents into the text of the tab.
+    'toc_skip' => 'Skip table of contents',
+    // HL1: one text for a jump target that does not exist and one the role may
+    // not see, so the page does not tell what other roles see.
+    'link_target_missing' => 'The linked section does not exist or is not visible for your role.',
     'code_path' => 'Path',
     // AU8: jump links from portal pages to their help section.
     'link_vm_phase' => 'Help with phase, finding and badges',

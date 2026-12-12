@@ -38,6 +38,11 @@ layout_header(__t('help.title'), $user, 'help');
       // the browser's own find (Ctrl+F) search the hidden tabs and open the
       // one it found (hidden="until-found", core.js). ?>
 <div class="stack help-page" data-tabs data-tabs-findable data-help-page>
+    <?php // HL1/H8: an address whose section this reader cannot open (it does
+          // not exist, or the role may not see it) is told here, one text for
+          // both. A status, no alert; help.js fills it, so without script it
+          // stays empty and takes no room. ?>
+    <div class="help-missing" role="status" data-help-missing data-message="<?php echo h(__t('help.link_target_missing')); ?>"></div>
     <?php // The search reads the text of the panels below, which are exactly the
           // ones this reader may open; without script the field stays hidden
           // and every tab is shown in full. ?>

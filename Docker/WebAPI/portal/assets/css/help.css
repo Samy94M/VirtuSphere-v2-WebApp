@@ -3,8 +3,8 @@
    view, the hit mark, warning boxes and the print view. Every rule is scoped
    to .help-page, so no other page can change through this file.
    --help-topbar and --help-sticky are set by help.js from the measured heights
-   (the tab row wraps into one to three lines depending on the width); the
-   fallbacks are the measured values at 1440 px. */
+   (the tab row is one line since HL1, and not fixed in a low window); the
+   fallbacks are the values measured at 1440 px before HL1. */
 
 .help-page {
     --help-topbar: 76px;
@@ -106,16 +106,45 @@
     display: block;
 }
 
+/* HL1/H8: the notice for an address whose section this reader cannot open.
+   Empty it stays a live region without room (help.js fills it). */
+
+.help-missing:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.help-missing > .alert {
+    margin: 0;
+}
+
 /* The tab row stays in view below the topbar while the topbar is sticky
-   (wider than 860 px, layout.css). */
+   (wider than 860 px, layout.css). HL1/H4: there it is one line that scrolls
+   sideways in itself (core.js keeps the selected tab in view); in a window
+   lower than 700 px it is not fixed, so the text keeps its room. The page
+   itself never scrolls sideways. The focus ring sits inside the tab, so the
+   row's clipping cannot cut it. */
 
 @media (min-width: 861px) {
     .help-page > .tab-list {
-        position: sticky;
-        top: var(--help-topbar, 76px);
-        z-index: 1;
-        background: var(--bg);
-        padding-top: 8px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+        padding-top: 6px;
+        padding-bottom: 4px;
+    }
+
+    .help-page > .tab-list > .tab {
+        flex: none;
+    }
+
+    .help-page > .tab-list > .tab:focus-visible {
+        outline-offset: -4px;
     }
 
     .help-page [data-tab-panel] [id] {
@@ -124,6 +153,15 @@
 
     .help-page [data-tab-panel] {
         scroll-margin-top: calc(var(--help-sticky, 166px) + 12px);
+    }
+}
+
+@media (min-width: 861px) and (min-height: 700px) {
+    .help-page > .tab-list {
+        position: sticky;
+        top: var(--help-topbar, 76px);
+        z-index: 1;
+        background: var(--bg);
     }
 }
 
@@ -137,6 +175,23 @@
 
 .help-panel-body {
     min-width: 0;
+}
+
+/* HL1: the contents are a head (skip link, heading, actions) and the list. The
+   actions stand above the list in the markup; on a narrow screen (contents
+   above the text) the head dissolves and they show after the list as before. */
+
+.help-toc {
+    display: flex;
+    flex-direction: column;
+}
+
+.help-toc-head {
+    display: contents;
+}
+
+.help-toc-head > .help-toc-actions {
+    order: 1;
 }
 
 .help-toc ol {
@@ -153,9 +208,33 @@
     margin: 2px 0;
 }
 
+/* HL1/H12: the current entry is bold and carries a mark at its left edge. Every
+   entry keeps the room of the mark, and a hidden bold copy of its label
+   (data-label) lies under the visible one, so an entry is always as tall as
+   its bold form: nothing moves when the mark wanders. --accent-strong is above
+   7:1 on the card in both themes. */
+
+.help-toc li > a {
+    display: grid;
+    border-left: 3px solid transparent;
+    padding-left: 6px;
+}
+
+.help-toc li > a > span,
+.help-toc li > a::after {
+    grid-area: 1 / 1;
+}
+
+.help-toc li > a::after {
+    content: attr(data-label);
+    font-weight: 700;
+    visibility: hidden;
+}
+
 .help-toc a[aria-current="location"] {
     font-weight: 700;
     color: var(--accent-strong);
+    border-left-color: var(--accent-strong);
 }
 
 .help-toc-actions {
@@ -166,19 +245,59 @@
     margin: 12px 0 0;
 }
 
+/* HL1/H9: the first stop of the contents leads past them into the text of the
+   tab; it is shown while it has the focus. */
+
+.help-toc-skip:not(:focus) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.help-toc-skip:focus {
+    display: inline-block;
+    align-self: flex-start;
+    margin-bottom: 10px;
+}
+
 @media (min-width: 1100px) {
     .help-panel-layout {
         grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
         align-items: start;
     }
 
+    /* HL1/H2: the column stays in view below the fixed rows and scrolls in
+       itself; its head (skip link, heading, actions) stays at the top of the
+       column, on the card's own ground, while the list scrolls under it
+       (help.js keeps the current entry in view below the head). The column is
+       the scroll box, not the list: as a shrunk flex item the list did not
+       scroll in Firefox (its entries overlapped, HL1 register). */
     .help-panel-layout > .help-toc {
+        display: block;
         grid-column: 2;
         grid-row: 1;
         position: sticky;
         top: calc(var(--help-sticky, 166px) + 12px);
         max-height: calc(100vh - var(--help-sticky, 166px) - 24px);
         overflow: auto;
+        overscroll-behavior: contain;
+    }
+
+    .help-panel-layout > .help-toc > .help-toc-head {
+        display: block;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        margin: -18px -20px 8px;
+        padding: 18px 20px 4px;
+        background: linear-gradient(var(--glass-bg), var(--glass-bg)), var(--bg);
+    }
+
+    .help-panel-layout > .help-toc > .help-toc-head > .help-toc-actions {
+        margin: 0;
     }
 
     .help-panel-layout > .help-panel-body {
@@ -195,6 +314,15 @@
 
 .help-page .help-note p {
     margin: 0;
+}
+
+/* HL1/H11: a long badge in the help text wraps instead of reaching over its
+   card on a phone. Badges on the other pages keep their single line. */
+
+.help-page .badge {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
 }
 
 /* HK2/K8: code in the help text reads as code, and the copy button in a line of

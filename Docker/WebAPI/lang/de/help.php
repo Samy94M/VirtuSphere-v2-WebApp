@@ -27,6 +27,11 @@ return [
     'search_synonyms' => 'Job, Auftrag; VLAN, Portgruppe; Log, Protokoll',
     'toc_top' => 'Nach oben',
     'toc_print' => 'Diesen Reiter drucken',
+    // HL1: Sprunglink über das Inhaltsverzeichnis in den Text des Reiters.
+    'toc_skip' => 'Inhaltsverzeichnis überspringen',
+    // HL1: Ein Text für ein Sprungziel, das es nicht gibt, und eines, das die
+    // Rolle nicht sehen darf, damit die Seite nicht verrät, was andere sehen.
+    'link_target_missing' => 'Der verlinkte Abschnitt ist nicht vorhanden oder für Ihre Rolle nicht sichtbar.',
     'code_path' => 'Pfad',
     // AU8: Sprunglinks von Portalseiten auf ihren Hilfeabschnitt.
     'link_vm_phase' => 'Hilfe zu Phase, Befund und Abzeichen',
