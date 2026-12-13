@@ -11,6 +11,7 @@ require_once __DIR__ . '/../deploy_form_state.php';
 // The hardware versions shown in the create text come from their owner, not from a typed number (R9).
 require_once __DIR__ . '/../esxi_create_compatibility.php';
 require_once __DIR__ . '/../settings_page.php';
+require_once __DIR__ . '/../help_links.php';
 // The two figures of this panel: what each mode runs, and the states of a job.
 require_once __DIR__ . '/../help_deploy_modes.php';
 require_once __DIR__ . '/../help_deploy_job_states.php';
@@ -18,6 +19,12 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
 // PR-R6 order: queuing a job, the modes, following it, stepping in, the
 // service. Every former subsection keeps its anchor on its heading; the table
 // of contents is generated from the H2 sections (help_panel_with_toc()).
+
+/** @var array<string, mixed> $user Provided by portal/help.php. */
+
+// HT1: help sections this panel names in running text; the name is the link.
+$createProgressLink = ['help_deploy.create_progress_heading' => help_url('deploy', 'help-create-progress')];
+$identityLink = ['help_deploy.deploy_identity_heading' => help_anchor_url(help_heading_anchor('help_deploy.deploy_identity_heading'))];
 ?>
     <div class="stack" id="panel-deploy" role="tabpanel" aria-labelledby="tab-deploy" tabindex="0" data-tab-panel>
         <section class="panel" id="help-deploy-requirements">
@@ -25,7 +32,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_requirements_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_requirements_p2')); ?></p>
             <?php echo help_subheading('help_deploy.credentials_heading'); ?>
-            <p><?php echo h(__t('help_deploy.credentials_p1')); ?> <a href="<?php echo h(settings_url(VIRTUSPHERE_SETTINGS_TAB_DEPLOY)); ?>"><?php echo h(__t('help_deploy.link_settings')); ?></a></p>
+            <p><?php echo h(__t('help_deploy.credentials_p1')); ?><?php if (can('system.config', $user)): ?> <a href="<?php echo h(settings_url(VIRTUSPHERE_SETTINGS_TAB_DEPLOY)); ?>"><?php echo h(__t('help_deploy.link_settings')); ?></a><?php endif; ?></p>
             <?php echo help_subheading('help_deploy.deploy_blockers_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_blockers_p1')); ?></p>
             <?php $draftParams = ['minutes' => intdiv(VIRTUSPHERE_DEPLOY_DRAFT_MAX_AGE_SECONDS, 60)]; ?>
@@ -63,7 +70,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_warn_p3')); ?></p>
             <ul>
                 <?php for ($warnBlock = 1, $warnBlocks = Lang::countNumbered('help_deploy.deploy_warn_block'); $warnBlock <= $warnBlocks; $warnBlock++): ?>
-                    <li><?php echo h(__t('help_deploy.deploy_warn_block' . $warnBlock)); ?></li>
+                    <li><?php echo help_linked_text('help_deploy.deploy_warn_block' . $warnBlock, $warnBlock === 4 ? $identityLink : []); ?></li>
                 <?php endfor; ?>
             </ul>
             <p><?php echo h(__t('help_deploy.deploy_warn_p3_b')); ?></p>
@@ -102,7 +109,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_mode_retry_p1', $modeRetryParams)); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_mode_retry_p1_b', $modeRetryParams)); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_uncreated_vm_p1')); ?></p>
-            <p><?php echo h(__t('help_deploy.deploy_mode_p2')); ?></p>
+            <p><?php echo help_linked_text('help_deploy.deploy_mode_p2', ['help_deploy_figures.modes_heading' => help_url('deploy', 'help-deploy-modes')]); ?></p>
             <?php echo help_subheading('help_deploy.deploy_powercycle_wait_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_powercycle_wait_p1', ['modes' => deploy_mode_label_list(ansible_modes_using_powercycle())])); ?></p>
             <?php echo help_subheading('help_deploy.deploy_start_wait_heading'); ?>
@@ -128,7 +135,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
                 <?php endfor; ?>
             </ol>
             <p><?php echo h(__t('help_deploy.deploy_identity_p2_b')); ?></p>
-            <p><?php echo h(__t('help_deploy.deploy_identity_p3')); ?></p>
+            <p><?php echo help_linked_text('help_deploy.deploy_identity_p3', ['help_missions.rollout_heading' => help_url('missions', 'help-rollout')]); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p4')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_identity_p4_b')); ?></p>
             <?php echo help_subheading('help_deploy.deploy_transport_heading'); ?>
@@ -152,7 +159,10 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
         <section class="panel" id="help-deploy-result">
             <h2><?php echo h(__t('help_deploy.result_heading')); ?></h2>
             <h3 id="help-deploy-job-states" tabindex="-1"><?php echo h(__t('help_deploy_figures.job_states_heading')); ?></h3>
-            <p><?php echo h(__t('help_deploy_figures.job_states_intro')); ?></p>
+            <p><?php echo help_linked_text('help_deploy_figures.job_states_intro', [
+                'help_deploy.deploy_retry_heading' => help_url('deploy', 'help-deploy-retry'),
+                'help_deploy.deploy_terminal_heading' => help_anchor_url(help_heading_anchor('help_deploy.deploy_terminal_heading')),
+            ]); ?></p>
             <?php echo help_deploy_job_states_figure(); ?>
             <?php echo help_subheading('help_deploy.deploy_terminal_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_terminal_p1')); ?></p>
@@ -162,7 +172,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <?php echo help_subheading('help_deploy.deploy_state_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_state_p1')); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_state_p2')); ?></p>
-            <p><?php echo h(__t('help_deploy.deploy_state_p3')); ?></p>
+            <p><?php echo help_linked_text('help_deploy.deploy_state_p3', $createProgressLink); ?></p>
         </section>
 
         <section class="panel" id="help-create-progress">
@@ -171,7 +181,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.create_progress_p2')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_p3')); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_p3_b')); ?></p>
-            <p><?php echo h(__t('help_deploy.create_progress_p3_c')); ?></p>
+            <p><?php echo help_linked_text('help_deploy.create_progress_p3_c', $identityLink); ?></p>
             <p><?php echo h(__t('help_deploy.create_progress_release')); ?></p>
             <ol>
                 <?php for ($releaseStep = 1, $releaseSteps = Lang::countNumbered('help_deploy.create_progress_release_step'); $releaseStep <= $releaseSteps; $releaseStep++): ?>
@@ -238,7 +248,7 @@ require_once __DIR__ . '/../help_deploy_job_states.php';
             <p><?php echo h(__t('help_deploy.deploy_log_window_p1', [
                 'limit' => VIRTUSPHERE_DEPLOY_LOG_DOM_WINDOW,
             ])); ?></p>
-            <p><?php echo h(__t('help_deploy.deploy_log_window_p2')); ?></p>
+            <p><?php echo help_linked_text('help_deploy.deploy_log_window_p2', ['help_system_status.logs_heading' => help_url('system-status', 'help-logs')]); ?></p>
             <p><?php echo h(__t('help_deploy.deploy_preflight_output_p1')); ?></p>
         </section>
 
