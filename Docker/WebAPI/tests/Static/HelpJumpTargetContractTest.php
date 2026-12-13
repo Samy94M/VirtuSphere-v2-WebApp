@@ -448,6 +448,25 @@ final class HelpJumpTargetContractTest extends TestCase
         self::assertGreaterThan(30, $literalCalls, 'too few help_url() calls found; the scan no longer matches the sources');
     }
 
+    /**
+     * HT1: a partial may link a subheading mark it derives from a catalog key
+     * (help_anchor_url() over help_heading_anchor()); that mark must be rendered
+     * by some partial, or the link ends nowhere.
+     */
+    public function testEveryDerivedMarkAPartialLinksIsRendered(): void
+    {
+        $rendered = array_merge(...array_values($this->renderedIds()));
+        $found = 0;
+        foreach ($this->partials() as $panel => $source) {
+            preg_match_all("~help_anchor_url\\(\\s*help_heading_anchor\\(\\s*'([a-z0-9_.]+)'~", $source, $matches);
+            foreach ($matches[1] as $key) {
+                $found++;
+                self::assertContains(help_heading_anchor($key), $rendered, $panel . ': the mark of ' . $key . ' is linked but not rendered');
+            }
+        }
+        self::assertGreaterThan(1, $found, 'no linked derived mark found; the scan no longer matches the sources');
+    }
+
     public function testEveryLayoutHeaderSectionIsRenderedByItsPanel(): void
     {
         $rendered = $this->renderedIds();
