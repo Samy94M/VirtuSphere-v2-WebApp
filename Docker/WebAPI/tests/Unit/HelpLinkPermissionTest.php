@@ -93,16 +93,17 @@ final class HelpLinkPermissionTest extends TestCase
     }
 
     /**
-     * Whether the users panel renders a section for user administrators only:
-     * the section stands inside the partial's "if ($canUsers)" block.
+     * Whether an unrenderable panel shows a section to user administrators only:
+     * the section stands inside the partial's "if ($canUsers)" block. A panel
+     * without that block fails here, because no rule would judge its sections.
      */
-    private static function usersSectionNeedsRight(string $id): bool
+    private static function sectionIsForUserAdministrators(string $panel, string $id): bool
     {
-        $source = self::partialSource('users');
+        $source = self::partialSource($panel);
         $at = strpos($source, ' id="' . $id . '"');
-        self::assertNotFalse($at, 'the users panel writes no section ' . $id);
+        self::assertNotFalse($at, 'the ' . $panel . ' panel writes no section ' . $id);
         $from = strpos($source, '<?php if ($canUsers): ?>');
-        self::assertNotFalse($from);
+        self::assertNotFalse($from, 'no rule for the sections of ' . $panel);
         $to = strpos($source, '<?php endif; ?>', $from);
         self::assertNotFalse($to);
 
@@ -123,8 +124,7 @@ final class HelpLinkPermissionTest extends TestCase
             $panel = $this->panelOfAnchor($match[1]);
             self::assertTrue(help_panel_visible($panel, $user), $message);
             if (isset(self::NOT_RENDERABLE[$panel])) {
-                self::assertTrue($panel === 'users', 'no rule for the sections of ' . $panel);
-                self::assertTrue(!self::usersSectionNeedsRight($match[1]) || can('users.manage', $user), $message);
+                self::assertTrue(!self::sectionIsForUserAdministrators($panel, $match[1]) || can('users.manage', $user), $message);
             } else {
                 self::assertStringContainsString(' id="' . $match[1] . '"', $this->render($panel, $role, $locale), $message . ', which is not rendered for them');
             }
