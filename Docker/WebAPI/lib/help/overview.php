@@ -2,6 +2,9 @@
 // Help panel partial, included by portal/help.php in the signed-in page scope.
 // Not directly reachable: nginx denies /lib/ (Docker/nginx/default.conf).
 declare(strict_types=1);
+require_once __DIR__ . '/../help_links.php';
+
+/** @var array<string, mixed> $user Provided by portal/help.php. */
 ?>
     <div class="stack" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0" data-tab-panel>
         <section class="panel" id="help-intro">
@@ -45,7 +48,10 @@ declare(strict_types=1);
             <h2><?php echo h(__t('help_overview.glossary_heading')); ?></h2>
             <p><?php echo h(__t('help_overview.glossary_intro')); ?></p>
             <ul>
-                <li><?php echo h(__t('help_overview.glossary_deploy')); ?></li>
+                <li><?php echo help_linked_text('help_overview.glossary_deploy', [
+                    // The deploy tab needs deploy.run; without it the name stays text.
+                    'help.tab_deploy' => help_panel_visible('deploy', $user) ? help_url('deploy', 'help-deploy-mode-list') : null,
+                ]); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_job')); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_stagger')); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_services')); ?></li>
