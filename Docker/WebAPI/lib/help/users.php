@@ -71,14 +71,16 @@ $passwordMinLength = password_policy_min_length(db());
             <ul>
                 <li><?php echo h(__t('help_users.usersmgmt_safety_1')); ?></li>
                 <li><?php echo h(__t('help_users.usersmgmt_safety_2')); ?></li>
+                <?php // HT1: the exception follows the rule it restricts, before the lock paragraphs. ?>
+                <li><?php echo h(__t('help_users.usersmgmt_safety_4')); ?></li>
                 <li>
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3', ['limit' => VIRTUSPHERE_LOGIN_USER_FAILURE_LIMIT, 'minutes' => VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES])); ?></p>
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3_b')); ?></p>
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3_c')); ?></p>
                     <p><?php echo h(__t('help_users.usersmgmt_safety_3_d', ['limit' => VIRTUSPHERE_LOGIN_IP_FAILURE_LIMIT, 'minutes' => VIRTUSPHERE_LOGIN_FAILURE_WINDOW_MINUTES])); ?></p>
                 </li>
-                <li><?php echo h(__t('help_users.usersmgmt_safety_4')); ?></li>
             </ul>
+            <?php echo help_subheading('help_users.audit_heading'); ?>
             <p><?php echo h(__t('help_users.usersmgmt_audit_p1')); ?></p>
             <?php // Etappe 15: how the log page is searched. The retention
                   // asymmetry is named here as well as on the page itself,
