@@ -219,6 +219,7 @@ final class HelpAccuracyContractTest extends TestCase
         'help_stack.stack_a2_p2' => ['help_deploy.service_heading'],
         'help_deploy.create_progress_release_step2' => ['system_status.inv_refresh_one'],
         'help_settings.ansible_test_hint' => ['help.tab_credentials'],
+        'help_settings.settings_backup_encryption' => ['settings.backup_cert_heading'],
         'help_settings.settings_deploy_test_stale' => ['help.tab_credentials'],
         'help_settings.settings_retention_p1' => ['help_system_status.logs_heading', 'help.tab_system_status'],
         'help_stack.stack_a12_p1' => ['help_settings.settings_backup_heading', 'help.tab_settings'],
