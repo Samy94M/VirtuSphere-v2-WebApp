@@ -245,7 +245,7 @@ test('tab row and contents stay in view and the contents mark the current sectio
 test('warnings stand in boxes, commands and paths are code with a copy button', async ({ page }) => {
   await openHelp(page, '#panel-stack');
   await expect(page.locator('#panel-missions .help-note[role="note"]')).toHaveCount(2);
-  await expect(page.locator('#panel-stack .help-note[role="note"]')).toHaveCount(1);
+  await expect(page.locator('#panel-stack .help-note[role="note"]')).toHaveCount(2);
 
   const command = page.locator('#panel-stack .copy-control').filter({ has: page.locator('code', { hasText: /^sudo sh scripts\/backup\.sh$/ }) }).first();
   await expect(command.locator('.copy-button')).toHaveCount(1);

@@ -388,6 +388,22 @@ final class HelpAccuracyContractTest extends TestCase
     }
 
     /**
+     * The help partial cannot load the rotation command, so it repeats the age
+     * the command accepts for the backup; the two must stay equal (HT2).
+     */
+    public function testTheBackupAgeTheHelpStatesIsTheOneOfTheRotationCommand(): void
+    {
+        $command = (string) file_get_contents(self::ROOT . '/lib/app_key_rotate.php');
+        self::assertSame(1, preg_match('/^const VIRTUSPHERE_APP_KEY_ROTATE_BACKUP_MAX_AGE_SECONDS = (\d+);/m', $command, $limit));
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/stack.php');
+        self::assertSame(1, preg_match('/^\$appKeyBackupMaxAgeHours = (\d+);/m', $partial, $stated));
+        self::assertSame((int) $limit[1], (int) $stated[1] * 3600);
+        foreach (Lang::LOCALES as $locale) {
+            self::assertStringContainsString(':hours', $this->text($locale, 'help_stack.app_key_step2'), $locale);
+        }
+    }
+
+    /**
      * Part 3: instructions are numbered steps, enumerations are lists. The
      * partial loops over the catalog, so a step cannot stay unrendered.
      */
