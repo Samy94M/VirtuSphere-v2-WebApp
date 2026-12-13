@@ -404,8 +404,10 @@ final class HelpAccuracyContractTest extends TestCase
             ['system_status', 'help_system_status.system_status_fix_1_step', 'ol', 3],
         ] as [$panel, $prefix, $tag, $steps]) {
             $partial = (string) file_get_contents(self::ROOT . '/lib/help/' . $panel . '.php');
+            // HT1: an item that names another help section is written by
+            // help_linked_text(), which escapes like h(__t()).
             self::assertMatchesRegularExpression(
-                '~<' . $tag . '>\s*<\?php for \(\$(\w+) = 1, \$(\w+) = Lang::countNumbered\(\'' . preg_quote($prefix, '~') . '\'\); \$\1 <= \$\2; \$\1\+\+\): \?>\s*<li><\?php echo h\(__t\(\'' . preg_quote($prefix, '~') . '\' \. \$\1\b~',
+                '~<' . $tag . '>\s*<\?php for \(\$(\w+) = 1, \$(\w+) = Lang::countNumbered\(\'' . preg_quote($prefix, '~') . '\'\); \$\1 <= \$\2; \$\1\+\+\): \?>\s*<li><\?php echo (?:h\(__t|help_linked_text)\(\'' . preg_quote($prefix, '~') . '\' \. \$\1\b~',
                 $partial,
                 $prefix
             );

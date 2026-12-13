@@ -118,6 +118,12 @@ final class HelpLinkPermissionTest extends TestCase
             foreach ($links as [, $id, $label]) {
                 $at = strpos($all, ' id="' . $id . '"');
                 self::assertNotFalse($at, $panel . ': ' . $id . ' is not rendered');
+                // A quoted tab name may lead to a section of that tab.
+                $targetPanel = VIRTUSPHERE_HELP_SECTIONS[$id] ?? null;
+                if ($targetPanel !== null && $label === h(__t(VIRTUSPHERE_HELP_PANELS[$targetPanel]['label']))) {
+                    $checked++;
+                    continue;
+                }
                 $from = (int) strrpos(substr($all, 0, $at), '<');
                 self::assertSame(1, preg_match('~<h[2-4]\b[^>]*>(.*?)</h[2-4]>~s', substr($all, $from), $heading), $id);
                 self::assertSame($label, trim(strip_tags($heading[1])), $panel . ': ' . $id);
