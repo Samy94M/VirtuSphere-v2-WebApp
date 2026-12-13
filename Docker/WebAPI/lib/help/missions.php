@@ -7,6 +7,7 @@ require_once __DIR__ . '/../vm_phase.php';
 require_once __DIR__ . '/../help_vm_path.php';
 require_once __DIR__ . '/../vm_timeline.php';
 require_once __DIR__ . '/../vm_status_live.php';
+require_once __DIR__ . '/../help_links.php';
 
 // PR-R6 order: missions first, then editing a VM, then reading its status,
 // then retiring it. Every section keeps its anchor; the table of contents is
@@ -61,7 +62,7 @@ require_once __DIR__ . '/../vm_status_live.php';
             <p><?php echo h(__t('help_missions.vm_steps_1')); ?></p>
             <p><?php echo h(__t('help_missions.vm_steps_2')); ?></p>
             <p><?php echo h(__t('help_missions.vm_steps_3', ['max' => (int) VIRTUSPHERE_VM_LIMITS['vm_name_max_length']])); ?></p>
-            <p><?php echo h(__t('help_missions.vm_steps_4', ['hostname_max' => VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH])); ?></p>
+            <p><?php echo help_linked_text('help_missions.vm_steps_4', ['help_missions.naming_heading' => help_url('missions', 'help-naming')], ['hostname_max' => VIRTUSPHERE_MECM_ROLLOUT_HOSTNAME_MAX_LENGTH]); ?></p>
             <p><?php echo h(__t('help_missions.vm_steps_5')); ?></p>
             <?php // PR-R4A: the field keeps the rule, the reason it is the normal case lives here. ?>
             <p><?php echo h(__t('help_missions.vm_steps_gateway')); ?></p>
@@ -82,7 +83,7 @@ require_once __DIR__ . '/../vm_status_live.php';
         <section class="panel" id="help-effective-values">
             <h2><?php echo h(__t('help_missions.effective_heading')); ?></h2>
             <p><?php echo h(__t('help_missions.effective_p1')); ?></p>
-            <p><?php echo h(__t('help_missions.effective_p2')); ?></p>
+            <p><?php echo help_linked_text('help_missions.effective_p2', ['help_missions.location_heading' => help_url('missions', 'help-location')]); ?></p>
             <p><?php echo h(__t('help_missions.effective_p3')); ?></p>
         </section>
 
@@ -191,7 +192,7 @@ require_once __DIR__ . '/../vm_status_live.php';
 
         <section class="panel" id="help-vm-path">
             <h2><?php echo h(__t('help_vm_path.heading')); ?></h2>
-            <p><?php echo h(__t('help_vm_path.intro', ['section' => __t('help_missions.status_heading')])); ?></p>
+            <p><?php echo help_linked_text('help_vm_path.intro', ['help_missions.status_heading' => help_url('missions', 'help-vm-status')], ['section' => __t('help_missions.status_heading')]); ?></p>
             <?php echo help_vm_path_figure(); ?>
         </section>
 
@@ -215,14 +216,18 @@ require_once __DIR__ . '/../vm_status_live.php';
             <?php // The finding keys follow the closed kind table; each sentence takes only the
                   // placeholders its own text uses. The two overdue limits and the cause's as-of age come from their constants. ?>
             <ul>
-                <?php foreach (array_keys(VIRTUSPHERE_VM_FINDINGS) as $kind) { ?>
-                    <li><?php echo h(__t('help_missions.status_finding_' . $kind, [
+                <?php foreach (array_keys(VIRTUSPHERE_VM_FINDINGS) as $kind) {
+                    // HT1: one finding names a help section; its name is the link.
+                    $findingLinks = $kind === VIRTUSPHERE_VM_FINDING_MECM_NAME_TAKEN
+                        ? ['help_missions.mecm_name_check_heading' => help_url('missions', 'help-mecm-name-check')]
+                        : []; ?>
+                    <li><?php echo help_linked_text('help_missions.status_finding_' . $kind, $findingLinks, [
                         'hours' => $kind === VIRTUSPHERE_VM_FINDING_OS_INSTALL_OVERDUE
                             ? intdiv(VIRTUSPHERE_VM_OS_INSTALL_WARN_SECONDS, 3600)
                             : intdiv(VIRTUSPHERE_VM_MECM_PENDING_WARN_SECONDS, 3600),
                         'minutes' => intdiv(VIRTUSPHERE_CLIENT_PHASE_UNCONFIRMED_AFTER_SECONDS, 60),
                         'as_of_minutes' => intdiv(VIRTUSPHERE_VM_SYNC_CAUSE_AS_OF_AFTER_SECONDS, 60),
-                    ])); ?></li>
+                    ]); ?></li>
                 <?php } ?>
             </ul>
             <?php echo help_subheading('help_missions.status_history_heading'); ?>
@@ -262,7 +267,7 @@ require_once __DIR__ . '/../vm_status_live.php';
                 <li><?php echo h(__t('help_missions.badge_vm_attention')); ?></li>
                 <li><?php echo h(__t('help_missions.badge_vm_editor')); ?></li>
                 <li><?php echo h(__t('help_missions.badge_network')); ?></li>
-                <li><?php echo h(__t('help_missions.badge_rollout')); ?></li>
+                <li><?php echo help_linked_text('help_missions.badge_rollout', ['help_missions.rollout_heading' => help_url('missions', 'help-rollout')]); ?></li>
             </ul>
         </section>
 
