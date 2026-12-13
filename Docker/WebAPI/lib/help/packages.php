@@ -2,9 +2,14 @@
 // Help panel partial, included by portal/help.php. Not directly reachable
 // (nginx denies /lib/).
 declare(strict_types=1);
+require_once __DIR__ . '/../help_links.php';
 // The tab is named like the navigation group "Katalog" (PR-R6): packages,
 // operating systems and port groups. The panel id stays panel-packages, so
 // every existing link keeps its target.
+
+// Default of -PackagesSyncIntervalSeconds in Powershell-MECM/install-VirtuSphere-MECM.ps1.
+// PHP cannot read it there; HelpLinkPermissionTest compares the two.
+$packagesSyncDefaultSeconds = 60;
 ?>
     <div class="stack" id="panel-packages" role="tabpanel" aria-labelledby="tab-packages" tabindex="0" data-tab-panel>
         <section class="panel" id="help-packages">
@@ -42,7 +47,7 @@ declare(strict_types=1);
         <section class="panel" id="help-os">
             <h2><?php echo h(__t('help_packages.packages_os_heading')); ?></h2>
             <p><?php echo h(__t('help_packages.packages_os_p1')); ?></p>
-            <p><?php echo h(__t('help_packages.packages_os_p2', ['days' => VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS])); ?></p>
+            <p><?php echo h(__t('help_packages.packages_os_p2', ['days' => VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS, 'seconds' => $packagesSyncDefaultSeconds])); ?></p>
             <p><?php echo h(__t('help_packages.packages_os_p2_b', ['days' => VIRTUSPHERE_PACKAGE_PURGE_AFTER_DAYS])); ?></p>
             <p><?php echo h(__t('help_packages.packages_os_usage')); ?></p>
         </section>
@@ -53,7 +58,7 @@ declare(strict_types=1);
             <h2 id="help-vlans" tabindex="-1"><?php echo h(__t('help_packages.vlans_heading')); ?></h2>
             <p><?php echo h(__t('help_packages.vlans_p1')); ?></p>
             <p><?php echo h(__t('help_packages.vlans_p2')); ?></p>
-            <p><?php echo h(__t('help_packages.vlans_p3')); ?></p>
+            <p><?php echo help_linked_text('help_packages.vlans_p3', ['help_system_status.esxi_inv_heading' => help_url('system-status', 'help-status-esxi')]); ?></p>
             <p><?php echo h(__t('help_packages.vlans_usage')); ?></p>
         </section>
     </div>
