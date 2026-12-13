@@ -16,13 +16,13 @@ $systemStatusLink = ['layout.nav_system_status' => 'system_status.php'];
 $logsLink = ['layout.nav_logs' => can('users.manage', $user) ? 'logs.php' : null];
 $backupHelpLink = ['help_settings.settings_backup_heading' => $isAdministrator ? help_anchor_url(help_heading_anchor('help_settings.settings_backup_heading')) : null];
 $backupSettingsLink = ['settings.tab_system' => $isAdministrator ? settings_url('backup') : null];
-$deployHelp = static fn (string $section): ?string => help_panel_visible('deploy', $user) ? help_url('deploy', $section) : null;
+$seesDeployHelp = help_panel_visible('deploy', $user);
 $faqLinks = [
     'help_stack.stack_a2_p2' => [
-        'help_deploy.service_heading' => $deployHelp('help-deploy-service'),
+        'help_deploy.service_heading' => $seesDeployHelp ? help_url('deploy', 'help-deploy-service') : null,
         'settings.tab_https' => $isAdministrator ? settings_url(VIRTUSPHERE_SETTINGS_TAB_HTTPS) : null,
     ],
-    'help_stack.stack_a3_p4' => ['help_deploy.deploy_warn_heading' => $deployHelp('help-deploy-warnings')],
+    'help_stack.stack_a3_p4' => ['help_deploy.deploy_warn_heading' => $seesDeployHelp ? help_url('deploy', 'help-deploy-warnings') : null],
     'help_stack.stack_a6_p6' => ['help_missions.rollout_heading' => help_panel_visible('missions', $user) ? help_url('missions', 'help-rollout') : null],
     'help_stack.stack_a10_p2' => ['layout.nav_settings' => $isAdministrator ? settings_url(VIRTUSPHERE_SETTINGS_TAB_MACHINE_API) : null],
     'help_stack.stack_a10_p3' => [...$systemStatusLink, ...$logsLink],
