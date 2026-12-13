@@ -226,7 +226,7 @@ final class HelpAccuracyContractTest extends TestCase
         'help_stack.stack_a6_p6' => ['help_missions.rollout_heading', 'help.tab_missions'],
         'help_deploy.deploy_identity_p3' => ['help_missions.rollout_heading', 'help.tab_missions'],
         'help_missions.badge_rollout' => ['help_missions.rollout_heading'],
-        'help_system_status.system_status_status_config_values' => ['help_packages.packages_heading', 'help.tab_packages'],
+        'help_system_status.system_status_status_code_package_config_invalid' => ['help_packages.packages_heading', 'help.tab_packages'],
         'help_system_status.esxi_test_ansible_p1' => ['help.tab_credentials'],
         'help_system_status.directory_p2' => ['help_users.directory_troubleshooting_heading', 'help.tab_users'],
         'help_deploy.deploy_log_window_p2' => ['help_system_status.logs_heading', 'help.tab_system_status'],
