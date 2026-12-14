@@ -3,6 +3,8 @@
 // scope. Not directly reachable (nginx denies /lib/).
 declare(strict_types=1);
 
+require_once __DIR__ . '/../directory_constants.php';
+
 // The two password sentences quote the *configured* minimum, not the 12 the
 // policy happens to default to: an admin who raised it would otherwise read a
 // help text that contradicts the form. portal/help.php requires the module.
@@ -112,7 +114,10 @@ $passwordMinLength = password_policy_min_length(db());
             <ul>
                 <li><?php echo h(__t('help_users.directory_troubleshooting_tls')); ?></li>
                 <li><?php echo h(__t('help_users.directory_troubleshooting_bind')); ?></li>
-                <li><?php echo h(__t('help_users.directory_troubleshooting_session')); ?></li>
+                <li><?php echo h(__t('help_users.directory_troubleshooting_session', [
+                    'recheck' => intdiv(VIRTUSPHERE_DIRECTORY_SESSION_RECHECK_SECONDS, 60),
+                    'grace' => intdiv(VIRTUSPHERE_DIRECTORY_SESSION_GRACE_SECONDS, 60),
+                ])); ?></li>
                 <li><?php echo h(__t('help_users.directory_troubleshooting_restore')); ?></li>
             </ul>
         </section>
