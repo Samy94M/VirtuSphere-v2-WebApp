@@ -172,7 +172,7 @@ final class AutoimporterStatusPresentationTest extends TestCase
             $packageHelp = (string) $help['system_status_status_package_p5'];
             self::assertStringContainsString('Get-VsPackageRetainedNames', $packageHelp);
             self::assertStringContainsString('install-VirtuSphere-MECM.ps1 -Upgrade', $packageHelp);
-            self::assertStringContainsString($locale === 'de' ? 'gemischter MECM-Server-Dateisatz' : 'mixed MECM server file set', $packageHelp);
+            self::assertStringContainsString($locale === 'de' ? 'Skripte auf dem MECM-Server aus verschiedenen Versionen' : 'scripts on the MECM server come from different versions', $packageHelp);
         }
     }
 
