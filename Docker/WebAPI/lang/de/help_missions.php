@@ -34,7 +34,7 @@ return [
     'status_phase_on_esxi' => 'Auf ESXi: Das Anlegen oder der MAC-Export hat die Instance-UUID der VM gebunden.',
     'status_phase_mac_known' => 'MAC bekannt: der Ansible-Host hat die MAC-Adressen zurückgemeldet, oder die VM wurde nach „MECM-ID zurücksetzen“ erneut vorgemerkt. MECM kennt sie noch nicht.',
     'status_phase_handed_to_mecm' => 'An MECM übergeben: der Device-Sync hat die VM importiert und ihre ResourceID (die Gerätenummer in MECM) zurückgemeldet. Ob die VM eingeschaltet ist, belegt ein Start über das Portal oder das ESXi-Inventar; bis dahin steht der Befund „Einschaltbeleg fehlt“. Ob PXE lief, belegt das Portal nicht.',
-    'status_phase_windows_reports' => 'Windows meldet sich: das Portal hat die Rückmeldung des Clients angenommen, dass seine Geräteinfos vollständig sind. Hostname, IP-Umstellung und Datenträger laufen danach.',
+    'status_phase_windows_reports' => 'Windows meldet sich: das Portal hat die Rückmeldung des Clients angenommen, dass seine Geräteinformationen vollständig sind. Hostname, IP-Umstellung und Datenträger laufen danach.',
     'status_phase_client_done' => 'Client fertig: alle vier Client-Phasen haben als letztes Ereignis „abgeschlossen“ gemeldet. Eine verlorene Meldung wird nicht nachgeholt.',
     'status_template' => 'Vorlagen-VMs zeigen „Vorlage“ und keinen Befund; sie werden nie bereitgestellt.',
     'status_technical_heading' => 'Technisch',

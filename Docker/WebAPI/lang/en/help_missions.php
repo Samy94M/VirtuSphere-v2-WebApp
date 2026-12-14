@@ -138,7 +138,7 @@ return [
     'transfer_heading' => 'Export and import a mission',
     'transfer_p1' => 'On a mission detail page you can export it as a JSON file (with VMs, network adapters, disks and package links). The mission list re-imports such a file and creates a new mission. This is a transfer path between environments, not a backup.',
     'transfer_p2' => 'MAC addresses and MECM IDs are never exported or imported; imported VMs start freshly registered. The mission status from the file is not carried over either. Before importing, a preview shows the counts, the export time and every blocking or warning finding.',
-    'transfer_p3' => 'Only these findings about the contents of the file block the import, conflicts with existing data included:',
+    'transfer_p3' => 'Only these findings about the contents of the file, conflicts with existing data included, block the import:',
     'transfer_block1' => 'missing port groups',
     'transfer_block2' => 'VM names that are already in use (across all missions and templates)',
     'transfer_block3' => 'a Windows hostname another VM already holds',
