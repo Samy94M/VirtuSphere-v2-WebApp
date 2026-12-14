@@ -37,7 +37,7 @@ return [
     'technical_sync_cause' => 'Wartegrund (Device-Sync)',
     'technical_sync_cause_detail' => '(Revision :revision, beobachtet :time)',
     'technical_sync_cause_detail_no_time' => '(Revision :revision)',
-    'technical_instance_uuid' => 'Instanz-UUID',
+    'technical_instance_uuid' => 'Instance-UUID',
     'technical_moid' => 'MOID',
     'technical_host' => 'ESXi-Host',
     'technical_inventory' => 'Inventar (ESXi)',

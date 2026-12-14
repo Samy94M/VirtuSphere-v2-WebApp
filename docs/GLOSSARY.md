@@ -22,7 +22,7 @@ Die Phase (Spalte in VM-Liste und VM-Übersicht, Abzeichen im VM-Editor) wird be
 | Windows meldet sich | Lebenszyklus `os_installed` | 5/5 |
 | An MECM übergeben | Lebenszyklus `os_installing` oder MECM `registered` | 4/5 |
 | MAC bekannt | Lebenszyklus `deployed` oder MECM `pending` | 3/5 |
-| Auf ESXi | Instanz-UUID gebunden | 2/5, nach einem Fehler 1/5 |
+| Auf ESXi | Instance-UUID gebunden | 2/5, nach einem Fehler 1/5 |
 | In Arbeit | Lebenszyklus `deploying` | 1/5 |
 | Angelegt | alles andere | 2/5, nach einem Fehler 1/5 |
 | Vorlage | VM einer Vorlagen-Mission | wird nicht übertragen |

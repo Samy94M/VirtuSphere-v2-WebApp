@@ -90,7 +90,7 @@ return [
     'progress_part' => ' (:kind)',
     'vm_bulk_changed' => 'VMs in Mission :id (Anzahl :count):ids_part: :action',
     'vm_list_exported' => 'VM-Liste der Mission mit ID :id als CSV exportiert (Zeilen: :count)',
-    'vm_identity_adopted' => 'ESXi-Identität für VM mit ID :id von Zugang mit ID :credential übernommen (moid :moid, Instanz-UUID :instance_uuid)',
+    'vm_identity_adopted' => 'ESXi-Identität für VM mit ID :id von Zugang mit ID :credential übernommen (moid :moid, Instance-UUID :instance_uuid)',
     'vm_rollout_hostname' => 'Windows-Hostname der VM mit ID :id in Mission :mission von :old_value auf :new_value geändert (Wirkung :effect, Rollout-Name :rollout_hostname, Revision :rollout_revision)',
     'catalog_item_deleted' => 'Zurückgezogener Eintrag (:type) mit ID :id gelöscht:named',
 

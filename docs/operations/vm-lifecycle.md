@@ -29,7 +29,7 @@ Gestrichelt: Rücksprung durch „MECM-ID zurücksetzen“. Scheitert ein Auftra
 | 6 | Windows meldet sich | Lebenszyklus `os_installed`; hinter einer Arbeitermarke auch die gespeicherte Stufe `5/5 OS Installed` | Client-Ready-ACK (`Docker/WebAPI/mecm_client_ack.php`) |
 | 5 | An MECM übergeben | Lebenszyklus `os_installing` oder MECM `registered`; hinter einer Arbeitermarke auch die gespeicherte Stufe `4/5 OS Installing` | Device-Sync mit ResourceID (`Docker/WebAPI/mecm_updateid.php`) |
 | 4 | MAC bekannt | Lebenszyklus `deployed` oder MECM `pending`; hinter einer Arbeitermarke auch die gespeicherte Stufe `3/5 Deployed` | MAC-Übernahme (`Docker/WebAPI/db_importMAC.php`) oder „MECM-ID zurücksetzen“ |
-| 3 | Auf ESXi | Instanz-UUID gebunden | Anlegen-Erfolgscommit oder MAC-Export |
+| 3 | Auf ESXi | Instance-UUID gebunden | Anlegen-Erfolgscommit oder MAC-Export |
 | 2 | In Arbeit | Lebenszyklus `deploying` | Bereitstellungsdienst-Markierung beim Start eines Auftrags |
 | 1 | Angelegt | alles andere | Anlegen, Import, Kopie aus einer Vorlage |
 
