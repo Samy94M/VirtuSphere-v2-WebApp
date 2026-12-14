@@ -36,7 +36,7 @@ require_once __DIR__ . '/../help_links.php';
                 <?php endfor; ?>
             </ul>
             <p><?php echo h(__t('help_missions.transfer_p3_b', ['minutes' => intdiv(VIRTUSPHERE_MISSION_IMPORT_TTL_SECONDS, 60)])); ?></p>
-            <p><?php echo h(__t('help_missions.transfer_p4', ['max' => virtusphere_human_bytes(VIRTUSPHERE_MISSION_IMPORT_MAX_BYTES)])); ?></p>
+            <p><?php echo h(__t('help_missions.transfer_p4', ['max' => virtusphere_human_bytes(VIRTUSPHERE_MISSION_IMPORT_MAX_BYTES), 'prefix' => VIRTUSPHERE_TEMPLATE_PREFIX])); ?></p>
             <p><?php echo h(__t('help_missions.transfer_scope')); ?></p>
             <p><?php echo h(__t('help_missions.transfer_session')); ?></p>
             <?php // The CSV note stays last: it answers "why can I not import the
