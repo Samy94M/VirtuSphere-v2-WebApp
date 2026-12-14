@@ -491,6 +491,19 @@ final class HelpAccuracyContractTest extends TestCase
                 'min' => 'VIRTUSPHERE_POWERCYCLE_WAIT_MIN',
                 'max' => 'VIRTUSPHERE_POWERCYCLE_WAIT_MAX',
             ]],
+            // HT4 (C07, C23, C24).
+            ['system_status', 'help_system_status.system_status_status_danger', [
+                'multiplier' => 'VIRTUSPHERE_HEARTBEAT_DANGER_MULTIPLIER',
+                'minutes' => 'intdiv(VIRTUSPHERE_HEARTBEAT_DANGER_FLOOR_SECONDS, 60)',
+            ]],
+            ['system_status', 'help_system_status.host_p3', [
+                'grace_hours' => 'intdiv(VIRTUSPHERE_BACKUP_GRACE_SECONDS, 3600)',
+                'disk_pct' => 'VIRTUSPHERE_BACKUP_DISK_LOW_PCT',
+            ]],
+            ['system_status', 'help_system_status.esxi_inv_p2', [
+                'min' => 'intdiv(VIRTUSPHERE_ESXI_INVENTORY_HOST_ERROR_RETRY_SECONDS, 60)',
+                'max' => 'intdiv(VIRTUSPHERE_ESXI_INVENTORY_HOST_ERROR_RETRY_SECONDS + VIRTUSPHERE_ESXI_INVENTORY_SCHEDULE_CHECK_SECONDS, 60)',
+            ]],
         ] as [$panel, $key, $owners]) {
             $partial = (string) file_get_contents(self::ROOT . '/lib/help/' . $panel . '.php');
             self::assertStringContainsString($key, $partial);
@@ -498,6 +511,26 @@ final class HelpAccuracyContractTest extends TestCase
                 self::assertStringContainsString("'" . $placeholder . "' => " . $owner, $partial, $key);
                 foreach (Lang::LOCALES as $locale) {
                     self::assertStringContainsString(':' . $placeholder, $this->text($locale, $key), $locale . ' ' . $key);
+                }
+            }
+        }
+    }
+
+    /** HT4 (C24): the two places that stated "a few minutes" name the waits of the code. */
+    public function testTheHelpNamesTheWaitsBeforeARecheck(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/system_status.php');
+        self::assertStringContainsString('help_esxi_cause_table($hostErrorRetry)', $partial);
+        self::assertStringContainsString("__t('help_system_status.system_status_identity_p1', ['minutes' => \$deviceRecheckMinutes])", $partial);
+        self::assertSame(1, preg_match('/^\$deviceRecheckMinutes = (\d+);/m', $partial, $minutes));
+        $script = (string) file_get_contents(self::ROOT . '/../../Powershell-MECM/mecm/mecm_new-device-sync.ps1');
+        self::assertSame(1, preg_match('/^\$script:VsDeviceRecheckSeconds = (\d+)\r?$/m', $script, $seconds));
+        self::assertSame((int) $seconds[1], (int) $minutes[1] * 60);
+
+        foreach (Lang::LOCALES as $locale) {
+            foreach (['esxi_cause_fix_host_error' => [':min', ':max'], 'system_status_identity_p1' => [':minutes']] as $key => $placeholders) {
+                foreach ($placeholders as $placeholder) {
+                    self::assertStringContainsString($placeholder, $this->text($locale, 'help_system_status.' . $key), $locale . ' ' . $key);
                 }
             }
         }

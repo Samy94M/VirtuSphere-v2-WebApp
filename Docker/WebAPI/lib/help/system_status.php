@@ -12,6 +12,16 @@ require_once __DIR__ . '/../portal_status_display.php';
 require_once __DIR__ . '/../system_status.php';
 require_once __DIR__ . '/../settings_page.php';
 require_once __DIR__ . '/../help_links.php';
+require_once __DIR__ . '/../help_esxi_causes.php';
+require_once __DIR__ . '/../esxi_inventory_scheduler.php';
+
+// Mirrors $script:VsDeviceRecheckSeconds (PowerShell); a test holds them equal.
+$deviceRecheckMinutes = 5;
+// The follow-up pull after a host error is due after the retry wait and queued at the next check.
+$hostErrorRetry = [
+    'min' => intdiv(VIRTUSPHERE_ESXI_INVENTORY_HOST_ERROR_RETRY_SECONDS, 60),
+    'max' => intdiv(VIRTUSPHERE_ESXI_INVENTORY_HOST_ERROR_RETRY_SECONDS + VIRTUSPHERE_ESXI_INVENTORY_SCHEDULE_CHECK_SECONDS, 60),
+];
 
 // Uses $user from the page scope: the cross reference to the deploy help is
 // gated on the panel that reader may actually open, so a link never leads to a
@@ -92,6 +102,7 @@ $vmPhaseNames = [
             <p><?php echo h(__t('help_system_status.system_status_status_p1')); ?></p>
             <?php // Same renderer as the page's own legend, so the two cannot list different states again. ?>
             <?php system_status_legend_items('heartbeat'); ?>
+            <p><?php echo h(__t('help_system_status.system_status_status_danger', ['multiplier' => VIRTUSPHERE_HEARTBEAT_DANGER_MULTIPLIER, 'minutes' => intdiv(VIRTUSPHERE_HEARTBEAT_DANGER_FLOOR_SECONDS, 60)])); ?></p>
             <?php // What a dash in a row means. The fields are rendered unconditionally
                   // (lib/system_status_shared_panels.php) so the same field stays in the
                   // same column; that only reads correctly if the placeholder is
@@ -125,7 +136,7 @@ $vmPhaseNames = [
                   // Massnahme. Der Grenzwert kommt aus der Konstante, nicht aus
                   // dem Satz, damit er nicht luegen kann, wenn er sich bewegt. ?>
             <h3 id="help-status-device-causes" tabindex="-1"><?php echo h(__t('help_system_status.system_status_identity_heading')); ?></h3>
-            <p><?php echo h(__t('help_system_status.system_status_identity_p1')); ?></p>
+            <p><?php echo h(__t('help_system_status.system_status_identity_p1', ['minutes' => $deviceRecheckMinutes])); ?></p>
             <ul>
                 <?php // Die Anzahl folgt den Katalogschluesseln, nicht einer Zahl hier. ?>
                 <?php $identityCauseCount = Lang::countNumbered('help_system_status.system_status_identity_'); ?>
@@ -236,6 +247,7 @@ $vmPhaseNames = [
             <p><?php echo h(__t('help_system_status.host_p3', [
                 'drill_days' => VIRTUSPHERE_RESTORE_DRILL_DUE_DAYS,
                 'cert_days' => VIRTUSPHERE_HTTPS_CERT_EXPIRY_WARN_DAYS,
+                'grace_hours' => intdiv(VIRTUSPHERE_BACKUP_GRACE_SECONDS, 3600), 'disk_pct' => VIRTUSPHERE_BACKUP_DISK_LOW_PCT,
             ])); ?></p>
         </section>
 
@@ -270,7 +282,7 @@ $vmPhaseNames = [
         <section class="panel">
             <h2 id="help-status-esxi" tabindex="-1"><?php echo h(__t('help_system_status.esxi_inv_heading')); ?></h2>
             <p><?php echo help_linked_text('help_system_status.esxi_inv_p1', $catalogSettingsLink, ['hours' => VIRTUSPHERE_ESXI_INVENTORY_INTERVAL_HOURS_DEFAULT]); ?></p>
-            <p><?php echo h(__t('help_system_status.esxi_inv_p2')); ?></p>
+            <p><?php echo h(__t('help_system_status.esxi_inv_p2', $hostErrorRetry)); ?></p>
             <?php // The cadence line each inventory card carries. The card names the
                   // blocker that actually stops the pull (esxi_inventory_automation_blocker());
                   // this says why the named one is the one to fix first. ?>
@@ -310,20 +322,7 @@ $vmPhaseNames = [
             <p><?php echo h(__t('help_system_status.esxi_cap_unknown')); ?></p>
             <p><?php echo h(__t('help_system_status.esxi_inv_host_facts', ['minutes' => intdiv(VIRTUSPHERE_ESXI_CLOCK_SKEW_WARN_SECONDS, 60)])); ?></p>
 
-            <?php echo help_subheading('help_system_status.esxi_cause_heading'); ?>
-            <p><?php echo h(__t('help_system_status.esxi_cause_p1')); ?></p>
-            <div class="table-wrap"><table>
-                <thead><tr><th><?php echo h(__t('help_system_status.esxi_cause_th_cause')); ?></th><th><?php echo h(__t('help_system_status.esxi_cause_th_meaning')); ?></th><th><?php echo h(__t('help_system_status.esxi_cause_th_fix')); ?></th></tr></thead>
-                <tbody>
-                <?php foreach (VIRTUSPHERE_INVENTORY_ERROR_CATEGORIES as $causeCode): ?>
-                    <tr>
-                        <td><code><?php echo h($causeCode); ?></code></td>
-                        <td><?php echo h(connection_error_message($causeCode, ['host' => __t('help_system_status.esxi_cause_host_placeholder'), 'status' => '502'])); ?></td>
-                        <td><?php echo h(__t('help_system_status.esxi_cause_fix_' . $causeCode)); ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table></div>
+            <?php help_esxi_cause_table($hostErrorRetry); ?>
 
             <?php // Sits after the failure table on purpose: this is the other case, a pull that succeeded and still left a category empty. ?>
             <?php echo help_subheading('help_system_status.esxi_inv_zero_heading'); ?>
