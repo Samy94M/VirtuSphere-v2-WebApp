@@ -234,6 +234,7 @@ final class HelpAccuracyContractTest extends TestCase
         'help_deploy.create_progress_release_step2' => ['system_status.inv_refresh_one'],
         'help_settings.ansible_test_hint' => ['help.tab_credentials'],
         'help_settings.settings_backup_encryption' => ['settings.backup_cert_heading'],
+        'help_settings.settings_esxi_p1' => ['settings.esxi_ansible_label'],
         'help_settings.settings_deploy_test_stale' => ['help.tab_credentials'],
         'help_settings.settings_retention_p1' => ['help_system_status.logs_heading', 'help.tab_system_status'],
         'help_stack.stack_a12_p1' => ['help_settings.settings_backup_heading', 'help.tab_settings'],
@@ -533,6 +534,20 @@ final class HelpAccuracyContractTest extends TestCase
                     self::assertStringContainsString($placeholder, $this->text($locale, 'help_system_status.' . $key), $locale . ' ' . $key);
                 }
             }
+        }
+    }
+
+    /** HT4 (D23): the default number of backups kept is the one the script sets. */
+    public function testTheBackupCountTheHelpStatesIsTheOneOfTheScript(): void
+    {
+        $partial = (string) file_get_contents(self::ROOT . '/lib/help/settings.php');
+        self::assertStringContainsString("__t('help_settings.settings_backup_p4', ['keep' => \$backupKeepDefault])", $partial);
+        self::assertSame(1, preg_match('/^\$backupKeepDefault = (\d+);/m', $partial, $stated));
+        $script = (string) file_get_contents(self::ROOT . '/../../scripts/backup.sh');
+        self::assertSame(1, preg_match('/^KEEP=(\d+)\r?$/m', $script, $owner));
+        self::assertSame((int) $owner[1], (int) $stated[1]);
+        foreach (Lang::LOCALES as $locale) {
+            self::assertStringContainsString(':keep', $this->text($locale, 'help_settings.settings_backup_p4'), $locale);
         }
     }
 

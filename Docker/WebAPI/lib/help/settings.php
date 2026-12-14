@@ -17,6 +17,8 @@ $credentialTestsLink = ['help.tab_credentials' => help_panel_visible('credential
 $systemStatusLink = ['layout.nav_system_status' => 'system_status.php'];
 $logsLink = ['layout.nav_logs' => can('users.manage', $user) ? 'logs.php' : null];
 $usersLink = ['layout.nav_users' => can('users.manage', $user) ? 'users.php' : null];
+// Mirrors KEEP of scripts/backup.sh (a shell script); a test holds them equal.
+$backupKeepDefault = 14;
 ?>
     <div class="stack" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" data-tab-panel>
         <section class="panel" id="help-settings-intro">
@@ -133,7 +135,7 @@ $usersLink = ['layout.nav_users' => can('users.manage', $user) ? 'users.php' : n
                 <?php endfor; ?>
             </ul>
             <p><?php echo h(__t('help_settings.settings_backup_p3_b')); ?></p>
-            <p><?php echo h(__t('help_settings.settings_backup_p4')); ?></p>
+            <p><?php echo h(__t('help_settings.settings_backup_p4', ['keep' => $backupKeepDefault])); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_encryption')); ?></p>
             <p><?php echo h(__t('help_settings.settings_backup_p5', [
                 'days' => VIRTUSPHERE_RESTORE_DRILL_DUE_DAYS,
