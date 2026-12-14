@@ -111,7 +111,12 @@ $identityLink = ['help_deploy.deploy_identity_heading' => help_anchor_url(help_h
             <p><?php echo h(__t('help_deploy.deploy_uncreated_vm_p1')); ?></p>
             <p><?php echo help_linked_text('help_deploy.deploy_mode_p2', ['help_deploy_figures.modes_heading' => help_url('deploy', 'help-deploy-modes')]); ?></p>
             <?php echo help_subheading('help_deploy.deploy_powercycle_wait_heading'); ?>
-            <p><?php echo h(__t('help_deploy.deploy_powercycle_wait_p1', ['modes' => deploy_mode_label_list(ansible_modes_using_powercycle())])); ?></p>
+            <p><?php echo h(__t('help_deploy.deploy_powercycle_wait_p1', [
+                'default' => VIRTUSPHERE_POWERCYCLE_WAIT_DEFAULT,
+                'min' => VIRTUSPHERE_POWERCYCLE_WAIT_MIN,
+                'max' => VIRTUSPHERE_POWERCYCLE_WAIT_MAX,
+                'modes' => deploy_mode_label_list(ansible_modes_using_powercycle()),
+            ])); ?></p>
             <?php echo help_subheading('help_deploy.deploy_start_wait_heading'); ?>
             <p><?php echo h(__t('help_deploy.deploy_start_wait_p1', [
                 'default' => VIRTUSPHERE_START_WAIT_SECONDS_DEFAULT,
