@@ -21,6 +21,7 @@ $packagesSyncDefaultSeconds = 60;
                 <li><?php echo h(__t('help_packages.packages_p1_li1')); ?></li>
                 <li><?php echo h(__t('help_packages.packages_p1_li2')); ?></li>
                 <li><?php echo h(__t('help_packages.packages_p1_li3')); ?></li>
+                <li><?php echo h(__t('help_packages.packages_p1_li4')); ?></li>
             </ul>
             <p><?php echo h(__t('help_packages.packages_p1_b')); ?></p>
             <p><?php echo h(__t('help_packages.packages_p1_c')); ?></p>
