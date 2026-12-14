@@ -7,7 +7,7 @@ declare(strict_types=1);
 // Konstanten in lib/backup_evidence.php und lib/constants.php.
 return [
     'heading' => 'Host und Backup',
-    'hint' => 'Der Docker-Host meldet diese Werte. Fehlt eine Meldung, steht dort „Keine Daten“. Die Karte im Überblick zeigt die schlechteste Zeile; „Keine Daten“ zählt dort nie als OK.',
+    'hint' => 'Der Portal-Server meldet diese Werte. Fehlt eine Meldung, steht dort „Keine Daten“. Die Karte im Überblick zeigt die schlechteste Zeile; „Keine Daten“ zählt dort nie als OK.',
     'row_backup' => 'Backup',
     'row_drill' => 'Restore-Test',
     'row_scrub' => 'Prüfsummen',

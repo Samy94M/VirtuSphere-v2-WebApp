@@ -7,7 +7,7 @@ declare(strict_types=1);
 // constants in lib/backup_evidence.php and lib/constants.php.
 return [
     'heading' => 'Host and backup',
-    'hint' => 'The Docker host reports these values. Without a report the value reads "No data". The overview card shows the worst row; "No data" never counts as OK there.',
+    'hint' => 'The portal server reports these values. Without a report the value reads "No data". The overview card shows the worst row; "No data" never counts as OK there.',
     'row_backup' => 'Backup',
     'row_drill' => 'Restore test',
     'row_scrub' => 'Checksums',

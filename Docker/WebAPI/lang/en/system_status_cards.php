@@ -12,7 +12,7 @@ return [
     'verdict_see_entry' => 'The affected entry says what to do.',
     'deploy_worker_pointer' => 'State and action: Deploy service section',
     'service_action_manual' => 'A job needs your decision: open its job log from the list "Open review cases" and record the outcome there.',
-    'service_action_cooldown' => 'The deploy service restarts itself. If the restart keeps failing, check "docker compose ps" on the portal host.',
+    'service_action_cooldown' => 'The deploy service restarts itself. If the restart keeps failing, check "docker compose ps" on the portal server.',
     'service_action_next_retry' => 'Next attempt:',
     'service_action_recovering' => 'Wait: the service recovers open jobs itself. Only a case with "Action needed" needs your decision.',
     'run_running' => 'Running for :elapsed.',

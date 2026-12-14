@@ -147,7 +147,7 @@ return [
     'backup_retention' => 'Retention',
     'backup_retention_value' => 'For each backup file (database and configuration) the newest :count copies are kept and older ones are deleted automatically; about :count days of history on a daily schedule',
     'backup_error' => 'Error message',
-    'backup_ops_where' => 'The schedule is a cron entry on the Docker host, not in the portal. One command on the host installs or changes it:',
+    'backup_ops_where' => 'The schedule is a cron entry on the portal server, not in the portal. One command there installs or changes it:',
     'backup_ops_more' => 'How the backup runs, where the files live and how to restore is covered in Help under Architecture.',
     'time_title' => 'Time and timezone',
     'time_hint' => 'The timezone only affects how times are displayed in the portal. Internally everything is stored and compared in UTC; changing it only shifts the displayed times.',

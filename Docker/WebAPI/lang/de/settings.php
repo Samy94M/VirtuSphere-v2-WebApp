@@ -147,7 +147,7 @@ return [
     'backup_retention' => 'Aufbewahrung',
     'backup_retention_value' => 'Je Backup-Datei (Datenbank und Konfiguration) bleiben die neuesten :count Stände erhalten, ältere löscht das Backup-Skript automatisch; bei täglichem Backup etwa :count Tage Rückgriff',
     'backup_error' => 'Fehlermeldung',
-    'backup_ops_where' => 'Der Zeitplan ist ein Cron-Eintrag auf dem Docker-Host, nicht im Portal. Einrichten oder ändern lässt er sich mit einem Befehl auf dem Host:',
+    'backup_ops_where' => 'Der Zeitplan ist ein Cron-Eintrag auf dem Portal-Server, nicht im Portal. Einrichten oder ändern lässt er sich dort mit einem Befehl:',
     'backup_ops_more' => 'Ablauf, Ablageort und Wiederherstellung sind in der Hilfe im Bereich Architektur beschrieben.',
     'time_title' => 'Zeit und Zeitzone',
     'time_hint' => 'Die Zeitzone gilt nur für die Anzeige im Portal. Gespeichert und verglichen wird intern immer in UTC; die Umstellung verschiebt nur die angezeigten Zeiten.',

@@ -78,6 +78,34 @@ final class TerminologyContractTest extends TestCase
         );
     }
 
+    /** HT4 (user, 14.12.): the computer the portal runs on has one name in every catalog. */
+    public function testCatalogTextCallsTheComputerThePortalServer(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $files = glob($root . '/lang/*/*.php') ?: [];
+        self::assertNotSame([], $files, 'no language catalogs found; the terminology scan would prove nothing');
+
+        $offenders = [];
+        foreach ($files as $file) {
+            /** @var array<string, mixed> $catalog */
+            $catalog = require $file;
+            array_walk_recursive(
+                $catalog,
+                static function (mixed $value, string|int $key) use ($file, &$offenders): void {
+                    if (is_string($value) && preg_match('/\b(?:docker|portal)[\s-]hosts?\b/iu', $value) === 1) {
+                        $offenders[] = basename(dirname($file)) . '/' . basename($file) . ':' . $key;
+                    }
+                }
+            );
+        }
+
+        self::assertSame(
+            [],
+            $offenders,
+            'say "Portal-Server" / "portal server" for the computer the portal runs on'
+        );
+    }
+
     public function testActivePortalSourceUsesMecmTerminology(): void
     {
         $root = dirname(__DIR__, 2);
