@@ -3,6 +3,7 @@
 // Not directly reachable: nginx denies /lib/ (Docker/nginx/default.conf).
 declare(strict_types=1);
 require_once __DIR__ . '/../help_links.php';
+require_once __DIR__ . '/../deploy_constants.php';
 
 /** @var array<string, mixed> $user Provided by portal/help.php. */
 ?>
@@ -53,7 +54,7 @@ require_once __DIR__ . '/../help_links.php';
                     'help.tab_deploy' => help_panel_visible('deploy', $user) ? help_url('deploy', 'help-deploy-mode-list') : null,
                 ]); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_job')); ?></li>
-                <li><?php echo h(__t('help_overview.glossary_stagger')); ?></li>
+                <li><?php echo h(__t('help_overview.glossary_stagger', ['min' => VIRTUSPHERE_DEPLOY_STAGGER_MIN, 'max' => VIRTUSPHERE_DEPLOY_STAGGER_MAX])); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_services')); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_heartbeat')); ?></li>
                 <li><?php echo h(__t('help_overview.glossary_reaper')); ?></li>
