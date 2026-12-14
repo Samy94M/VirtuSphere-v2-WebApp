@@ -198,6 +198,16 @@ final class HelpAccuracyContractTest extends TestCase
             'de' => [['Teil für Teil als Zahl', '1.10 ist höher als 1.9', '1.0 gleicht 1.0.0', 'nur eine höhere Version erzeugt'], ['geänderte Version kann']],
             'en' => [['part by part as numbers', '1.10 is higher than 1.9', '1.0 equals 1.0.0', 'only a higher version creates'], ['changed version can']],
         ],
+        // HT3 (A01): the field that lets the autoimporter retire older versions,
+        // and the cases in which it keeps them.
+        'help_packages.packages_p1_li4' => [
+            'de' => [['removeOldVersion „true“', 'Paketvorlage', 'bleibt erhalten', 'wird gar nichts entfernt', '„Zurückgezogen“'], []],
+            'en' => [['removeOldVersion "true"', 'package template', 'is kept', 'nothing is removed', '"Retired"'], []],
+        ],
+        'help_packages.vlans_p1' => [
+            'de' => [['nur einen zurückgezogenen Eintrag'], ['kann einen Eintrag nur löschen']],
+            'en' => [['only delete a retired entry'], ['only delete an entry']],
+        ],
     ];
 
     /**
@@ -231,6 +241,12 @@ final class HelpAccuracyContractTest extends TestCase
         'help_system_status.esxi_test_ansible_p1' => ['help.tab_credentials'],
         'help_system_status.directory_p2' => ['help_users.directory_troubleshooting_heading', 'help.tab_users'],
         'help_deploy.deploy_log_window_p2' => ['help_system_status.logs_heading', 'help.tab_system_status'],
+        'help_packages.vlans_p3' => ['vlans.th_hosts', 'vlans.th_vlan_id'],
+        'help_packages.packages_p1_li4' => ['system_status_cards.cause_package_cleanup_failed', 'packages.status_retired'],
+        'help_users.directory_controller_change' => ['system_status.directory_heading'],
+        'help_credentials.ansible_host_identity_b' => ['credentials.host_identity_upgrade_pending'],
+        'help_credentials.credentials_ansible' => ['credentials.remote_secret_acknowledge_submit'],
+        'help_credentials.credentials_tests_p1_b' => ['system_status.ansible_th_last_mission_job', 'system_status.ansible_heading'],
     ];
 
     /** Merged on the user's decision: a fact stands in these keys only, every other place refers to them. */
@@ -447,6 +463,46 @@ final class HelpAccuracyContractTest extends TestCase
                 self::assertStringContainsString(':' . $placeholder, $this->text($locale, 'help_deploy.service_supervisor_p4'), $locale);
             }
         }
+    }
+
+    /**
+     * HT3: the figures the second pass added are passed from their owners, and
+     * both catalogs use the placeholder instead of a typed number.
+     */
+    public function testTheFiguresOfTheSecondPassComeFromTheirOwner(): void
+    {
+        foreach ([
+            ['overview', 'help_overview.glossary_stagger', [
+                'min' => 'VIRTUSPHERE_DEPLOY_STAGGER_MIN',
+                'max' => 'VIRTUSPHERE_DEPLOY_STAGGER_MAX',
+            ]],
+            ['missions', 'help_missions.transfer_p4', ['prefix' => 'VIRTUSPHERE_TEMPLATE_PREFIX']],
+            ['users', 'help_users.directory_troubleshooting_session', [
+                'recheck' => 'intdiv(VIRTUSPHERE_DIRECTORY_SESSION_RECHECK_SECONDS, 60)',
+                'grace' => 'intdiv(VIRTUSPHERE_DIRECTORY_SESSION_GRACE_SECONDS, 60)',
+            ]],
+            ['deploy', 'help_deploy.deploy_powercycle_wait_p1', [
+                'default' => 'VIRTUSPHERE_POWERCYCLE_WAIT_DEFAULT',
+                'min' => 'VIRTUSPHERE_POWERCYCLE_WAIT_MIN',
+                'max' => 'VIRTUSPHERE_POWERCYCLE_WAIT_MAX',
+            ]],
+        ] as [$panel, $key, $owners]) {
+            $partial = (string) file_get_contents(self::ROOT . '/lib/help/' . $panel . '.php');
+            self::assertStringContainsString($key, $partial);
+            foreach ($owners as $placeholder => $owner) {
+                self::assertStringContainsString("'" . $placeholder . "' => " . $owner, $partial, $key);
+                foreach (Lang::LOCALES as $locale) {
+                    self::assertStringContainsString(':' . $placeholder, $this->text($locale, $key), $locale . ' ' . $key);
+                }
+            }
+        }
+    }
+
+    /** The help says the template sets removeOldVersion; the template is the owner. */
+    public function testThePackageTemplateSetsRemoveOldVersionAsTheHelpSays(): void
+    {
+        $template = json_decode((string) file_get_contents(self::ROOT . '/../../Powershell-MECM/Package_Vorlage/config.json'), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('true', $template['removeOldVersion'] ?? null);
     }
 
     /** Cut on the user's decision: no catalog key and no partial brings a removed block back. */
