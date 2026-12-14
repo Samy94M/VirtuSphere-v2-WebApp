@@ -201,8 +201,12 @@ final class HelpAccuracyContractTest extends TestCase
         // HT3 (A01): the field that lets the autoimporter retire older versions,
         // and the cases in which it keeps them.
         'help_packages.packages_p1_li4' => [
-            'de' => [['removeOldVersion „true“', 'Paketvorlage', 'bleibt erhalten', 'wird gar nichts entfernt', '„Zurückgezogen“'], []],
-            'en' => [['removeOldVersion "true"', 'package template', 'is kept', 'nothing is removed', '"Retired"'], []],
+            'de' => [['removeOldVersion „true“', 'Paketvorlage', 'gültiger config.json', 'bleibt erhalten', '„Zurückgezogen“'], []],
+            'en' => [['removeOldVersion "true"', 'package template', 'valid config.json', 'is kept', '"Retired"'], []],
+        ],
+        'help_packages.packages_p1_li5' => [
+            'de' => [['wird gar nichts entfernt', 'in MECM', 'Paketnamen und einem Bindestrich', 'längerem Namen'], []],
+            'en' => [['nothing is removed', 'in MECM', 'the package name and a hyphen', 'longer name'], []],
         ],
         'help_packages.vlans_p1' => [
             'de' => [['nur einen zurückgezogenen Eintrag'], ['kann einen Eintrag nur löschen']],
@@ -242,7 +246,8 @@ final class HelpAccuracyContractTest extends TestCase
         'help_system_status.directory_p2' => ['help_users.directory_troubleshooting_heading', 'help.tab_users'],
         'help_deploy.deploy_log_window_p2' => ['help_system_status.logs_heading', 'help.tab_system_status'],
         'help_packages.vlans_p3' => ['vlans.th_hosts', 'vlans.th_vlan_id'],
-        'help_packages.packages_p1_li4' => ['system_status_cards.cause_package_cleanup_failed', 'packages.status_retired'],
+        'help_packages.packages_p1_li4' => ['packages.status_retired'],
+        'help_packages.packages_p1_li5' => ['system_status_cards.cause_package_cleanup_failed'],
         'help_users.directory_controller_change' => ['system_status.directory_heading'],
         'help_credentials.ansible_host_identity_b' => ['credentials.host_identity_upgrade_pending'],
         'help_credentials.credentials_ansible' => ['credentials.remote_secret_acknowledge_submit'],

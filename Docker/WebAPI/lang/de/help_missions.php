@@ -139,7 +139,7 @@ return [
     'transfer_heading' => 'Mission exportieren und importieren',
     'transfer_p1' => 'Auf der Detailseite einer Mission lässt sich diese als JSON-Datei exportieren (mit VMs, Netzwerkkarten, Datenträgern und Paketverknüpfungen). Über die Missionsliste wird eine solche Datei wieder importiert und legt eine neue Mission an. Das ist ein Transportweg zwischen Umgebungen, kein Backup.',
     'transfer_p2' => 'MAC-Adressen und MECM-IDs werden nie mit exportiert oder importiert; importierte VMs starten frisch registriert. Der Missionsstatus aus der Datei wird ebenfalls nicht übernommen. Vor dem Import zeigt eine Vorschau die Anzahlen, den Exportzeitpunkt sowie alle blockierenden oder warnenden Befunde an.',
-    'transfer_p3' => 'Den Import sperren nur diese Befunde zum Inhalt der Datei, auch Konflikte mit dem Bestand:',
+    'transfer_p3' => 'Den Import sperren nur diese Befunde zum Inhalt der Datei, einschließlich Konflikten mit dem Bestand:',
     'transfer_block1' => 'fehlende Portgruppen',
     'transfer_block2' => 'VM-Namen, die schon vergeben sind (in allen Missionen und Vorlagen)',
     'transfer_block3' => 'ein Windows-Hostname, den bereits eine andere VM belegt',
