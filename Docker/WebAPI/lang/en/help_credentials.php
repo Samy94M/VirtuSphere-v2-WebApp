@@ -18,7 +18,7 @@ return [
     'credentials_p1' => 'The Credentials page deliberately supports only two account types, Ansible and ESXi; the third item explains why MECM is missing here. Secrets are stored encrypted and are never rendered back into a form or log.',
     'credentials_ansible' => 'Ansible: SSH account of the Ansible host. Before connecting, VirtuSphere checks the local Ansible source including requirements.yml; connectivity, toolchain, SFTP, a call to the API base URL and IP allowlisting follow. Access files of earlier jobs still on the host appear as a line below the credential, with its target and count. Until a job or test removes them, or they are confirmed by hand with a reason (button "Confirm removed by hand" below the row of the credential), the credential cannot be deleted or pointed at another target. Only users who may manage credentials can confirm.',
     'credentials_esxi' => 'ESXi: vSphere/ESXi account. The action starts a real read-only inventory pull through the selected Ansible host.',
-    'credentials_mecm' => 'MECM: no account on this page. MECM uses the machine API IP allowlist and optionally the report token under Settings.',
+    'credentials_mecm' => 'MECM: no account on this page. MECM uses the Machine API IP allowlist and optionally the report token under Settings.',
     'credentials_trust_heading' => 'ESXi certificate verification',
     'credentials_trust_why_heading' => 'Why?',
     'credentials_trust_why' => 'Encryption alone does not prove which host is on the other end. Without certificate verification, an attacker on the LAN can impersonate ESXi and capture the ESXi account.',

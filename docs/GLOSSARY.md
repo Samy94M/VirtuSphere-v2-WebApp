@@ -38,6 +38,10 @@ Die Phase (Spalte in VM-Liste und VM-Übersicht, Abzeichen im VM-Editor) wird be
 - **failed:** der Auftrag konnte seinen erforderlichen Umfang nicht erfolgreich abschließen.
 - **outcome_unknown:** (Anzeige „Ausgang unbekannt“) der Auftrag ist beendet, ohne dass bekannt ist, was der Lauf auf dem Ansible-Host bewirkt hat, etwa nach ausgebliebenem Lebenszeichen oder abgerissener SSH-Verbindung. Vor einer Wiederholung die VMs am Host prüfen (siehe [Störungsdiagnose](operations/troubleshooting.md)).
 
+## Portal-Server
+
+- **Portal-Server:** der Rechner, auf dem das Portal läuft (englisch „portal server“), mit Docker-Stack, Backup-Skripten und Systemuhr. Das Wort gilt in Portal, Hilfe und Doku; nicht „Docker-Host“, „Docker host“ oder „portal host“. Andere Rechner behalten ihren Namen: Ansible-Host, ESXi-Host, MECM-Server.
+
 ## MECM und Provenienz
 
 - **Collection:** MECM-Sammlung. VirtuSphere verwendet unter anderem Missions-, Betriebssystem- und Paket-Collections.

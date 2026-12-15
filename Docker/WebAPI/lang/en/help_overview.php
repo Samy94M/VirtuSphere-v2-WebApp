@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'intro_heading' => 'What is VirtuSphere?',
-    'intro_p1' => 'VirtuSphere plans and deploys virtual machines for training and test missions. It has two ways in: the portal, which is this interface for people, and the machine API, through which MECM, Ansible and the Windows clients exchange data. The machine API has no interface and is never operated by hand. "Portal" always means this interface in this help. A mission bundles a group of VMs that are created together on ESXi and configured through Ansible.',
+    'intro_p1' => 'VirtuSphere plans and deploys virtual machines for training and test missions. It has two ways in: the portal, which is this interface for people, and the Machine API, through which MECM, Ansible and the Windows clients exchange data. The Machine API has no interface and is never operated by hand. "Portal" always means this interface in this help. A mission bundles a group of VMs that are created together on ESXi and configured through Ansible.',
     'intro_p2' => 'Templates are reusable mission blueprints (name starts with "_"). A new, independent mission with fresh VM IDs and empty MAC addresses can be created from a template at any time. Open the template, enter the target mission name in the section "Copy to mission" and choose "Copy".',
     'workflow_heading' => 'Workflow in short',
     'workflow_step1' => '1. Create a mission or template under "Missions" / "Templates". A mission needs a datastore and a domain in its settings; then define the VMs you need.',

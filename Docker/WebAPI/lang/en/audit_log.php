@@ -101,7 +101,7 @@ return [
     'setting_cert_installed' => 'installed https certificate (CN=:subject, expires :valid_to UTC)',
     'report_token_generated' => 'generated machine report token',
     'report_token_cleared' => 'cleared machine report token',
-    'machine_ip' => ':action machine API ip :id:role_part',
+    'machine_ip' => ':action Machine API ip :id:role_part',
     'role_part' => ' as :role:previous_part',
     'previous_part' => ' (was :previous)',
 
@@ -142,7 +142,7 @@ return [
     'supervisor_refused' => 'refused to switch the deploy process contract to :target: :blocker',
     'recovery_reviewed' => 'recovery review over :reviewed stale job(s): :requested requested, :manual left for manual review',
 
-    // Integrations, system, logs and machine API
+    // Integrations, system, logs and Machine API
     'integration_state' => '[maintenance-worker] integration :id state :old_state -> :new_state',
     'system_error' => 'error [:id] :error_class',
     'retention_purge' => 'retention purge: :items',
@@ -150,8 +150,8 @@ return [
     'logs_export_truncated' => '; truncated at :limit',
     'machine_api_refused' => 'Refused :endpoint:action_part',
     'machine_api_action' => '?action=:action',
-    'machine_api_role_denied' => ': the IP is on the machine API allowlist only under a role this endpoint does not accept (and no known MAC presented).',
-    'machine_api_not_listed' => ': not on the machine API IP allowlist (and no known MAC presented).',
+    'machine_api_role_denied' => ': the IP is on the Machine API allowlist only under a role this endpoint does not accept (and no known MAC presented).',
+    'machine_api_not_listed' => ': not on the Machine API IP allowlist (and no known MAC presented).',
     'callback_rejected' => 'MAC callback rejected for job id :id: :reason_code',
     'touch_refused' => 'VM access confirmation refused for job id :id: :reason_code',
     'machine_endpoint_failed' => 'Machine endpoint :id failed internally (:error_class)',

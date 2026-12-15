@@ -106,6 +106,39 @@ final class TerminologyContractTest extends TestCase
         );
     }
 
+    /**
+     * TR1 (15.12.2026): "Machine API" is a proper name in English text, like the
+     * settings area of that name (German: "Machine-API"). The lower-case
+     * "machine API" is a generic phrase and is retired from the English catalogs.
+     * The catalogs are derived, not listed.
+     */
+    public function testEnglishCatalogsWriteMachineApiAsAName(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $files = glob($root . '/lang/en/*.php') ?: [];
+        self::assertNotSame([], $files, 'no English catalogs found; the terminology scan would prove nothing');
+
+        $offenders = [];
+        foreach ($files as $file) {
+            /** @var array<string, mixed> $catalog */
+            $catalog = require $file;
+            array_walk_recursive(
+                $catalog,
+                static function (mixed $value, string|int $key) use ($file, &$offenders): void {
+                    if (is_string($value) && preg_match('/machine API/u', $value) === 1) {
+                        $offenders[] = basename($file) . ':' . $key;
+                    }
+                }
+            );
+        }
+
+        self::assertSame(
+            [],
+            $offenders,
+            'English text writes "Machine API" as a name, not "machine API"'
+        );
+    }
+
     public function testActivePortalSourceUsesMecmTerminology(): void
     {
         $root = dirname(__DIR__, 2);

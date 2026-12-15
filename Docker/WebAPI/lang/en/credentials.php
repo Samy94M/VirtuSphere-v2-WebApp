@@ -50,7 +50,7 @@ return [
     'create_heading' => 'Create credential',
     'scope_hint' => 'Only encrypted Ansible and ESXi accounts are stored here.',
     'mecm_scope_hint' => 'MECM does not use credentials from this list; it uses IP allowlisting and optionally the report token.',
-    // The link opens the portal's machine API settings, not anything on the MECM
+    // The link opens the portal's Machine API settings, not anything on the MECM
     // server: the label names the destination, not the foreign system.
     'mecm_scope_link' => 'Open Machine API settings',
     'ansible_scope_hint' => 'An Ansible entry is the SSH credential for the Ansible host. The API base URL is the address it reports back to; a deploy needs both.',

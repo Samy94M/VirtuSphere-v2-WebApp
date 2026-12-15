@@ -127,7 +127,7 @@ final class AuditIdentifierLabelTest extends TestCase
         self::assertSame('changed role for user id 5 to admin', $en(VIRTUSPHERE_AUDIT_EVENT_USER_ROLE_CHANGED, 'user', '5', ['role' => 'admin']));
         self::assertSame('exported logs tab security as CSV (3 of 3 row(s))', $en(VIRTUSPHERE_AUDIT_EVENT_LOGS_CSV_EXPORTED, 'log_view', 'security', ['rows_exported' => 3, 'total_rows' => 3]));
         self::assertSame('exported templates list as CSV (3 row(s))', $en(VIRTUSPHERE_AUDIT_EVENT_MISSION_LIST_EXPORTED, 'mission_list', VIRTUSPHERE_AUDIT_MISSION_LIST_TEMPLATES, ['row_count' => 3]));
-        self::assertSame('role_assigned machine API ip 192.0.2.12 as mecm_server (was none)', $en(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_MACHINE_IP, 'client_ip', '192.0.2.12', ['action' => 'role_assigned', 'role' => 'mecm_server', 'previous_role' => VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE]));
+        self::assertSame('role_assigned Machine API ip 192.0.2.12 as mecm_server (was none)', $en(VIRTUSPHERE_AUDIT_EVENT_SETTINGS_MACHINE_IP, 'client_ip', '192.0.2.12', ['action' => 'role_assigned', 'role' => 'mecm_server', 'previous_role' => VIRTUSPHERE_AUDIT_MACHINE_API_ROLE_NONE]));
         self::assertSame('retention purge: job_log_lines: 33; status_events: 4', $en(VIRTUSPHERE_AUDIT_EVENT_SYSTEM_RETENTION_PURGED, 'maintenance', 'retention', ['items' => ['job_log_lines: 33', 'status_events: 4']]));
     }
 
