@@ -206,8 +206,10 @@ final class HelpAccuracyContractTest extends TestCase
         ],
         'help_packages.packages_p1_li5' => [
             // AV3: a longer package name is not a candidate and never blocks.
-            'de' => [['wird gar nichts entfernt', 'in MECM', 'Rest ohne weiteren Bindestrich', 'längerem Namen', 'bleibt unberührt'], ['trifft auch ein anderes Paket']],
-            'en' => [['nothing is removed', 'in MECM', 'a rest without another hyphen', 'longer name', 'stays untouched'], ['also affects another package']],
+            // AV4: supersedence in both directions, group membership and an
+            // unreadable group list block as well.
+            'de' => [['wird gar nichts entfernt', 'in MECM', 'eine andere ersetzt', 'von einer anderen ersetzt wird', 'Mitglied einer Gruppe', 'nicht vollständig lesen', 'Rest ohne weiteren Bindestrich', 'längerem Namen', 'bleibt unberührt'], ['trifft auch ein anderes Paket']],
+            'en' => [['nothing is removed', 'in MECM', 'supersedes another one', 'is superseded by another one', 'member of a group', 'cannot be read completely', 'a rest without another hyphen', 'longer name', 'stays untouched'], ['also affects another package']],
         ],
         'help_packages.vlans_p1' => [
             'de' => [['nur einen zurückgezogenen Eintrag'], ['kann einen Eintrag nur löschen']],

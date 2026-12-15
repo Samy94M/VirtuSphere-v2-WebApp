@@ -926,7 +926,14 @@ sichtbar begonnene Verteilung (Aggregat `in_progress`, `succeeded` oder
 `failed`) und ein geprüftes Deployment. Der DP-Stand spielt keine Rolle;
 100 Prozent Verteilerfolg und mindestens ein erfolgreicher DP sind keine
 Voraussetzung. Ein stehender Intent, eine noch nicht sichtbare oder unlesbare
-Verteilung sowie unklare oder fremde Objekte bleiben gesperrt. Der Plan wird direkt vor einer Ausführung neu erhoben; nur ein
+Verteilung sowie unklare oder fremde Objekte bleiben gesperrt. Zum Paket
+gehört nur ein Name aus Paketname, Bindestrich und einem Rest ohne weiteren
+Bindestrich; `Firefox-ESR-115` ist ein anderes Paket als `Firefox` und weder
+Kandidat noch Sperre (ADR-0034 Amendment 13). Als Referenz zählen auch eine
+Ersetzung (Supersedence) in beiden Richtungen und die Mitgliedschaft in einer
+Application-Gruppe: Sie sperren den Kandidaten
+(`application_supersedence_present`, `application_group_member`), ebenso eine
+nicht vollständig lesbare Gruppenliste (`application_group_scan_unknown`). Der Plan wird direkt vor einer Ausführung neu erhoben; nur ein
 identischer SHA-256-Fingerabdruck des aktuellen Schemas 3 ist gültig. Der
 Autoimporter liest den Plan unmittelbar zweimal und entfernt danach zuerst alte
 Application-Deployments, anschließend Applications und zuletzt Collections.
@@ -1053,7 +1060,9 @@ Wichtige Härtungen gegenüber den Altskripten:
   weiterem Bindestrich hinter `Name-` gehört zu einem anderen Paket (Trennung
   am letzten Bindestrich, etwa `Firefox-ESR-115` neben `Firefox`) und ist weder
   Kandidat noch Sperre (AV3); ein Rest ohne Bindestrich, der keine Version ist,
-  sperrt den Plan weiter (`candidate_version_unsupported`).
+  sperrt den Plan weiter (`candidate_version_unsupported`). Eine ersetzte oder
+  ersetzende Application und ein Mitglied einer Application-Gruppe sperren
+  ebenfalls (AV4).
   Name und Ordner sind kein Eigentums-, Referenz- oder Ersatzbeleg;
   entfernt wird nur, was der Plan unter „Altversionen und automatische sichere
   Bereinigung“ belegt. Ein gesperrter Plan bleibt als offener Punkt

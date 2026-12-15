@@ -596,6 +596,114 @@ Describe 'A14b sichere Paketversions- und Bereinigungsplanung' {
         @($plan.Blockers) | Should -Be @('candidate_version_unsupported:Firefox-beta', 'candidate_version_unsupported:Firefox-pilot')
         @($plan.Items).Count | Should -Be 0
     }
+
+    # AV3 contract review, case a: the deployment target is never evaluated.
+    It 'AV3: ein Deployment der Altversion auf eine Collection des laengeren Pakets bleibt Planeinheit' {
+        $selection = (Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))[0]
+        $replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'succeeded'; DeploymentReady = $true }
+        $applications = @([pscustomobject]@{ LocalizedDisplayName = 'Firefox-127'; CI_ID = '201'; LocalizedDescription = $script:VsManagedPackageApplicationMarker })
+        $deployments = @([pscustomobject]@{ ApplicationName = 'Firefox-127'; DeploymentId = 'deployment-127-esr'; CollectionName = 'Firefox-ESR-115' })
+        $esrCollection = [pscustomobject]@{ Name = 'Firefox-ESR-115'; CollectionID = 'ABC00115'; Comment = $script:VsManagedPackageCollectionMarker }
+
+        $with = Get-VsPackageRetirementPlan -Selection $selection -Applications $applications -Collections @($esrCollection) `
+            -Deployments $deployments -Replacement $replacement -References @() -ReferenceScanComplete $true
+        $without = Get-VsPackageRetirementPlan -Selection $selection -Applications $applications -Collections @() `
+            -Deployments $deployments -Replacement $replacement -References @() -ReferenceScanComplete $true
+
+        $with.State | Should -Be 'ready'
+        @($with.Items | ForEach-Object { '{0}:{1}' -f $_.Kind, $_.Id }) | Should -Be @('deployment:deployment-127-esr', 'application:201')
+        $with.PlanHash | Should -Be $without.PlanHash -Because 'die Collection des laengeren Pakets ist weder Einheit noch Sperre'
+    }
+
+    # AV3 contract review, case b: the deployment loop splits like the others.
+    It 'AV3: ein Deployment des laengeren Pakets in -Deployments wird keine Planeinheit' {
+        $selection = (Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))[0]
+        $replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'succeeded'; DeploymentReady = $true }
+        $applications = @([pscustomobject]@{ LocalizedDisplayName = 'Firefox-127'; CI_ID = '201'; LocalizedDescription = $script:VsManagedPackageApplicationMarker })
+        $own = @([pscustomobject]@{ ApplicationName = 'Firefox-127'; DeploymentId = 'deployment-127'; CollectionName = 'Firefox-127' })
+        $esr = @(
+            [pscustomobject]@{ ApplicationName = 'Firefox-ESR-115'; DeploymentId = 'deployment-esr-115'; CollectionName = 'Firefox-ESR-115' },
+            [pscustomobject]@{ ApplicationName = 'Firefox-ESR-1.0'; DeploymentId = 'deployment-esr-1'; CollectionName = 'Pilot' }
+        )
+
+        $with = Get-VsPackageRetirementPlan -Selection $selection -Applications $applications -Collections @() `
+            -Deployments @($esr + $own) -Replacement $replacement -References @() -ReferenceScanComplete $true
+        $without = Get-VsPackageRetirementPlan -Selection $selection -Applications $applications -Collections @() `
+            -Deployments $own -Replacement $replacement -References @() -ReferenceScanComplete $true
+
+        $with.State | Should -Be 'ready'
+        @($with.Items | ForEach-Object { '{0}:{1}' -f $_.Kind, $_.Id }) | Should -Be @('deployment:deployment-127', 'application:201')
+        $with.PlanHash | Should -Be $without.PlanHash
+    }
+
+    # AV3 contract review, case c: the name that looks most like an old version.
+    It 'AV3: ein eigener Eintrag Firefox-127-1 ist weder Kandidat noch Sperre' {
+        $selection = (Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))[0]
+        $replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'succeeded'; DeploymentReady = $true }
+        $plan = Get-VsPackageRetirementPlan -Selection $selection -Applications @(
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-127-1'; CI_ID = '501'; LocalizedDescription = $script:VsManagedPackageApplicationMarker }
+        ) -Collections @(
+            [pscustomobject]@{ Name = 'Firefox-127-1'; CollectionID = 'ABC00501'; Comment = $script:VsManagedPackageCollectionMarker }
+        ) -Deployments @(
+            [pscustomobject]@{ ApplicationName = 'Firefox-127-1'; DeploymentId = 'deployment-501'; CollectionName = 'Firefox-127-1' }
+        ) -Replacement $replacement -References @() -ReferenceScanComplete $true
+
+        $plan.State | Should -Be 'ready'
+        @($plan.Items).Count | Should -Be 0
+        @($plan.Blockers).Count | Should -Be 0
+    }
+}
+
+# AV4 (15.12.2026, ADR-0034 Amendment 13): supersedence and application groups
+# are references. The reference scan in mecm_autoimporter.ps1 marks them with
+# a Reason; the plan blocks the candidate with its own code.
+Describe 'A14c Altversionsbereinigung: Ersetzung und Application-Gruppen sperren' {
+    BeforeAll {
+        . $script:MecmCommon
+        $script:Av4Selection = (Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))[0]
+        $script:Av4Replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'succeeded'; DeploymentReady = $true }
+        $script:Av4Applications = @(
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-127'; CI_ID = '201'; LocalizedDescription = $script:VsManagedPackageApplicationMarker },
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-126'; CI_ID = '202'; LocalizedDescription = $script:VsManagedPackageApplicationMarker }
+        )
+        function New-Av4Plan {
+            param([object[]]$References = @())
+            Get-VsPackageRetirementPlan -Selection $script:Av4Selection -Applications $script:Av4Applications -Collections @() `
+                -Deployments @() -Replacement $script:Av4Replacement -References $References -ReferenceScanComplete $true
+        }
+    }
+
+    It 'sperrt mit eigenem Code: <Reason>' -ForEach @(
+        @{ Reason = 'supersedence'; Expected = 'application_supersedence_present:Firefox-127' },
+        @{ Reason = 'application_group'; Expected = 'application_group_member:Firefox-127' },
+        @{ Reason = 'application_group_scan_unknown'; Expected = 'application_group_scan_unknown:Firefox-127' },
+        @{ Reason = 'something_new'; Expected = 'application_referenced:Firefox-127' }
+    ) {
+        $clean = New-Av4Plan
+        $plan = New-Av4Plan -References @([pscustomobject]@{ TargetType = 'application'; TargetId = '201'; Reason = $Reason })
+
+        $plan.State | Should -Be 'blocked'
+        @($plan.Blockers) | Should -Be @($Expected)
+        @($plan.Items | Where-Object { [string]$_.Id -ceq '201' }).Count | Should -Be 0
+        $plan.PlanHash | Should -Not -Be $clean.PlanHash -Because 'die Revalidierung bricht ab, wenn der Bezug zwischen den Lesungen entsteht'
+        { Invoke-VsPackageRetirementPlan -ApprovedPlan $clean -CurrentPlan $plan -RemoveDeployment { throw 'nie' } -RemoveApplication { throw 'nie' } -RemoveCollection { throw 'nie' } } |
+            Should -Throw '*blockiert oder veraltet*'
+    }
+
+    It 'nennt jeden Grund eines Kandidaten einmal und laesst einen Kandidaten ohne Bezug weiter entfernen' {
+        $clean = New-Av4Plan
+        $clean.State | Should -Be 'ready'
+        @($clean.Items | ForEach-Object { '{0}:{1}' -f $_.Kind, $_.Id }) | Should -Be @('application:202', 'application:201')
+
+        $plan = New-Av4Plan -References @(
+            [pscustomobject]@{ TargetType = 'application'; TargetId = '201'; Reason = 'supersedence' },
+            [pscustomobject]@{ TargetType = 'application'; TargetId = '201'; Reason = 'application_group' },
+            [pscustomobject]@{ TargetType = 'application'; TargetId = '201'; Reason = 'supersedence' },
+            [pscustomobject]@{ TargetType = 'application'; TargetId = '201' }
+        )
+        @($plan.Blockers) | Should -Be @('application_group_member:Firefox-127', 'application_referenced:Firefox-127', 'application_supersedence_present:Firefox-127')
+        @($plan.Items | ForEach-Object { '{0}:{1}' -f $_.Kind, $_.Id }) | Should -Be @('application:202') -Because 'ein Kandidat ohne Bezug bleibt Planeinheit; ausgefuehrt wird ein gesperrter Plan trotzdem nie'
+    }
 }
 
 Describe 'A16 sprachunabhaengige ACL-Pruefung' {

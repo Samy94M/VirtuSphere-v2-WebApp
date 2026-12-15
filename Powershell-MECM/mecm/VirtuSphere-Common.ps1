@@ -4365,6 +4365,23 @@ function Get-VsPackageRetainedNames {
     }
 }
 
+# Blocker code of one application reference found by the reference scan (AV4,
+# ADR-0034 Amendment 13). A supersedence relation in either direction and the
+# membership in an application group block like every other reference, with
+# their own code for the log line; a group scan that could not be read
+# completely blocks as well. A reference without a known reason stays
+# application_referenced, so an unknown reason never unblocks.
+function Get-VsPackageRetirementReferenceBlocker {
+    param([Parameter(Mandatory)]$Reference)
+    $reason = if ($Reference.PSObject.Properties['Reason']) { [string]$Reference.Reason } else { '' }
+    switch -CaseSensitive ($reason) {
+        'supersedence' { return 'application_supersedence_present' }
+        'application_group' { return 'application_group_member' }
+        'application_group_scan_unknown' { return 'application_group_scan_unknown' }
+        default { return 'application_referenced' }
+    }
+}
+
 function Get-VsPackageRetirementPlan {
     param(
         [Parameter(Mandatory)]$Selection,
@@ -4422,8 +4439,12 @@ function Get-VsPackageRetirementPlan {
         if ([string]::IsNullOrWhiteSpace($id) -or [string]$application.LocalizedDescription -cne $script:VsManagedPackageApplicationMarker) {
             $blockers.Add(('application_not_owned:{0}' -f $name)); continue
         }
-        if (@($References | Where-Object { [string]$_.TargetType -ceq 'application' -and [string]$_.TargetId -ceq $id }).Count -gt 0) {
-            $blockers.Add(('application_referenced:{0}' -f $name)); continue
+        $applicationReferences = @($References | Where-Object { [string]$_.TargetType -ceq 'application' -and [string]$_.TargetId -ceq $id })
+        if ($applicationReferences.Count -gt 0) {
+            foreach ($code in @($applicationReferences | ForEach-Object { Get-VsPackageRetirementReferenceBlocker -Reference $_ } | Sort-Object -Unique)) {
+                $blockers.Add(('{0}:{1}' -f $code, $name))
+            }
+            continue
         }
         $items.Add([pscustomobject]@{ Kind = 'application'; Id = $id; Name = $name; Version = $version })
     }

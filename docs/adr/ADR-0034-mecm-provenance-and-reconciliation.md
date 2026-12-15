@@ -3,6 +3,45 @@
 Status: accepted (2026-07-27). Entscheidungen 1-3 der Härtungskampagne 2026-07,
 präzisiert durch Amendment 4 / Auditentscheidung D-01.
 
+## Amendment 13 (15.12.2026): Kandidatenregel der Altversionsbereinigung, Ersetzung und Application-Gruppen (AV3, AV4)
+
+Präzisiert den Plan aus Amendment 6 an zwei Stellen.
+
+**Kandidaten (AV3).** Name und Version trennen sich am letzten Bindestrich,
+eine Version enthält keinen. Zu einem Paket gehört deshalb nur ein Name aus
+Paketname, Bindestrich und einem Rest ohne weiteren Bindestrich.
+`Firefox-ESR-115` ist das Paket `Firefox-ESR`, kein Objekt von `Firefox`: Es
+ist weder Kandidat noch Sperre und bleibt unberührt. Ein Rest ohne Bindestrich,
+der keine Version ist, sperrt weiter (`candidate_version_unsupported`). Das
+grenzt ein Objekt eines anderen Pakets von einem „unklaren oder fremden
+Objekt“ dieses Pakets ab.
+
+**Referenzen (AV4).** Der vollständige Referenzscan umfasst auch die Ersetzung
+(Supersedence) in beiden Richtungen und die Mitgliedschaft in einer
+Application-Gruppe. Eine Kandidaten-Application, die eine andere ersetzt oder
+von einer anderen ersetzt wird (`IsSuperseding`, `IsSuperseded` genau `True`),
+sperrt mit `application_supersedence_present:<Name>`; ein Wert außer `True`
+oder `False` oder ein fehlendes Feld macht den Scan unbrauchbar (Abbruch,
+`package_cleanup_failed`). Ein Mitglied einer Application-Gruppe sperrt mit
+`application_group_member:<Name>`. Ist eine Gruppendefinition nicht lesbar,
+scheitert das Lesen der Gruppen oder ist die Identität der Application
+(`ModelName`) nicht auswertbar, sperrt der Kandidat mit
+`application_group_scan_unknown:<Name>`. Die Gruppen liest derselbe Leser wie
+die Legacy-Bereinigung (`Read-VsApplicationGroupMembership` mit
+`Get-VsApplicationLogicalName`); der Autoimporter lädt ihn nur für diesen Scan
+in einem eigenen Bereich. Die Codes stehen im Planhash, also bricht die
+Revalidierung ab, wenn ein solcher Bezug zwischen den beiden Lesungen
+entsteht.
+
+Begründung: Die Zähler `NumberOfDependentDTs` und `NumberOfDependentTS`
+beschreibt Microsoft nur für Abhängigkeiten; ob sie eine Ersetzung mitzählen,
+ist nicht belegt. Das Entfernen eines Gruppenmitglieds verweigert MECM ab
+Version 2111 selbst, eine Ersetzung nennt die Doku nicht als Löschsperre. Ohne
+die Prüfung bliebe ein Teilzustand (Deployments entfernt, Application nicht)
+oder eine gebrochene Ersetzung. Die Legacy-Bereinigung sperrt in beiden Fällen
+schon (`legacy_supersedence_present`, `legacy_application_group_member`).
+Quellen und Messung: `docs/register/2026-12-15-AV4.md`.
+
 ## Amendment 12 (28.11.2026): Contentauftrag nur für eine neue Version (AV-R01, MECM-B)
 
 Der Autoimporter fordert je neuer Version höchstens eine Erstverteilung an;

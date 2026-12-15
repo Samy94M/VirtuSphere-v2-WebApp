@@ -824,15 +824,29 @@ while ($true) {
                             $references = New-Object System.Collections.Generic.List[object]
                             $deploymentIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
 
+                            $groupCandidates = New-Object System.Collections.Generic.List[object]
+
                             foreach ($candidate in @($applications | Where-Object { $retainedSet.Contains([string]$_.LocalizedDisplayName) })) {
                                 $candidateName = [string]$candidate.LocalizedDisplayName
-                                foreach ($property in @('CI_ID', 'NumberOfDeployments', 'NumberOfDependentDTs', 'NumberOfDependentTS', 'NumberOfVirtualEnvironments')) {
+                                foreach ($property in @('CI_ID', 'ModelName', 'NumberOfDeployments', 'NumberOfDependentDTs', 'NumberOfDependentTS', 'NumberOfVirtualEnvironments', 'IsSuperseded', 'IsSuperseding')) {
                                     if (-not $candidate.PSObject.Properties[$property]) { throw ("Application-Referenzfeld fehlt: {0}.{1}" -f $candidateName, $property) }
                                 }
                                 if ([int]$candidate.NumberOfDependentDTs -gt 0 -or [int]$candidate.NumberOfDependentTS -gt 0 -or
                                     [int]$candidate.NumberOfVirtualEnvironments -gt 0) {
                                     $references.Add([pscustomobject]@{ TargetType = 'application'; TargetId = [string]$candidate.CI_ID })
                                 }
+                                # Supersedence in either direction is a reference the
+                                # dependency counters do not include (AV4, ADR-0034
+                                # Amendment 13). Only an exact True or False is a value;
+                                # anything else makes the scan unusable.
+                                $supersedence = @([string]$candidate.IsSuperseded, [string]$candidate.IsSuperseding)
+                                if (@($supersedence | Where-Object { $_ -cnotin @('True', 'False') }).Count -gt 0) {
+                                    throw ("Application-Ersetzungsfeld ist unlesbar: {0}" -f $candidateName)
+                                }
+                                if ($supersedence -ccontains 'True') {
+                                    $references.Add([pscustomobject]@{ TargetType = 'application'; TargetId = [string]$candidate.CI_ID; Reason = 'supersedence' })
+                                }
+                                $groupCandidates.Add([pscustomobject]@{ Id = [string]$candidate.CI_ID; ModelName = [string]$candidate.ModelName })
                                 $candidateDeployments = @(Get-CMApplicationDeployment -Name $candidateName -ErrorAction Stop)
                                 if ($candidateDeployments.Count -ne [int]$candidate.NumberOfDeployments) {
                                     throw ("Application-Deploymentinventar ist unvollstaendig: {0}" -f $candidateName)
@@ -848,6 +862,42 @@ while ($true) {
                                     $deployments.Add([pscustomobject]@{
                                         ApplicationName = $candidateName; DeploymentId = $deploymentId; CollectionName = $collectionName
                                     })
+                                }
+                            }
+
+                            # Application groups (AV4, ADR-0034 Amendment 13): the
+                            # membership reader and the logical-name parser of the
+                            # legacy retirement live in VirtuSphere-ClientPreflight.ps1
+                            # (with VirtuSphere-ClientPackaging.ps1). Both are loaded
+                            # only in this child scope, so their functions never
+                            # replace the importer's own. An unparsable identity or an
+                            # incomplete group scan blocks the candidate.
+                            if ($groupCandidates.Count -gt 0) {
+                                $groupEvidence = & {
+                                    param([object[]]$GroupCandidates)
+                                    . (Join-Path $PSScriptRoot 'VirtuSphere-ClientPackaging.ps1')
+                                    . (Join-Path $PSScriptRoot 'VirtuSphere-ClientPreflight.ps1')
+                                    $logicalNames = @{}
+                                    foreach ($groupCandidate in $GroupCandidates) {
+                                        $logicalNames[[string]$groupCandidate.Id] = Get-VsApplicationLogicalName -ModelName ([string]$groupCandidate.ModelName)
+                                    }
+                                    [pscustomobject]@{
+                                        LogicalNames = $logicalNames
+                                        Scan = (Read-VsApplicationGroupMembership -LogicalNames @($logicalNames.Values | Where-Object { $_ }))
+                                    }
+                                } $groupCandidates.ToArray()
+                                foreach ($groupCandidate in $groupCandidates) {
+                                    $logicalName = [string]$groupEvidence.LogicalNames[[string]$groupCandidate.Id]
+                                    $groupReason = ''
+                                    if ([string]$groupEvidence.Scan.State -cne 'complete' -or -not $logicalName -or
+                                        $groupEvidence.Scan.Members -isnot [hashtable] -or -not $groupEvidence.Scan.Members.ContainsKey($logicalName)) {
+                                        $groupReason = 'application_group_scan_unknown'
+                                    } elseif (@($groupEvidence.Scan.Members[$logicalName]).Count -gt 0) {
+                                        $groupReason = 'application_group'
+                                    }
+                                    if ($groupReason) {
+                                        $references.Add([pscustomobject]@{ TargetType = 'application'; TargetId = [string]$groupCandidate.Id; Reason = $groupReason })
+                                    }
                                 }
                             }
 

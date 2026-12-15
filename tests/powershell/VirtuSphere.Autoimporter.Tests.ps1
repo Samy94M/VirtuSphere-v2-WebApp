@@ -2692,3 +2692,110 @@ Describe 'Autoimporter AV-F27: eine DP-Gruppe ohne Mitglieder wird als eigene Ur
         $request | Should -BeGreaterThan $cause -Because 'die Anforderung darf nicht vor der Gruppenpruefung stehen'
     }
 }
+
+# AV4 (15.12.2026, ADR-0034 Amendment 13): the reference scan of the old
+# version cleanup ($readRetirementPlan) runs here as written, with MECM
+# replaced by small fixtures. Supersedence in either direction, membership in
+# an application group and an incomplete group scan block the candidate; a
+# candidate without such a relation stays removable.
+Describe 'Autoimporter AV4: der Referenzscan der Altversionsbereinigung prueft Ersetzung und Application-Gruppen' {
+    BeforeAll {
+        . $script:MecmCommon
+        $assignment = @((Get-Ast -Path $script:Importer).FindAll({ param($n)
+            $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $n.Left.Extent.Text -eq '$readRetirementPlan'
+        }, $true))
+        if ($assignment.Count -ne 1) { throw 'Referenzscan $readRetirementPlan konnte nicht eindeutig extrahiert werden.' }
+        $scanBody = $assignment[0].Right.Expression.ScriptBlock.EndBlock.Statements
+        $script:Av4ScanBlock = New-VsSourceBlock -Path $script:Importer -Extent @($scanBody)
+        $script:Av4ModelName = 'ScopeId_11111111-2222-3333-4444-555555555555/Application_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+        $script:Av4LogicalName = 'Application_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+
+        function New-Av4Application {
+            param([object]$IsSuperseded = $false, [object]$IsSuperseding = $false, [string]$ModelName = $script:Av4ModelName)
+            return [pscustomobject]@{
+                LocalizedDisplayName = 'Firefox-127'; CI_ID = '201'; ModelName = $ModelName
+                LocalizedDescription = $script:VsManagedPackageApplicationMarker
+                NumberOfDeployments = 0; NumberOfDependentDTs = 0; NumberOfDependentTS = 0; NumberOfVirtualEnvironments = 0
+                IsSuperseded = $IsSuperseded; IsSuperseding = $IsSuperseding
+            }
+        }
+
+        # Runs the scan once. $Groups are the application groups MECM returns;
+        # -GroupsThrow lets the group read fail like a provider error.
+        function Invoke-Av4Scan {
+            param([object[]]$Applications, [object[]]$Groups = @(), [switch]$GroupsThrow)
+            . $script:MecmCommon
+            $groupReads = New-Object System.Collections.Generic.List[string]
+            $appName = 'Firefox'
+            $selection = @(Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))
+            $replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'succeeded'; DeploymentReady = $true }
+            $siteCode = 'XYZ'
+            $providerMachine = ''
+            function Get-CMApplication { param($Name, [switch]$Fast, $ErrorAction) return $Applications }
+            function Get-CMDeviceCollection { param($Name, $ErrorAction) return @() }
+            function Get-CMApplicationDeployment { param($Name, $CollectionName, $ErrorAction) return @() }
+            function Get-CMDeployment { param($CollectionName, $ErrorAction) return @() }
+            function Get-CMApplicationGroup {
+                param([switch]$ShowHidden, $ErrorAction)
+                $groupReads.Add('read')
+                if ($GroupsThrow) { throw 'provider timeout' }
+                return $Groups
+            }
+            $plan = . $script:Av4ScanBlock
+            return [pscustomobject]@{ Plan = $plan; GroupReads = $groupReads.Count }
+        }
+    }
+
+    It 'entfernt einen Kandidaten ohne Ersetzung und ohne Gruppe weiter' {
+        $result = Invoke-Av4Scan -Applications @(New-Av4Application) -Groups @(
+            [pscustomobject]@{ LocalizedDisplayName = 'Other'; ModelName = 'group/1'; CI_ID = '900'; SDMPackageXML = '<AppGroup><Application LogicalName="Application_00000000-0000-0000-0000-000000000000"/></AppGroup>' }
+        )
+        $result.Plan.State | Should -Be 'ready'
+        @($result.Plan.Items | ForEach-Object { '{0}:{1}' -f $_.Kind, $_.Id }) | Should -Be @('application:201')
+        $result.GroupReads | Should -Be 1
+    }
+
+    It 'sperrt eine Application, die <Case>' -ForEach @(
+        @{ Case = 'von einer anderen ersetzt wird'; Superseded = $true; Superseding = $false },
+        @{ Case = 'eine andere ersetzt'; Superseded = $false; Superseding = $true }
+    ) {
+        $result = Invoke-Av4Scan -Applications @(New-Av4Application -IsSuperseded $Superseded -IsSuperseding $Superseding)
+        $result.Plan.State | Should -Be 'blocked'
+        @($result.Plan.Blockers) | Should -Be @('application_supersedence_present:Firefox-127')
+        @($result.Plan.Items).Count | Should -Be 0
+    }
+
+    It 'sperrt ein Mitglied einer Application-Gruppe' {
+        $result = Invoke-Av4Scan -Applications @(New-Av4Application) -Groups @(
+            [pscustomobject]@{ LocalizedDisplayName = 'Browsers'; ModelName = 'group/2'; CI_ID = '901'; SDMPackageXML = ('<AppGroup><Application LogicalName="{0}"/></AppGroup>' -f $script:Av4LogicalName) }
+        )
+        @($result.Plan.Blockers) | Should -Be @('application_group_member:Firefox-127')
+        @($result.Plan.Items).Count | Should -Be 0
+    }
+
+    It 'sperrt, wenn die Gruppen nicht vollstaendig lesbar sind: <Case>' -ForEach @(
+        @{ Case = 'Providerfehler'; Throw = $true; Groups = @(); ModelName = '' },
+        @{ Case = 'Gruppendefinition leer'; Throw = $false; Groups = @([pscustomobject]@{ LocalizedDisplayName = 'Broken'; ModelName = 'group/3'; CI_ID = '902'; SDMPackageXML = '' }); ModelName = '' },
+        @{ Case = 'Identitaet der Application unlesbar'; Throw = $false; Groups = @(); ModelName = 'ScopeId_x/NotAnApplication' }
+    ) {
+        $application = if ($ModelName) { New-Av4Application -ModelName $ModelName } else { New-Av4Application }
+        $result = Invoke-Av4Scan -Applications @($application) -Groups $Groups -GroupsThrow:$Throw
+        @($result.Plan.Blockers) | Should -Be @('application_group_scan_unknown:Firefox-127')
+        @($result.Plan.Items).Count | Should -Be 0
+    }
+
+    It 'bricht ab, wenn ein Ersetzungsfeld fehlt oder keinen Wahrheitswert traegt' {
+        $missing = New-Av4Application
+        $missing.PSObject.Properties.Remove('IsSuperseding')
+        { Invoke-Av4Scan -Applications @($missing) } | Should -Throw '*Application-Referenzfeld fehlt: Firefox-127.IsSuperseding*'
+        { Invoke-Av4Scan -Applications @(New-Av4Application -IsSuperseded '') } | Should -Throw '*Ersetzungsfeld ist unlesbar*'
+        { Invoke-Av4Scan -Applications @(New-Av4Application -IsSuperseded 'yes') } | Should -Throw '*Ersetzungsfeld ist unlesbar*'
+    }
+
+    It 'liest keine Gruppen ohne Kandidaten' {
+        $result = Invoke-Av4Scan -Applications @() -Groups @()
+        $result.GroupReads | Should -Be 0
+        @($result.Plan.Items).Count | Should -Be 0
+    }
+}
