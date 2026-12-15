@@ -605,6 +605,11 @@ test('H10: ae, oe, ue and ss find the umlaut, and the mark covers the whole word
     await input.fill('Schlüssel');
     await expect(status).toHaveText(/^\d+ Treffer$/);
     const withUmlaut = await status.textContent();
+    // Empty first, so the count and the hits read below are those of
+    // "schluessel" and not the list of "Schlüssel" still standing during the
+    // input delay; otherwise the late render clears the mark of the click.
+    await input.fill('');
+    await expect(status).toHaveText('');
     await input.fill('schluessel');
     await expect(status).toHaveText(withUmlaut);
 
