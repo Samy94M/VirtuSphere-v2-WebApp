@@ -26,7 +26,7 @@ return [
     'empty' => 'Keine Missionen gefunden.',
     'backup_banner_title' => 'Backup-Hinweis:',
     'backup_banner_failed' => 'Das letzte Backup ist fehlgeschlagen. Prüfen Sie das Backup-Log und den Zeitplan (Cron oder systemd-Timer).',
-    'backup_banner_stale' => 'Der erwartete Backup-Lauf ist ausgeblieben, auch die Kulanzzeit ist vorbei. Läuft der Zeitplan (Cron oder systemd-Timer) auf dem Host?',
+    'backup_banner_stale' => 'Der erwartete Backup-Lauf ist ausgeblieben, auch die Kulanzzeit ist vorbei. Läuft der Zeitplan (Cron oder systemd-Timer) auf dem Portal-Server?',
     'backup_banner_disk_low' => 'Wenig freier Speicher auf dem Backup-Volume. Prüfen Sie die Aufbewahrung der Backups oder den Speicherplatz.',
     'backup_banner_unknown' => 'Kein Backup-Status verfügbar. Das Backup-Skript lief noch nie, oder das Statusverzeichnis des Hosts ist im Portal nicht eingebunden.',
     'backup_banner_link' => 'Backup-Einstellungen öffnen',

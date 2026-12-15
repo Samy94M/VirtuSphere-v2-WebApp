@@ -14,7 +14,7 @@ return [
     'vlans_heading' => 'Port groups',
     'vlans_p1' => 'The "Port groups" catalog shows the ESXi port groups that the inventory pull reads from the registered ESXi credentials. It is for display: creating and editing do not apply, because ESXi owns the port groups; an administrator can only delete a retired entry. If a port group disappears on ESXi, its entry is retired, not deleted; assignments in missions and VMs stay as names.',
     'vlans_p2' => 'The VM editor, the missions and the deploy help call these entries "port group". It always means the same ESXi port group; "VLAN" stands only for its VLAN ID.',
-    'vlans_p3' => 'The "On ESXi (credentials)" and "VLAN ID" columns show on how many fetched hosts a port group exists and whether port groups with the same name carry the same ID. The explanation is in the "ESXi inventory" section of the "System status and logs" tab.',
+    'vlans_p3' => 'The "On ESXi (credentials)" and "VLAN ID" columns show on how many pulled hosts a port group exists and whether port groups with the same name carry the same ID. The explanation is in the "ESXi inventory" section of the "System status and logs" tab.',
     'vlans_usage' => 'Used in lists the VM network adapters with exactly this port group name and the missions whose WDS port group names it; retiring the entry does not change those assignments.',
     'packages_heading' => 'Packages and versions',
     'packages_p1' => 'Packages are not created in the portal but on the MECM server. There the autoimporter reads every package folder with its config.json and builds an MECM {mecm:application}. The config.json follows these rules:',

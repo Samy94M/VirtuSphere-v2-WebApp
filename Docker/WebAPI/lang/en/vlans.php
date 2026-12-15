@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'title' => 'Port groups',
-    'confirm_delete' => 'Delete retired catalog entry :name? If the port group still exists on ESXi, the next fetch re-creates it.',
+    'confirm_delete' => 'Delete retired catalog entry :name? If the port group still exists on ESXi, the next inventory pull re-creates it.',
     'flash_deleted' => 'Catalog entry removed.',
     'catalog_hint' => 'The port groups come from the inventory of the ESXi credentials and are only shown here; retired entries can be deleted. When a port group disappears, the entry is retired, not deleted; assignments in missions and VMs are kept as names.',
     'link_credentials' => 'Open credentials',
@@ -26,5 +26,5 @@ return [
     'vlan_id_one_hosts' => 'ID :id on: :hosts',
     'vlan_id_mismatch' => 'Different IDs',
     'vlan_id_trunk' => 'Trunk/range on: :hosts',
-    'empty_catalog' => 'No port groups in the catalog yet. Once an ESXi credential has been fetched, they appear here.',
+    'empty_catalog' => 'No port groups in the catalog yet. Once an inventory pull has run for an ESXi credential, they appear here.',
 ];

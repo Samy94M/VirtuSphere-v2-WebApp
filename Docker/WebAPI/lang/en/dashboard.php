@@ -26,7 +26,7 @@ return [
     'empty' => 'No missions found.',
     'backup_banner_title' => 'Backup notice:',
     'backup_banner_failed' => 'The last backup failed. Check the backup log and the schedule (cron or systemd timer).',
-    'backup_banner_stale' => 'The expected backup run did not happen, grace window included. Is the schedule (cron or systemd timer) running on the host?',
+    'backup_banner_stale' => 'The expected backup run did not happen, grace window included. Is the schedule (cron or systemd timer) running on the portal server?',
     'backup_banner_disk_low' => 'Low free space on the backup volume. Check backup retention or disk space.',
     'backup_banner_unknown' => 'No backup status available. The backup script has never run, or the host status directory is not mounted into the portal.',
     'backup_banner_link' => 'Open backup settings',

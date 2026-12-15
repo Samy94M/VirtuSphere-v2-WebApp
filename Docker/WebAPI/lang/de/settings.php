@@ -18,7 +18,7 @@ return [
     'deploy_settings_title' => 'Bereitstellungseinstellungen',
     'api_base_url_intro' => 'Ansible nutzt diese URL, um MAC-Uploads und Statusmeldungen an das Portal zu senden. Ein hier gespeicherter Wert überschreibt APP_PUBLIC_BASE_URL aus der .env.',
     'api_base_url_examples_summary' => 'Beispiele und Verbindungstest',
-    'same_host_hint' => 'Wenn Docker und Ansible auf demselben Host laufen, ist normalerweise richtig:',
+    'same_host_hint' => 'Wenn Ansible auf dem Portal-Server läuft, ist normalerweise richtig:',
     'same_host_example' => 'http://127.0.0.1:8021',
     'other_host_hint' => 'Wenn Ansible von einer anderen Maschine kommt, nutzen Sie die von dort erreichbare Host- oder DNS-Adresse, zum Beispiel:',
     'other_host_example' => 'http://virtusphere.lan:8021',
