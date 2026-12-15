@@ -1049,7 +1049,11 @@ Wichtige Härtungen gegenüber den Altskripten:
   den Katalog zurückziehen). Zusätzlich Change-Detection per Payload-Hash.
 - **Alt-Versionen im Autoimporter:** Der normale Importlauf erkennt bei
   `removeOldVersion` nur exakte `^Name-<Version>$`-Kandidaten und entfernt sie
-  nach belegtem, unmittelbar revalidiertem Ersatz automatisch.
+  nach belegtem, unmittelbar revalidiertem Ersatz automatisch. Ein Name mit
+  weiterem Bindestrich hinter `Name-` gehört zu einem anderen Paket (Trennung
+  am letzten Bindestrich, etwa `Firefox-ESR-115` neben `Firefox`) und ist weder
+  Kandidat noch Sperre (AV3); ein Rest ohne Bindestrich, der keine Version ist,
+  sperrt den Plan weiter (`candidate_version_unsupported`).
   Name und Ordner sind kein Eigentums-, Referenz- oder Ersatzbeleg;
   entfernt wird nur, was der Plan unter „Altversionen und automatische sichere
   Bereinigung“ belegt. Ein gesperrter Plan bleibt als offener Punkt

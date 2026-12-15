@@ -544,6 +544,58 @@ Describe 'A14b sichere Paketversions- und Bereinigungsplanung' {
         $second.State | Should -Be 'ready'
         $first.PlanHash | Should -Not -Be $second.PlanHash
     }
+
+    # AV3: name and version split at the LAST hyphen, a version has none.
+    # 'Firefox-ESR-115' is package 'Firefox-ESR', not a version of 'Firefox'.
+    It 'AV3: ein Paket mit laengerem Namen sperrt die Bereinigung des kuerzeren nicht und bleibt unberuehrt' {
+        $selection = (Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))[0]
+        $replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'in_progress'; DeploymentReady = $true }
+        $ownApplications = @([pscustomobject]@{ LocalizedDisplayName = 'Firefox-127'; CI_ID = '201'; LocalizedDescription = $script:VsManagedPackageApplicationMarker })
+        $ownCollections = @([pscustomobject]@{ Name = 'Firefox-127'; CollectionID = 'ABC00127'; Comment = $script:VsManagedPackageCollectionMarker })
+        $deployments = @([pscustomobject]@{ ApplicationName = 'Firefox-127'; DeploymentId = 'deployment-127'; CollectionName = 'Firefox-127' })
+        # Own (marked) and foreign entries of the longer package, with a rest
+        # whose end is a valid version and a referenced one.
+        $longerApplications = @(
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-ESR-115'; CI_ID = '301'; LocalizedDescription = $script:VsManagedPackageApplicationMarker },
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-ESR-1.0'; CI_ID = '302'; LocalizedDescription = 'foreign' }
+        )
+        $longerCollections = @(
+            [pscustomobject]@{ Name = 'Firefox-ESR-115'; CollectionID = 'ABC00115'; Comment = $script:VsManagedPackageCollectionMarker },
+            [pscustomobject]@{ Name = 'Firefox-ESR-Pilot'; CollectionID = 'ABC00900'; Comment = 'foreign' }
+        )
+        $longerReferences = @([pscustomobject]@{ TargetType = 'application'; TargetId = '301' })
+
+        $without = Get-VsPackageRetirementPlan -Selection $selection -Applications $ownApplications -Collections $ownCollections `
+            -Deployments $deployments -Replacement $replacement -References @() -ReferenceScanComplete $true
+        $applicationsOnly = Get-VsPackageRetirementPlan -Selection $selection -Applications @($longerApplications + $ownApplications) `
+            -Collections $ownCollections -Deployments $deployments -Replacement $replacement -References $longerReferences -ReferenceScanComplete $true
+        $collectionsOnly = Get-VsPackageRetirementPlan -Selection $selection -Applications $ownApplications `
+            -Collections @($longerCollections + $ownCollections) -Deployments $deployments -Replacement $replacement -References @() -ReferenceScanComplete $true
+
+        $without.State | Should -Be 'ready'
+        @($without.Items | ForEach-Object { '{0}:{1}' -f $_.Kind, $_.Id }) | Should -Be @('deployment:deployment-127', 'application:201', 'collection:ABC00127')
+        foreach ($plan in @($applicationsOnly, $collectionsOnly)) {
+            $plan.State | Should -Be 'ready'
+            @($plan.Blockers).Count | Should -Be 0
+            @($plan.Items | Where-Object { [string]$_.Name -like 'Firefox-ESR*' }).Count | Should -Be 0
+            $plan.PlanHash | Should -Be $without.PlanHash -Because 'die Entfernungsliste bleibt dieselbe'
+        }
+    }
+
+    It 'AV3: ein Rest ohne Bindestrich, der keine Version ist, sperrt weiter neben einem laengeren Paket' {
+        $selection = (Get-VsPackageSourceSelections -Packages @([pscustomobject]@{ ProjectName = 'Firefox'; version = '128' }))[0]
+        $replacement = [pscustomobject]@{ Name = 'Firefox-128'; Owned = $true; DeploymentTypeCount = 1; RequestConfirmed = $true; ContentState = 'requested'; DistributionState = 'succeeded'; DeploymentReady = $true }
+        $plan = Get-VsPackageRetirementPlan -Selection $selection -Applications @(
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-ESR-115'; CI_ID = '301'; LocalizedDescription = $script:VsManagedPackageApplicationMarker },
+            [pscustomobject]@{ LocalizedDisplayName = 'Firefox-beta'; CI_ID = '401'; LocalizedDescription = $script:VsManagedPackageApplicationMarker }
+        ) -Collections @(
+            [pscustomobject]@{ Name = 'Firefox-ESR-115'; CollectionID = 'ABC00115'; Comment = $script:VsManagedPackageCollectionMarker },
+            [pscustomobject]@{ Name = 'Firefox-pilot'; CollectionID = 'ABC00901'; Comment = 'foreign' }
+        ) -Replacement $replacement -References @() -ReferenceScanComplete $true
+        $plan.State | Should -Be 'blocked'
+        @($plan.Blockers) | Should -Be @('candidate_version_unsupported:Firefox-beta', 'candidate_version_unsupported:Firefox-pilot')
+        @($plan.Items).Count | Should -Be 0
+    }
 }
 
 Describe 'A16 sprachunabhaengige ACL-Pruefung' {

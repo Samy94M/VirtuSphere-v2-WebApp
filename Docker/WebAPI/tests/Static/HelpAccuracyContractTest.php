@@ -205,8 +205,9 @@ final class HelpAccuracyContractTest extends TestCase
             'en' => [['removeOldVersion "true"', 'package template', 'valid config.json', 'is kept', '"Retired"'], []],
         ],
         'help_packages.packages_p1_li5' => [
-            'de' => [['wird gar nichts entfernt', 'in MECM', 'Paketnamen und einem Bindestrich', 'längerem Namen'], []],
-            'en' => [['nothing is removed', 'in MECM', 'the package name and a hyphen', 'longer name'], []],
+            // AV3: a longer package name is not a candidate and never blocks.
+            'de' => [['wird gar nichts entfernt', 'in MECM', 'Rest ohne weiteren Bindestrich', 'längerem Namen', 'bleibt unberührt'], ['trifft auch ein anderes Paket']],
+            'en' => [['nothing is removed', 'in MECM', 'a rest without another hyphen', 'longer name', 'stays untouched'], ['also affects another package']],
         ],
         'help_packages.vlans_p1' => [
             'de' => [['nur einen zurückgezogenen Eintrag'], ['kann einen Eintrag nur löschen']],

@@ -4400,11 +4400,20 @@ function Get-VsPackageRetirementPlan {
     }
     $sourceVersions = @($Selection.SourceVersions)
     $prefix = ([string]$Selection.ProductName) + '-'
+    # A name belongs to this product only if the rest after '<ProductName>-'
+    # has no hyphen (catalog rule: name and version split at the LAST hyphen,
+    # a version never contains one). 'Firefox-ESR-115' is product
+    # 'Firefox-ESR', version '115': it is neither a candidate nor a blocker
+    # of 'Firefox' (AV3). Such a rest never passed the version check below,
+    # so this only drops its candidate_version_unsupported blocker; the
+    # removal list stays the same. A rest without a hyphen that is not a
+    # version still blocks.
     foreach ($application in @($Applications)) {
         $name = [string]$application.LocalizedDisplayName
         if ([string]::IsNullOrWhiteSpace($name)) { $name = [string]$application.Name }
         if (-not $name.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
         $version = $name.Substring($prefix.Length)
+        if ($version.Contains('-')) { continue }
         if ($null -eq (ConvertTo-VsPackageVersionParts -Version $version)) {
             $blockers.Add(('candidate_version_unsupported:{0}' -f $name)); continue
         }
@@ -4422,6 +4431,7 @@ function Get-VsPackageRetirementPlan {
         $name = [string]$collection.Name
         if (-not $name.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
         $version = $name.Substring($prefix.Length)
+        if ($version.Contains('-')) { continue }
         if ($null -eq (ConvertTo-VsPackageVersionParts -Version $version)) {
             $blockers.Add(('candidate_version_unsupported:{0}' -f $name)); continue
         }
